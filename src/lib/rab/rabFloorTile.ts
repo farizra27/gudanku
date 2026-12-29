@@ -7,14 +7,21 @@
  *   Keping utuh + potongan > ½ keping = 1 keping; dua potongan ≤ ½ keping diambil dari 1 keping.
  * - Volume pekerjaan RAB tetap m²; dus dan sisa potongan ditulis di penjelasan baris & Kebutuhan Material.
  */
-import type { RabFloorTile, RabRoom, RabSiteModel } from '@/types/rab';
+import type { RabFloorTile, RabRoom, RabSiteModel, RabTileKind } from '@/types/rab';
 import { normalizeWorkName } from './rabCalc';
 import { hasPoly, polyArea, type Pt } from './rabGeom';
 import { floorKey, layoutSite, roomPolyOf, type Rect } from './rabPlan';
 import { isRooftopRoom } from './rabRooftopIds';
 import { isGrossDims, wallTOf } from './rabWallDefaults';
 
-export const TILE_KIND_LABEL: Record<RabFloorTile['kind'], string> = { KERAMIK: 'Keramik', GRANIT: 'Granit' };
+export const TILE_KIND_LABEL: Record<RabTileKind, string> = { KERAMIK: 'Keramik', GRANIT: 'Granit', MARMER: 'Marmer', TERASO: 'Teraso', TEGEL: 'Tegel', BATU_ALAM: 'Batu alam', VINYL: 'Vinyl', PARKET: 'Parket' };
+/** Warna bawaan bahan yang tidak berwarna krem. */
+const KIND_COLOR: Partial<Record<RabTileKind, string>> = { MARMER: '#eceae6', TERASO: '#d3cec5', TEGEL: '#a9a49a', BATU_ALAM: '#8c8a84', VINYL: '#b48a60', PARKET: '#a87445' };
+/** Kekasaran permukaan di Realistis / Super Realistis (0 = cermin). */
+export const TILE_ROUGH: Record<RabTileKind, number> = { KERAMIK: 0.22, GRANIT: 0.12, MARMER: 0.12, TERASO: 0.28, TEGEL: 0.5, BATU_ALAM: 0.85, VINYL: 0.5, PARKET: 0.42 };
+const KIND_RE: [RabTileKind, RegExp][] = [['KERAMIK', /keramik/], ['MARMER', /marmer|marble/], ['TERASO', /teraso|terrazzo/], ['TEGEL', /tegel/], ['BATU_ALAM', /batu alam/], ['VINYL', /vinyl/], ['PARKET', /parket|parquet/], ['GRANIT', /granit|homogen|porcelain/]];
+/** Bahan yang disebut di nama produk atau uraian; null = bukan penutup lantai. */
+export const tileKindIn = (name: string): RabTileKind | null => KIND_RE.find(([, re]) => re.test(name.toLowerCase()))?.[0] ?? null;
 export const TILE_PATTERN_LABEL: Record<NonNullable<RabFloorTile['pattern']>, string> = { LURUS: 'Lurus', DIAGONAL: 'Diagonal 45°', BATA: 'Susun bata (geser ½)' };
 export const TILE_COLOR = '#e4ded2';
 /** Cadangan pecah (%) di atas jumlah keping hasil susunan. */
@@ -25,8 +32,12 @@ export const TILE_PRESETS: RabFloorTile[] = [
   { kind: 'KERAMIK', p_cm: 30, l_cm: 30, pack: 11 },
   { kind: 'KERAMIK', p_cm: 40, l_cm: 40, pack: 6 },
   { kind: 'KERAMIK', p_cm: 60, l_cm: 60, pack: 4 },
+  { kind: 'KERAMIK', p_cm: 80, l_cm: 80, pack: 3 },
+  { kind: 'KERAMIK', p_cm: 100, l_cm: 100, pack: 2 },
   { kind: 'GRANIT', p_cm: 60, l_cm: 60, pack: 4 },
   { kind: 'GRANIT', p_cm: 60, l_cm: 120, pack: 2 },
+  { kind: 'GRANIT', p_cm: 80, l_cm: 80, pack: 3 },
+  { kind: 'GRANIT', p_cm: 100, l_cm: 100, pack: 2 },
 ];
 /** Lantai tanpa pengaturan sendiri di proyek yang sudah memakai keramik per ruangan. */
 const FALLBACK: RabFloorTile = { kind: 'KERAMIK', p_cm: 60, l_cm: 60, pack: 4 };
@@ -46,10 +57,15 @@ export const tileRowName = (t: RabFloorTile) => `Pasang ${TILE_KIND_LABEL[t.kind
 const rowKey = (t: RabFloorTile) => `${t.kind}|${tileSizeText(t)}`;
 
 /** Proyek memakai keramik per ruangan? */
-export const hasFloorTiles = (site: Pick<RabSiteModel, 'floor_tile' | 'rooms'>) => !!site.floor_tile || site.rooms.some((r) => !!r.floor_tile && !r.area);
+export const hasFloorTiles = (site: Pick<RabSiteModel, 'floor_tile' | 'rooms' | 'calc_area_rooms'>) => !!site.floor_tile || site.rooms.some((r) => !!r.floor_tile) || !!site.calc_area_rooms?.some((r) => !!r.floor_tile);
 
-/** Ruangan yang lantainya dipasangi keramik (bukan Area, bukan dak Rooftop). */
-export const tileRoom = (site: RabSiteModel, r: RabRoom) => !r.area && !isRooftopRoom(site, r);
+/** Ruangan yang lantainya dipasangi keramik (bukan dak Rooftop). Area hanya bila keramiknya dipilih di Area itu sendiri. */
+export const tileRoom = (site: RabSiteModel, r: RabRoom) => (!r.area || !!r.floor_tile) && !isRooftopRoom(site, r);
+/** Area berkeramik sendiri; di pandangan hitungan (calcView) Area sudah dikeluarkan dari daftar ruangan. */
+export const tiledAreas = (site: RabSiteModel): RabRoom[] => {
+  const extra = (site.calc_area_rooms || []).filter((r) => r.floor_tile);
+  return extra.length ? extra.filter((r) => !site.rooms.some((x) => x.id === r.id)) : [];
+};
 
 /** Keramik yang diatur untuk ruangan ini; null = belum diatur (3D memakai tekstur bawaan). */
 export function roomTile(site: RabSiteModel, r: RabRoom): RabFloorTile | null {
@@ -59,14 +75,15 @@ export function roomTile(site: RabSiteModel, r: RabRoom): RabFloorTile | null {
 const countedTile = (site: RabSiteModel, r: RabRoom) => roomTile(site, r) || FALLBACK;
 
 /** Ukuran & jenis yang disebut di uraian baris lembar. */
-export function tileInName(name: string): { size: string; kind: RabFloorTile['kind'] | null } | null {
+export function tileInName(name: string): { size: string; kind: RabTileKind | null } | null {
   const t = normalizeWorkName(name);
-  if (!/(keramik|granit|homogenous)/.test(t) || /(dinding|plint|trap|tangga)/.test(t)) return null;
+  const kind = tileKindIn(t);
+  if (!kind || /(dinding|plint|trap|tangga)/.test(t)) return null;
   const m = /(\d{1,3}(?:[.,]\d+)?)\s*(?:cm)?\s*[x×]\s*(\d{1,3}(?:[.,]\d+)?)/i.exec(name);
   if (!m) return null;
   const [p_cm, l_cm] = [m[1], m[2]].map((v) => Number(v.replace(',', '.')));
   if (!(p_cm >= 5 && l_cm >= 5)) return null;
-  return { size: tileSizeText({ p_cm, l_cm }), kind: /keramik/.test(t) ? 'KERAMIK' : 'GRANIT' };
+  return { size: tileSizeText({ p_cm, l_cm }), kind };
 }
 
 /**
@@ -199,21 +216,25 @@ export interface TileProduct {
 }
 
 export const tileSpare = (site: Pick<RabSiteModel, 'floor_tile_spare'>) => (site.floor_tile_spare != null && Number(site.floor_tile_spare) >= 0 ? Number(site.floor_tile_spare) : TILE_SPARE);
-const colorOf = (t: RabFloorTile) => (t.color || TILE_COLOR).toLowerCase();
+export const tileColor = (t: RabFloorTile) => (t.color || KIND_COLOR[t.kind] || TILE_COLOR).toLowerCase();
+/** Warna yang ditulis di daftar belanja; keramik bergambar disebut dengan nama desainnya. */
+export const tileColorText = (t: RabFloorTile) => (t.design_id ? '' : tileColor(t).toUpperCase());
 
 /** `floorM2` = luas lantai satu ruangan (roomQty.LANTAI), `units` = jumlah unit kembarnya. */
 export function tileProducts(site: RabSiteModel, floorM2: (r: RabRoom) => number, units: (r: RabRoom) => number = () => 1, mult = 1): TileProduct[] {
   if (!hasFloorTiles(site)) return [];
-  const pos = layoutSite(site);
+  const areas = tiledAreas(site);
+  const all = areas.length ? [...site.rooms, ...areas] : site.rooms;
+  const pos = layoutSite(areas.length ? { ...site, rooms: all } : site);
   const map = new Map<string, TileProduct>();
-  for (const r of site.rooms) {
+  for (const r of all) {
     if (!tileRoom(site, r)) continue;
     const m2 = floorM2(r);
     const n = units(r) * mult;
     if (!(m2 > 0 && n > 0)) continue;
     const t = countedTile(site, r);
     const c = countTiles(site, r, t, pos.get(r.id), m2);
-    const key = `${rowKey(t)}|${colorOf(t)}|${t.spec_id || t.name || ''}|${num(t.pack)}`;
+    const key = `${rowKey(t)}|${tileColor(t)}|${t.design_id || t.spec_id || t.name || ''}|${num(t.pack)}`;
     let p = map.get(key);
     if (!p) map.set(key, (p = { key, tile: t, rooms: [], m2: 0, pcs: 0, cut: 0, scrap: 0, buy: 0, dus: null }));
     p.rooms.push({ id: r.id, name: r.name, floor: floorKey(r), n, c });
@@ -241,12 +262,12 @@ export const tileBuyText = (p: TileProduct) => (p.dus != null ? `${f2(p.dus)} du
 /** Penjelasan pembelian, mis. "Keramik 40×40 #E4DED2: 164 keping (18 dipotong) + cadangan 3% = 169 keping ÷ 6 = 29 dus, sisa potongan 0,82 m²". */
 export function tileDetail(site: RabSiteModel, p: TileProduct): string {
   const pack = num(p.tile.pack);
-  return `${tileLabel(p.tile)} ${colorOf(p.tile).toUpperCase()}: ${f2(p.pcs)} keping (${f2(p.cut)} dipotong) + cadangan ${f2(tileSpare(site))}% = ${f2(p.buy)} keping${pack ? ` ÷ ${f2(pack)} per dus = ${f2(p.dus!)} dus` : ''}, sisa potongan ${f2(p.scrap)} m²`;
+  return `${`${tileLabel(p.tile)} ${tileColorText(p.tile)}`.trim()}: ${f2(p.pcs)} keping (${f2(p.cut)} dipotong) + cadangan ${f2(tileSpare(site))}% = ${f2(p.buy)} keping${pack ? ` ÷ ${f2(pack)} per dus = ${f2(p.dus!)} dus` : ''}, sisa potongan ${f2(p.scrap)} m²`;
 }
 
 /** Kunci sinkron baris RAB; keramik 60x60 memakai kunci lama supaya lembar yang sudah ada tetap tersambung. */
 export const tileRef = (name: string) => (name === 'Pasang keramik lantai 60x60' ? 'LANTAI|pasang keramik lantai' : `LANTAI|${name.toLowerCase()}`);
-export const isTileRef = (ref?: string | null) => /^LANTAI\|pasang (keramik|granit) lantai( [\d.,]+x[\d.,]+)?$/.test(ref || '');
+export const isTileRef = (ref?: string | null) => /^LANTAI\|pasang (keramik|granit|marmer|teraso|tegel|batu alam|vinyl|parket) lantai( [\d.,]+x[\d.,]+)?$/.test(ref || '');
 
 type SyncRow = { ref?: string; name?: string; unit?: string; volume: number; explain?: string; price?: number };
 /**

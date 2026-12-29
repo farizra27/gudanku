@@ -122,8 +122,8 @@ export const COEF_SEED: SeedEntry[] = [
   },
   {
     label: 'Pasang keramik / granit lantai',
-    when: [['keramik', 'granit', 'homogenous']],
-    not: ['dinding', 'plint', 'bongkar'],
+    when: [['keramik', 'granit', 'homogenous', 'marmer', 'teraso', 'tegel']],
+    not: ['dinding', 'plint', 'bongkar', 'meja'],
     units: ['m2'],
     lines: [
       { cat: M, name: 'Keramik / granit (+5% sisa potong)', unit: 'm2', coef: 1.05, match: ['keramik', 'granit'] },

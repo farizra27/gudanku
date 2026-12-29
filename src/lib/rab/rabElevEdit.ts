@@ -319,7 +319,7 @@ export function floorCuts(site: RabSiteModel, ax: OrthoAxes, cut: number): Floor
     });
     xs.sort((a, b) => a - b);
     const zs = roomElev(site, room, bases);
-    for (let i = 0; i + 1 < xs.length; i += 2) if (xs[i + 1] - xs[i] > 0.4) out.push({ key: `${room.id}:${i}`, room, h0: xs[i], h1: xs[i + 1], zs, z: r3(zs + (room.area ? 0 : finishT(site, room))) });
+    for (let i = 0; i + 1 < xs.length; i += 2) if (xs[i + 1] - xs[i] > 0.4) out.push({ key: `${room.id}:${i}`, room, h0: xs[i], h1: xs[i + 1], zs, z: r3(zs + finishT(site, room)) });
   }
   return out;
 }

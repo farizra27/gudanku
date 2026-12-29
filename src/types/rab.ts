@@ -1615,8 +1615,11 @@ export interface RabRoomFloorFinish {
 }
 
 /** Batch 22: keramik lantai — dipakai tekstur 3D & hitungan dus di RAB. */
+/** 29 Des: bahan penutup lantai. */
+export type RabTileKind = 'KERAMIK' | 'GRANIT' | 'MARMER' | 'TERASO' | 'TEGEL' | 'BATU_ALAM' | 'VINYL' | 'PARKET';
+
 export interface RabFloorTile {
-  kind: 'KERAMIK' | 'GRANIT';
+  kind: RabTileKind;
   /** Ukuran satu keping (cm). */
   p_cm: number;
   l_cm: number;
@@ -1630,6 +1633,8 @@ export interface RabFloorTile {
   pack?: number;
   /** Produk dari Master Spesifikasi Material. */
   spec_id?: string;
+  /** 29 Des: gambar permukaan keping (Master Desain Lantai). Warna di atas = warna rata-rata gambarnya. */
+  design_id?: string;
   name?: string;
 }
 
@@ -2039,6 +2044,8 @@ export interface MasterFinishingAsset {
   arcs?: [number, number, number, number, number, number?][];
   /** Gambar raster (data URL, maks ±300 KB). */
   image?: string;
+  /** 29 Des: Desain Lantai — bahan, ukuran keping, isi per dus & warna rata-rata gambar. */
+  tile?: RabFloorTile;
   created_at: string;
   updated_at?: string;
 }

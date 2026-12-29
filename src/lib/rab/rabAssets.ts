@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react';
 import { db } from '@/lib/dexieDb';
 import { rabUid } from './rabId';
 import { assetsVersion, setFinishAssets } from './rabAssetReg';
-import type { MasterFinishingAsset } from '@/types/rab';
+import type { MasterFinishingAsset, RabFloorTile } from '@/types/rab';
 import type { Prim } from './rabPlan';
 
 type Seg = [number, number, number, number];
@@ -346,3 +346,49 @@ export async function importDoorDesign(file: File, name?: string): Promise<Maste
   await db.master_finishing_assets.put(row);
   return row;
 }
+
+// ---------- 29 Des: Master Desain Lantai ----------
+/** target aset desain lantai: gambar permukaan satu keping keramik / granit / marmer / dsb. */
+export const TILE_DESIGN_TARGET = 'DESAIN_LANTAI';
+
+/** Warna rata-rata gambar (#rrggbb), dipakai untuk warna nat dan tampilan tanpa tekstur. */
+async function meanColor(src: string): Promise<string> {
+  const im = new Image();
+  im.src = src;
+  await im.decode();
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 16;
+  const g = cv.getContext('2d')!;
+  g.drawImage(im, 0, 0, 16, 16);
+  const px = g.getImageData(0, 0, 16, 16).data;
+  const sum = [0, 0, 0];
+  for (let i = 0; i < px.length; i += 4) for (let k = 0; k < 3; k++) sum[k] += px[i + k];
+  return `#${sum.map((v) => Math.round((v * 4) / px.length).toString(16).padStart(2, '0')).join('')}`;
+}
+
+export async function importTileDesign(file: File, name: string, tile: Pick<RabFloorTile, 'kind' | 'p_cm' | 'l_cm' | 'pack'>): Promise<MasterFinishingAsset> {
+  if (!/\.(jpe?g|png)$/i.test(file.name) && !/^image\/(jpeg|png)$/.test(file.type)) throw new Error('Pakai gambar JPG atau PNG.');
+  const obj = URL.createObjectURL(file);
+  try {
+    const shr = await shrinkImage(obj, 1024, 0.85);
+    const label = name.trim() || file.name.replace(/\.[^.]+$/, '');
+    const id = rabUid();
+    const row: MasterFinishingAsset = {
+      asset_id: id,
+      name: label,
+      target: TILE_DESIGN_TARGET,
+      format: 'IMG',
+      w_m: tile.p_cm / 100,
+      l_m: tile.l_cm / 100,
+      image: shr.url,
+      tile: { kind: tile.kind, p_cm: tile.p_cm, l_cm: tile.l_cm, ...(tile.pack ? { pack: tile.pack } : {}), color: await meanColor(shr.url) },
+      created_at: new Date().toISOString(),
+    };
+    await db.master_finishing_assets.put(row);
+    return row;
+  } finally {
+    URL.revokeObjectURL(obj);
+  }
+}
+/** Desain → keramik ruangan. */
+export const designTile = (a: MasterFinishingAsset): RabFloorTile | null => (a.tile ? { ...a.tile, design_id: a.asset_id, name: a.name } : null);

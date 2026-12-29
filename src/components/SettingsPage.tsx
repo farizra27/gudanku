@@ -13,9 +13,10 @@ import { MasterItemsPanel } from '@/components/MasterItemsPanel';
 import { MasterPhotoPanel } from '@/components/Notulen11Shared';
 import { MasterUnitScalePanel } from '@/components/MasterUnitScalePanel';
 import { MasterStructureSizePanel } from '@/components/MasterStructureSizePanel';
-import { DOOR_DESIGN_TARGET, useFinishAssets } from '@/lib/rab/rabAssets';
+import { DOOR_DESIGN_TARGET, TILE_DESIGN_TARGET, useFinishAssets } from '@/lib/rab/rabAssets';
 import { MasterFinishingPanel } from '@/components/MasterFinishingPanel';
 import { MasterDoorDesignPanel } from '@/components/MasterDoorDesignPanel';
+import { MasterTileDesignPanel } from '@/components/MasterTileDesignPanel';
 import { MasterMaterialSpecPanel } from '@/components/MasterMaterialSpecPanel';
 import { useMaterialSpecs } from '@/lib/rab/materialSpecs';
 import { useStructureTemplates } from '@/lib/rab/structureTemplates';
@@ -76,10 +77,11 @@ export function SettingsPage() {
   }, []);
   const structureCount = useStructureTemplates().length;
   const finishAll = useFinishAssets().rows;
-  const finishingCount = finishAll.filter((r) => r.target !== DOOR_DESIGN_TARGET).length;
-  const doorDesignCount = finishAll.length - finishingCount;
+  const doorDesignCount = finishAll.filter((r) => r.target === DOOR_DESIGN_TARGET).length;
+  const tileDesignCount = finishAll.filter((r) => r.target === TILE_DESIGN_TARGET).length;
+  const finishingCount = finishAll.length - doorDesignCount - tileDesignCount;
   const specCount = useMaterialSpecs().filter((r) => !r.is_archived).length;
-  const [masterSub, setMasterSub] = useState<'items' | 'photos' | 'scales' | 'categories' | 'positions' | 'rooms' | 'warehouses' | 'structure' | 'finishing' | 'doors' | 'specs'>('items');
+  const [masterSub, setMasterSub] = useState<'items' | 'photos' | 'scales' | 'categories' | 'positions' | 'rooms' | 'warehouses' | 'structure' | 'finishing' | 'doors' | 'tiles' | 'specs'>('items');
 
   // Account Profile Form
   const [fullName, setFullName] = useState('');
@@ -648,6 +650,7 @@ export function SettingsPage() {
       {tab === 'masterdata' && ownerRabMaster && <MasterStructureSizePanel />}
       {tab === 'masterdata' && ownerRabMaster && <MasterFinishingPanel />}
       {tab === 'masterdata' && ownerRabMaster && <MasterDoorDesignPanel />}
+      {tab === 'masterdata' && ownerRabMaster && <MasterTileDesignPanel />}
       {tab === 'masterdata' && ownerRabMaster && <MasterMaterialSpecPanel />}
       {tab === 'masterdata' && diUpahku && canManageCategories && <MasterKeahlianPanel />}
       {tab === 'masterdata' && canManageCategories && !diUpahku && (
@@ -672,6 +675,7 @@ export function SettingsPage() {
                 { id: 'structure', label: 'Master Ukuran Struktur', icon: Ruler, count: structureCount },
                 { id: 'finishing', label: 'Master Finishing', icon: ImageIcon, count: finishingCount },
                 { id: 'doors', label: 'Desain Pintu', icon: DoorOpen, count: doorDesignCount },
+                { id: 'tiles', label: 'Desain Lantai', icon: ImageIcon, count: tileDesignCount },
                 { id: 'specs', label: 'Master Spesifikasi Material', icon: Ruler, count: specCount },
               ] as const
             ).map((m) => (
@@ -697,6 +701,7 @@ export function SettingsPage() {
           {masterSub === 'structure' && <MasterStructureSizePanel />}
           {masterSub === 'finishing' && <MasterFinishingPanel />}
           {masterSub === 'doors' && <MasterDoorDesignPanel />}
+          {masterSub === 'tiles' && <MasterTileDesignPanel />}
           {masterSub === 'specs' && <MasterMaterialSpecPanel />}
         </div>
       )}

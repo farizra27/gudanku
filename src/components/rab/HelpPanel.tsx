@@ -1,7 +1,7 @@
 'use client';
 /** Tutorial singkat Editor DWG: daftar vertikal per kelompok, tiap baris = satu cara pakai dengan tombol pintasnya. */
 import React from 'react';
-import { BoxSelect, Calculator, ClipboardPaste, Copy, Crosshair, DoorOpen, Eye, Footprints, GraduationCap, Group as GroupIcon, Hand, LandPlot, Magnet, MousePointerClick, Move3d, PanelsTopLeft, Plus, RefreshCw, RotateCw, Scissors, Search, SquareDashedMousePointer, SquareSplitHorizontal, Trash2, Undo2, X, ZoomIn } from 'lucide-react';
+import { BoxSelect, Calculator, ClipboardPaste, Copy, Crosshair, DoorOpen, Eye, Footprints, GraduationCap, Grid3x3, Group as GroupIcon, Hand, LandPlot, Magnet, MousePointerClick, Move3d, PanelsTopLeft, Plus, RefreshCw, RotateCw, Scissors, Search, SquareDashedMousePointer, SquareSplitHorizontal, Trash2, Undo2, X, ZoomIn } from 'lucide-react';
 
 /** Teks di antara | menjadi tombol keyboard; sisanya gerakan mouse atau jari. */
 interface Tip {
@@ -45,6 +45,7 @@ const plan = (stepCm: number): Group[] => [
       { icon: <PanelsTopLeft />, title: 'Tali air dan bevel', text: 'Di Desain panel, pilih bagian berisi Plat / panel solid, lalu atur Tali air & bevel: Pola untuk garis berulang, atau Garis bebas untuk menyeret dots sendiri. Tersedia juga contoh pintu bertali air.' },
       { icon: <PanelsTopLeft />, title: 'Bentuk rangka dan cutting laser', text: 'Di Desain panel, tekan Atur bentuk rangka (dots) untuk membuat sisi atas miring, lengkung, atau bebas. Untuk plat bermotif, pilih isian Cutting laser lalu tentukan motif, ukuran, dan tebal platnya.' },
       { icon: <DoorOpen />, title: 'Posisi pisah daun', text: 'Pintu geser, double swing, dan lipat: Bukaan & Pagar, Edit, lalu isi lebar daun kiri atau kanan. Daun lainnya menyesuaikan.' },
+      { icon: <Grid3x3 />, title: 'Keramik dari gambar', text: 'Edit Ruangan, Lantai & Plafon, lalu Input Design. Pilih gambar JPG atau PNG satu keping, isi ukuran dan tipenya (keramik, granit, marmer, dan lainnya). Desainnya tampil di lantai 3D dan bisa dipakai lagi di ruangan atau Area lain. Daftarnya ada di Settings, Master Data, Desain Lantai.' },
       { icon: <DoorOpen />, title: 'Warna daun dan kusen', text: 'Pintu, pintu garasi, dan jendela: Bukaan & Pagar, Edit, lalu isi Warna kusen dan Warna daun. Warna daun yang kosong ikut warna kusen.' },
       { icon: <DoorOpen />, title: 'Gagang pintu', text: 'Finishing, Gagang/Handle Pintu: nyalakan universal untuk semua pintu, lalu putus pintu yang ingin berbeda. Bisa juga dari kartu pintunya.' },
       { icon: <SquareSplitHorizontal />, title: 'Ganti jenis dinding', text: 'Berurutan: Luar, Dempet Ruang, Dempet Tetangga, Sisi Terbuka, Tanpa Dinding.', pc: ['Shift', 'Klik dinding'] },
