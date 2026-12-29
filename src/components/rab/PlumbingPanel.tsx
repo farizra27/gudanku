@@ -249,7 +249,7 @@ export function PlumbingSection({
           </button>
         )}
       </PipeAutoCard>
-      <PipeSummary site={site} />
+      <PipeSummary site={site} onSite={readOnly ? undefined : onSave} />
 
       {pl.points
         .filter((q) => q.floor === floor && (ground || floor !== Math.min(...floors) || !BURIED_KINDS.includes(q.kind)))

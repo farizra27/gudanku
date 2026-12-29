@@ -518,7 +518,7 @@ class Builder {
       return { floor: f, under };
     };
     /** Tidak terlihat: di dalam dinding, di bawah lantai, atau di atas plafon. */
-    const buried = (a: P3, b: P3): 'WALL' | 'SLAB' | null => {
+    const buried = (a: P3, b: P3, r: number): 'WALL' | 'SLAB' | null => {
       const [x, y, z] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
       const { floor: f } = place([x, y, z]);
       if (inWallAt(this.h, f, x, y, Math.min(0.02, this.h.k / 2))) return 'WALL';
@@ -526,7 +526,15 @@ class Builder {
       // Air bersih mendatar di atas pelat di dalam rumah tertutup adukan & keramik lantai.
       const cover = o.kind === 'BERSIH' && f !== this.h.roof && this.h.st.get(f)?.polys.some((q) => pointInPoly(q.p, x, y)) ? 0.05 : 0.005;
       if (z < this.h.finish(f, x, y) + cover) return 'SLAB';
-      return z > (this.h.ceil.get(f) ?? Infinity) && this.h.st.get(f)?.polys.some((q) => pointInPoly(q.p, x, y)) ? 'SLAB' : null;
+      // Di atas plafon: seluruh ruasnya harus tertutup plafon ruangan yang dilewati. Ruangan tanpa plafon, atau yang plafonnya lebih tinggi, memperlihatkan pipanya.
+      const n = Math.max(1, Math.ceil(Math.hypot(a[0] - b[0], a[1] - b[1]) / 0.3));
+      for (let i = 0; i <= n; i++) {
+        const [px, py, pz] = a.map((v, k) => v + ((b[k] - v) * i) / n);
+        const room = this.h.st.get(f)?.polys.filter((q) => pointInPoly(q.p, px, py));
+        const wall = !room?.length && inWallAt(this.h, f, px, py, 0);
+        if (!wall && !room?.some((q) => q.clear > 0.001 && pz - r >= (this.h.top.get(f) ?? Infinity) - q.clear - 0.002)) return null;
+      }
+      return 'SLAB';
     };
     const push = (a: P3, b: P3, c: number, fz: number) => {
       if (len3(sub(b, a)) < 0.004) return;
@@ -538,7 +546,7 @@ class Builder {
       const at = (z: number): P3 => (a[2] === b[2] ? b : [r3(a[0] + ((b[0] - a[0]) * (z - a[2])) / (b[2] - a[2])), r3(a[1] + ((b[1] - a[1]) * (z - a[2])) / (b[2] - a[2])), r3(z)]);
       for (let i = 1; i < zs.length; i++) {
         const [p, q] = [i === 1 ? a : at(zs[i - 1]), i === zs.length - 1 ? b : at(zs[i])];
-        const hide = buried(p, q);
+        const hide = buried(p, q, wallOd(inch[c]) / 2);
         // Yang tertanam di dinding paling besar ¾".
         const size = hide === 'WALL' && kind[c] === 'BERSIH' && Number(inch[c]) > 0.75 ? '0.75' : inch[c];
         this.segs.push({ kind: kind[c], inch: size, ...place([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2]), a: p, b: q, ...(runOf.has(c) ? { run: runOf.get(c)! } : {}), ...(hide ? { hid: true as const } : {}) });
@@ -547,7 +555,7 @@ class Builder {
       if (Math.abs(a[2] - b[2]) < 0.1 * Math.hypot(a[0] - b[0], a[1] - b[1])) this.laid.push([[a[0], a[1], fz], [b[0], b[1], fz]]);
       if (Math.abs(a[2] - b[2]) > 0.3) this.taken.push([a[0], a[1], Math.min(a[2], b[2]), Math.max(a[2], b[2])]);
     };
-    const hidAt = (p: P3) => (buried(p, p) ? { hid: true as const } : {});
+    const hidAt = (p: P3) => (buried(p, p, wallOd(o.max) / 2) ? { hid: true as const } : {});
     const dir = (from: number, to: number) => unit3(sub(T.v[to], T.v[from]));
     // Titik yang menempel tepat di titik lain (simpul = pangkal sambungan) dilewati.
     const same = (i: number, j: number) => len3(sub(T.v[i], T.v[j])) < 0.004;
@@ -1063,15 +1071,6 @@ function build(site: RabSiteModel, furn: RabFurniture[], points: RabPlumbPoint[]
     const up = B.segs.filter((x) => x.kind !== 'BERSIH' && x.floor === f && !x.under && Math.hypot(x.a[0] - x.b[0], x.a[1] - x.b[1]) > 0.02 && x.a[2] > (h.ceil.get(f) ?? 0)).map((x) => x.a[2] - (h.ceil.get(f) ?? 0) + wallOd(x.inch) / 2);
     notes.push(`${floorName(site, f)}: masih ada pipa yang menembus ${[...k].join(' & ')} karena tidak ada jalan lain. Geser sisi pipanya di denah${k.has('balok') && up.length ? `, atau beri Ceiling Clearance minimal ${Math.ceil(Math.max(...up) * 100)} cm supaya lewat di bawah balok` : ''}.`);
   }
-  // Kemiringan membuat ujung rendah pipa turun di bawah plafon.
-  const drop = new Map<number, number>();
-  for (const x of B.segs) {
-    if (x.kind === 'BERSIH' || x.under || Math.hypot(x.a[0] - x.b[0], x.a[1] - x.b[1]) < 0.1) continue;
-    const c = h.ceil.get(x.floor) ?? 0;
-    const gap = c - Math.min(x.a[2], x.b[2]) + wallOd(x.inch) / 2;
-    if (gap > 0.01 && gap < 0.4) drop.set(x.floor, Math.max(drop.get(x.floor) ?? 0, gap));
-  }
-  for (const [f, v] of drop) notes.push(`${floorName(site, f)}: kemiringan pipa buangan turun ${Math.ceil(v * 100)} cm di bawah plafon. Tambah Ceiling Clearance, atau bungkus pipanya.`);
   if (B.segs.some((x) => x.under && len3(sub(x.b, x.a)) > 0.2 && inFooting(h, x.a, x.b, wallOd(x.inch) / 2))) notes.push('Ada pipa yang berada di dalam pondasi karena tidak ada jalan lain. Geser alat atau sisi pipanya menjauhi dinding.');
   return { rise: B.rise.length, knots: B.knots, stuck: B.stuck, lost, paths: pathsOf(site, B.legs, h.pos), cuts: B.cuts, runs: B.runs, segs: B.segs, fits, issues, notes, clash, outs: outsZ };
 }

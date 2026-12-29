@@ -72,7 +72,7 @@ import { handleH } from './rabHandle';
 import { grooveMesh, type V3 as GV3 } from './rabGroove';
 import { decorItems, decorsOf } from './rabWallDecor';
 import { fenceElev, gateElev } from './rabFence';
-import { allElec } from './rabElec';
+import { allElec, type PlacedElec } from './rabElec';
 import { cablesOf } from './rabCable';
 import { cableItems, elecItems } from './rab3dElec';
 import { mezzLift, mezzOf, mezzParts } from './rabMezz';
@@ -173,6 +173,8 @@ export interface Item3 {
   solid: Solid3;
   /** Pelat lantai: ruangan pemiliknya (untuk klik/pilih). */
   roomId?: string;
+  /** Mode MEP: jenis instalasinya (warna & legenda), atau SHELL = bangunan yang tembus pandang. */
+  mep?: MepKind | 'SHELL';
   /** Batch 24: dinding kuda-kuda / ampig beserta ring & kolom praktisnya (cat sendiri, lihat RabSiteModel.paint_gable). */
   gable?: true;
   /** Dinding, kolom & balok milik tanah (cat sendiri, lihat RabPlot.frame). */
@@ -187,6 +189,8 @@ export interface Item3 {
   sub?: 'BALOK' | 'RING' | 'PARAPET' | 'PANEL';
   /** Update 22 Des malam: balok gantung di atas pintu/jendela — dicat di kedua muka seperti dinding. */
   hang?: boolean;
+  /** Rangka atap: jurai (warnanya dibedakan di mode Struktur). */
+  hip?: true;
   /** Update 22 Des malam: warna cat muka atas, bawah & tepi (topian). */
   /** inner = muka tegak yang menghadap arah denah `n` (muka dalam pelat samping kantilever). */
   faces?: { top?: string; bottom?: string; side?: string; inner?: { c: string; n: Pt } };
@@ -233,6 +237,10 @@ export interface Item3 {
   cable?: string;
   /** Pipa jaringan otomatis. */
   net?: boolean;
+  /** Jenis pipa (mode MEP). */
+  pipe?: 'BERSIH' | 'KOTOR' | 'HUJAN';
+  /** Talang & pipa tegaknya. */
+  gutter?: boolean;
   /** Pipa di dalam dinding: selain bentuk aslinya digambar bayangan samar yang tembus dinding. */
   xray?: boolean;
   /** Update 22 Des: tembus pandang & tidak bisa diklik (dinding di pratinjau kecil). */
@@ -288,6 +296,10 @@ export interface Show3 {
   pipa?: boolean;
   /** Filter Besi Tulangan: hanya beton struktur (tembus pandang) & besinya. */
   besi?: boolean;
+  /** Mode Struktur: hanya rangka bangunan, dari cakar ayam sampai rangka atap, berwarna per jenis. */
+  frame?: boolean;
+  /** Mode MEP: kelistrikan & pemipaan berwarna per jenis, bangunannya menjadi selubung tembus pandang. */
+  mep?: boolean;
   /** Hide Furniture & Aksesoris: benda ini tidak digambar (cahaya lampu tetap). */
   hideFurn?: boolean;
   hideElec?: boolean;
@@ -437,6 +449,7 @@ const beside = (p: Pt, a: Pt, b: Pt, off: number): boolean => {
 /** Membangun model 3D seluruh bangunan (semua lantai). Filter lantai dilakukan di tampilan. */
 export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?: Show3; plaster?: boolean } = {}): Model3 {
   if (opts.show?.besi && (opts.plaster || !opts.struct)) return buildModel3(site, { ...opts, struct: true, plaster: false });
+  if (opts.show?.frame && (opts.plaster || !opts.struct)) return buildModel3(site, { ...opts, struct: true, plaster: false });
   const sh3 = opts.show || {};
   const showCol = !!opts.struct || !!sh3.kolom;
   const showBalok = !!opts.struct || !!sh3.balok;
@@ -1600,14 +1613,14 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         const a = P3at(0);
         const dz = num(pp.vert.h, 1) * (pp.vert.dir === 'TURUN' ? -1 : 1);
         const b: P3 = [a[0], a[1], a[2] + dz];
-        add({ kind: 'PIPE', floor: f === lowest && Math.max(a[2], b[2]) <= 0.01 ? GROUND : f, color: col, solid: { type: 'tube', a, b, r } });
+        add({ kind: 'PIPE', floor: f === lowest && Math.max(a[2], b[2]) <= 0.01 ? GROUND : f, color: col, pipe: pp.kind, solid: { type: 'tube', a, b, r } });
         continue;
       }
       for (let i = 0; i + 1 < pp.pts.length; i++) {
         const a = P3at(i);
         const b = P3at(i + 1);
         const under = f === lowest && (a[2] + b[2]) / 2 < -0.01;
-        add({ kind: 'PIPE', floor: under ? GROUND : f, color: col, solid: { type: 'tube', a, b, r } });
+        add({ kind: 'PIPE', floor: under ? GROUND : f, color: col, pipe: pp.kind, solid: { type: 'tube', a, b, r } });
       }
     }
     for (const q of pl?.points || []) {
@@ -2179,9 +2192,9 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       const u: Pt = [(p.B[0] - p.A[0]) / p.eave, (p.B[1] - p.A[1]) / p.eave];
       const q = (P: Pt, k: number): P3 => [P[0] - p.n[0] * g + u[0] * g * k, P[1] - p.n[1] * g + u[1] * g * k, eave - 0.07];
       const ex = roof.kind === 'PERISAI' ? 1 : 0;
-      add({ kind: 'ROOF', floor: f, color: '#94a3b8', solid: { type: 'tube', a: q(p.A, -ex), b: q(p.B, ex), r: 0.055 } });
+      add({ kind: 'ROOF', floor: f, color: '#94a3b8', gutter: true, solid: { type: 'tube', a: q(p.A, -ex), b: q(p.B, ex), r: 0.055 } });
     }
-    for (const d of downpipes(site, r, roof, planes, pos)) for (let i = 0; i + 1 < d.path.length; i++) add({ kind: 'ROOF', floor: f, color: '#94a3b8', solid: { type: 'tube', a: d.path[i], b: d.path[i + 1], r: 0.04 } });
+    for (const d of downpipes(site, r, roof, planes, pos)) for (let i = 0; i + 1 < d.path.length; i++) add({ kind: 'ROOF', floor: f, color: '#94a3b8', gutter: true, solid: { type: 'tube', a: d.path[i], b: d.path[i + 1], r: 0.04 } });
     for (const g of gablesOf(site, r, roof, planes, pos)) {
       const cx = rc.x + rc.w / 2;
       const cy = rc.y + rc.h / 2;
@@ -2210,7 +2223,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         const reng = m.role === 'RENG';
         const low = m.role === 'TARIK' || (m.role === 'PENGAKU' && m.a[2] < 0.01);
         // Reng tepat di bawah penutup atap, kanal C di bawah reng; balok tarik di atas dinding.
-        add({ kind: 'TRUSS', floor: f, color: reng ? '#cbd5e1' : '#94a3b8', solid: steelBar(up(m.a, low ? 0.04 : reng ? -0.03 : -0.1), up(m.b, low ? 0.04 : reng ? -0.03 : -0.1), reng ? 0.045 : 0.035, reng ? 0.03 : 0.075) });
+        add({ kind: 'TRUSS', floor: f, ...(m.role === 'JURAI' ? { hip: true as const } : {}), color: reng ? '#cbd5e1' : '#94a3b8', solid: steelBar(up(m.a, low ? 0.04 : reng ? -0.03 : -0.1), up(m.b, low ? 0.04 : reng ? -0.03 : -0.1), reng ? 0.045 : 0.035, reng ? 0.03 : 0.075) });
       }
     }
   }
@@ -2279,12 +2292,90 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     cableItems(cablesOf(siteF)).forEach((it) => shown.has(it.floor) && items.push(it));
   }
   for (const it of pipeItems(site, !!sh3.pipa, !!sh3.pipaLuar)) items.push(it);
+  if (sh3.frame) {
+    const areas = new Set(site.rooms.filter((r) => r.area).map((r) => r.id));
+    const frame = items.flatMap((i): Item3[] => {
+      const color = frameColor(site, i, lowest, areas);
+      return color ? [{ kind: i.kind, floor: i.floor, solid: i.solid, color, ...(i.sub ? { sub: i.sub } : {}), ...(i.hang ? { hang: true } : {}), ...(i.gsub ? { gsub: i.gsub } : {}) }] : [];
+    });
+    return { items: frame, walls: [], base, height, bounds: { x0, y0, x1, y1, z1: zt }, labels: [], ground, openings: [] };
+  }
+  if (sh3.mep) {
+    const cab = new Map(cablesOf(siteF).map((c) => [c.id, c.kind]));
+    const dev = new Map(allElec(siteF, undefined, pos).map((p) => [p.d.id, p]));
+    return { items: mepItems(items, cab, dev), walls: [], base, height, bounds: { x0, y0, x1, y1, z1: zt }, labels: [], ground, openings: [] };
+  }
   if (sh3.besi) {
     // Hanya beton bertulang: kolom, balok, sloof, cakar ayam, dak, tangga & topian berikut besinya.
     const frame = items.filter((i) => i.kind === 'COLUMN' || i.kind === 'BEAM' || (i.kind === 'STAIR' && !i.mezz) || isSlab3(site, i, lowest) || (i.kind === 'TOPIAN' && i.solid.type === 'hexa') || (i.gsub && (i.kind === 'SLOOF' || i.gsub === 'CAKAR')));
     return { items: frame, walls: [], base, height, bounds: { x0, y0, x1, y1, z1: zt }, labels, ground, openings: [], rebar: rebar3(siteF, items, base) };
   }
   return { items: sh3.listrik || sh3.pipa ? items.filter((i) => i.kind !== 'CEIL') : items, walls, base, height, bounds: { x0, y0, x1, y1, z1: zt }, labels, ground, openings: opInfo, ...(lampPts3.length ? { lamps: lampPts3 } : {}), ...(washes3.length ? { washes: washes3 } : {}) };
+}
+
+/** Mode Struktur: warna per jenis, juga dipakai legendanya. */
+export const FRAME_COLOR = { FOOT: '#8f6b50', STONE: '#a99078', SLOOF: '#b9814f', COLUMN: '#2f6150', BEAM: '#cb9433', SLAB: '#c9ccc4', TRUSS: '#5f7990', HIP: '#a4503a', RENG: '#93a5b5', BASE: '#8a6d57' } as const;
+export const FRAME_LEGEND: [keyof typeof FRAME_COLOR, string][] = [
+  ['FOOT', 'Cakar ayam'],
+  ['STONE', 'Pondasi batu kali'],
+  ['SLOOF', 'Sloof'],
+  ['COLUMN', 'Kolom'],
+  ['BEAM', 'Balok & ring'],
+  ['SLAB', 'Dak & tangga'],
+  ['TRUSS', 'Rangka atap'],
+];
+/** Warna benda di mode Struktur; null = bukan struktur, tidak digambar. */
+function frameColor(site: RabSiteModel, i: Item3, lowest: number, areas: Set<string>): string | null {
+  const C = FRAME_COLOR;
+  if (i.kind === 'FOOT') return i.gsub === 'CAKAR' ? C.FOOT : C.STONE;
+  if (i.kind === 'SLOOF') return C.SLOOF;
+  if (i.kind === 'COLUMN') return i.gsub === 'TANAM' ? C.SLOOF : C.COLUMN;
+  if (i.kind === 'BEAM') return C.BEAM;
+  if (i.kind === 'TRUSS') return i.hip ? C.HIP : i.color === '#cbd5e1' ? C.RENG : C.TRUSS;
+  if (i.kind === 'STAIR' || i.kind === 'LISP' || (i.kind === 'TOPIAN' && i.solid.type === 'hexa') || isSlab3(site, i, lowest)) return C.SLAB;
+  // Lantai kerja lantai terbawah: bidang di antara sloof.
+  return i.kind === 'FLOOR' && i.floor === lowest && i.roomId && !areas.has(i.roomId) ? C.BASE : null;
+}
+
+export type MepKind = 'LAMPU' | 'KABEL_LAMPU' | 'KABEL_STOP' | 'PANEL' | 'BERSIH' | 'KOTOR' | 'HUJAN' | 'SAN';
+/** Mode MEP: warna & nama per jenis, urut seperti legendanya. */
+export const MEP_KIND: Record<MepKind, { color: string; name: string }> = {
+  LAMPU: { color: '#e0a11b', name: 'Lampu' },
+  KABEL_LAMPU: { color: '#c81e1e', name: 'Saklar & kabel lampu' },
+  KABEL_STOP: { color: '#1d4ed8', name: 'Stopkontak & AC' },
+  PANEL: { color: '#1f2937', name: 'MCB & kabel utama' },
+  BERSIH: { color: '#0ea5e9', name: 'Air bersih' },
+  KOTOR: { color: '#92400e', name: 'Air kotor' },
+  HUJAN: { color: '#0f766e', name: 'Air hujan & talang' },
+  SAN: { color: '#8b7fb8', name: 'Sanitair & tangki' },
+};
+/** Isi rumah yang bukan ruangan dan bukan instalasi: tidak ikut digambar di mode MEP. */
+const MEP_SKIP: Kind3[] = ['FURN', 'LAND', 'ROAD', 'TRUSS', 'CEIL', 'FENCE'];
+function mepItems(items: Item3[], cab: Map<string, string>, dev: Map<string, PlacedElec>): Item3[] {
+  const seen = new Set<string>();
+  return items.flatMap((i): Item3[] => {
+    const as = (mep: MepKind, more: Partial<Item3> = {}): Item3[] => [{ kind: i.kind, floor: i.floor, solid: i.solid, color: MEP_KIND[mep].color, mep, ...(i.pk ? { pk: i.pk } : {}), ...(i.net ? { net: true } : {}), ...more }];
+    if (i.kind === 'LAMP') return as('LAMPU', { lamp: i.lamp });
+    if (i.kind === 'CABLE') {
+      const k = cab.get(i.cable ?? '');
+      return as(k === 'SUMBER' || k === 'LANTAI' ? 'PANEL' : k === 'STOPKONTAK' || k === 'AC' ? 'KABEL_STOP' : 'KABEL_LAMPU');
+    }
+    if (i.kind === 'ELEC') {
+      const p = dev.get(i.elec ?? '');
+      if (p?.d.kind !== 'SAKLAR' && p?.d.kind !== 'STOPKONTAK') return as('PANEL', { elec: i.elec });
+      // Saklar & stopkontak hanya 8 cm: diganti satu kotak 12 cm supaya terlihat dari luar rumah.
+      if (seen.has(p.d.id)) return [];
+      seen.add(p.d.id);
+      return as(p.d.kind === 'SAKLAR' ? 'KABEL_LAMPU' : 'KABEL_STOP', { elec: i.elec, solid: { type: 'obox', x: p.x, y: p.y, w: 0.12, l: 0.12, rot: (Math.atan2(p.u[1], p.u[0]) * 180) / Math.PI, z0: p.z - 0.06, z1: p.z + 0.06 } });
+    }
+    if (i.kind === 'PIPE') return as(i.pipe ?? 'BERSIH');
+    if (i.kind === 'SAN') return as('SAN', i.tank ? { tank: i.tank } : {});
+    if (i.kind === 'FURN' && i.furn && (SAN_FURN.includes(i.furn.kind as RabFurniture['kind']) || i.pk)) return as('SAN');
+    if (i.gutter) return as('HUJAN');
+    // Pondasi & sloof tidak ikut supaya pipa di bawah lantai terlihat; garis genteng dilewati.
+    if (MEP_SKIP.includes(i.kind) || i.gsub || i.floor === GROUND || i.solid.type === 'line' || i.solid.type === 'mesh') return [];
+    return [{ kind: i.kind, floor: i.floor, solid: i.solid, mep: 'SHELL', ...(i.wallKey ? { wallKey: i.wallKey, low: i.low } : {}) }];
+  });
 }
 
 type Add = (it: Item3) => void;

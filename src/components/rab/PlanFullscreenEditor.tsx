@@ -183,7 +183,7 @@ import { landById } from '@/lib/rab/rabLand';
 import { PlotClip, PlotFills, holeGroups, PlotHandles } from './PlotCanvas';
 import { PlotIcon, PlotPanel } from './PlotPanel';
 import { LandEditBar, LandEditLayer, LandHits, useLandEdit, type LandPart } from './LandEditTool';
-import { PlotFrameLayer } from './PlotFrameSection';
+import { LandWallHits, PlotFrameLayer } from './PlotFrameSection';
 import { landFrame } from '@/lib/rab/rabPlotFrame';
 import { GroupLayer } from './GroupLayer';
 import { GroupBar, GroupPanel } from './GroupPanel';
@@ -1530,8 +1530,8 @@ export function PlanFullscreenEditor({
   }, [site, cabOn, cabPath]);
   /** Filter struktur aktif: klik kolom/balok menampilkan info besinya. */
   const structOn = beamView.length > 0 || ['KOLOM', 'GANTUNG', 'BESI'].some((k) => extraShow.includes(k as ShowExtra));
-  const [rebarPick, setRebarPick] = useState<{ keys: string[]; sel: string } | null>(null);
-  const rebarSel = structOn && rebarPick && !editLock ? rebarEl(site, rebarPick.sel) : null;
+  const [rebarPick, setRebarPick] = useState<{ keys: string[]; sel: string; d3?: boolean } | null>(null);
+  const rebarSel = (structOn || rebarPick?.d3) && rebarPick && !editLock ? rebarEl(site, rebarPick.sel) : null;
   const columnAt = (q: [number, number]) => columnsOf(site, floor, d.pos).find((c) => Math.hypot(c.x - q[0], c.y - q[1]) < 0.02);
   const rebarAcol = rebarSel && !rebarSel.s.b && rebarSel.floor === floor ? areaCols.find((c) => Math.hypot(c.p[0] - rebarSel.s.a[0], c.p[1] - rebarSel.s.a[1]) < 0.02) : undefined;
   /** Info besi balok yang sedang diedit di denah. */
@@ -3893,7 +3893,7 @@ export function PlanFullscreenEditor({
     if (key.startsWith('struct:')) {
       const k = key.slice(7);
       clearSelection();
-      setRebarPick({ keys: [k], sel: k });
+      setRebarPick({ keys: [k], sel: k, d3: true });
       return;
     }
     if (key.startsWith('net:') || key.startsWith('fix:')) {
@@ -6306,6 +6306,17 @@ export function PlanFullscreenEditor({
                     })}
                   {sidebarTab !== 'finish' && <g data-testid="furn-layer">{furnLayer()}</g>}
                 </g>
+              )}
+
+              {!readOnly && !structTool && !canvasMode && !ground2d && !lockOn && !placingNote && plots2d.length > 0 && (
+                <LandWallHits
+                  site={site}
+                  floor={floor}
+                  onChange={(pl, frame, msg) => {
+                    onChange(setPlot(site, pl.id, { frame }));
+                    setWallCycleMsg(msg);
+                  }}
+                />
               )}
 
               {/* Segmen dinding berbasis Intersection (Trim hingga titik temu) */}

@@ -6,7 +6,7 @@ import type { RabPlot, RabPlotFrame, RabPlotPaint, RabPlotSide, RabSiteModel } f
 import { floorName } from '@/lib/rab/rabFloors';
 import { normHex, PAINT_IN_DEFAULT, PAINT_OUT_DEFAULT } from '@/lib/rab/rabPaint';
 import { plotSides } from '@/lib/rab/rabPlot';
-import { bandQuad, colQuad, facePaint, FRAME_GAP, FRAME_H, FRAME_LINK, landFloor, landFrame, landTotals, patchSide, sideHeight } from '@/lib/rab/rabPlotFrame';
+import { bandQuad, colQuad, facePaint, FRAME_GAP, FRAME_H, FRAME_LINK, landFloor, landFrame, landTotals, landWallLines, nextLandWall, patchSide, sideHeight } from '@/lib/rab/rabPlotFrame';
 import { SIDE_LABEL } from '@/lib/rab/rabRooms';
 import { emitSideFocus } from '@/lib/rab/sideFocus';
 import { btnSecondary, DraftNumber, Toggle } from './RabUi';
@@ -136,6 +136,7 @@ export function PlotFrameSection({ site, floor, p, readOnly, onFrame, onEdit }: 
             );
           })}
         </ul>
+        <p className="text-xs text-slate-600">Dempet tetangga: muka luarnya digambar tebal di denah, dan hanya muka dalam yang diplester dan dicat. Di denah, tahan Shift lalu klik dindingnya untuk berganti jenis.</p>
         <p className="text-xs text-slate-600">Diukur dari muka tanah. Kolom di sisi itu ikut setinggi dindingnya.</p>
       </div>
 
@@ -215,6 +216,53 @@ export function PlotFrameSection({ site, floor, p, readOnly, onFrame, onEdit }: 
 }
 
 const str = (q: [number, number][]) => q.map((v) => v.join(',')).join(' ');
+
+/** Shift + klik sisi tanah di denah = ganti Penempatan Dinding berurutan, seperti dinding ruangan. */
+export function LandWallHits({ site, floor, onChange }: { site: RabSiteModel; floor: number; onChange: (plot: RabPlot, frame: RabPlotFrame, msg: string) => void }) {
+  const [shift, setShift] = React.useState(false);
+  React.useEffect(() => {
+    const key = (e: KeyboardEvent | PointerEvent) => setShift(e.shiftKey);
+    const off = () => setShift(false);
+    window.addEventListener('keydown', key);
+    window.addEventListener('keyup', key);
+    window.addEventListener('pointermove', key);
+    window.addEventListener('blur', off);
+    return () => {
+      window.removeEventListener('keydown', key);
+      window.removeEventListener('keyup', key);
+      window.removeEventListener('pointermove', key);
+      window.removeEventListener('blur', off);
+    };
+  }, []);
+  const lines = React.useMemo(() => (shift ? landWallLines(site, floor) : []), [shift, site, floor]);
+  return (
+    <g data-testid="land-wall-hits">
+      {lines.map((w, k) => (
+        <line
+          key={k}
+          x1={w.a[0]}
+          y1={w.a[1]}
+          x2={w.b[0]}
+          y2={w.b[1]}
+          stroke="transparent"
+          strokeWidth={0.26}
+          pointerEvents="stroke"
+          className="cursor-pointer hover:stroke-amber-400/40"
+          data-testid="land-wall-hit"
+          data-side={w.side}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            if (!e.shiftKey || e.ctrlKey || e.metaKey) return;
+            const next = nextLandWall(w.plot.frame, w.side);
+            onChange(w.plot, patchSide(w.plot.frame ?? {}, w.side, { wall: next }), `${w.plot.name} · sisi ${w.name}: ${next ? SIDE_LABEL[next] : 'Tanpa dinding'}`);
+          }}
+        >
+          <title>{`Dinding tanah sisi ${w.name}. Shift + klik untuk ganti Penempatan Dinding (Luar, Dempet ruang, Dempet tetangga, Tanpa dinding).`}</title>
+        </line>
+      ))}
+    </g>
+  );
+}
 
 /** Semua struktur tanah yang dipilih, tanpa perlu menyalakan filter Tampilan. */
 export function PlotFrameLayer({ site, plot, skip }: { site: RabSiteModel; plot: RabPlot; /** Bagian yang digambar lapisan Edit Struktur Tanah. */ skip?: string }) {

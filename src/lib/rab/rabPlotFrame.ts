@@ -358,6 +358,8 @@ export function colQuad(c: LandCol): Pt[] {
 }
 
 const shown = (p: RabPlot) => !p.view_hidden;
+/** Tebal garis muka luar dinding Dempet Tetangga (kali garis biasa). */
+const NEIGHBOR_W = 1.5;
 
 /** Dinding tanah di denah lantai terbawah: garis as, muka & ujungnya, dan pita isinya. */
 export function landWallPrims(site: RabSiteModel, floor: number): { prims: Prim[]; bands: Pt[][] } {
@@ -367,7 +369,11 @@ export function landWallPrims(site: RabSiteModel, floor: number): { prims: Prim[
     prims: ws.flatMap((w): Prim[] => {
       const [o0, o1, i1, i0] = w.quad;
       const ln = (layer: Prim['layer'], a: Pt, b: Pt): Prim => ({ k: 'L', layer, x1: a[0], y1: a[1], x2: b[0], y2: b[1] });
-      return [ln('AS', w.a, w.b), ln('DINDING', o0, o1), ln('DINDING', i0, i1), ln('DINDING', o0, i0), ln('DINDING', o1, i1)];
+      // Dempet Tetangga: muka luar digambar tebal ke arah dalam, sama dengan dinding ruangan (neighborWallPrims).
+      const k = (0.025 * NEIGHBOR_W) / 2;
+      const deep = (p: Pt): Pt => [r3(p[0] - w.out[0] * k), r3(p[1] - w.out[1] * k)];
+      const thick: Prim[] = w.wall === 'DEMPET_TETANGGA' ? [{ ...(ln('DINDING', deep(o0), deep(o1)) as Extract<Prim, { k: 'L' }>), w: NEIGHBOR_W }] : [];
+      return [ln('AS', w.a, w.b), ln('DINDING', o0, o1), ln('DINDING', i0, i1), ln('DINDING', o0, i0), ln('DINDING', o1, i1), ...thick];
     }),
     bands: ws.map((w) => w.quad),
   };
@@ -415,6 +421,25 @@ export const patchSide = (f: RabPlotFrame, i: number, p: Partial<RabPlotSide>): 
   const sides = Object.keys(next).length ? { ...rest, [String(i)]: next } : rest;
   return { ...f, sides: Object.keys(sides).length ? sides : undefined };
 };
+
+/** Urutan ganti cepat, sama dengan dinding ruangan (tanpa railing & parapet). */
+export const LAND_CYCLE = ['LUAR', 'DEMPET_RUANG', 'DEMPET_TETANGGA', undefined] as const;
+export const nextLandWall = (f: RabPlotFrame | undefined, i: number): RabPlotSide['wall'] => LAND_CYCLE[(LAND_CYCLE.indexOf(f?.sides?.[String(i)]?.wall) + 1) % LAND_CYCLE.length];
+
+/** Garis sisi tanah di denah untuk diklik: ruas dindingnya, atau seluruh sisi bila belum berdinding. */
+export function landWallLines(site: RabSiteModel, floor: number): { plot: RabPlot; side: number; name: string; a: Pt; b: Pt }[] {
+  if (floor !== landFloor(site)) return [];
+  const ws = landWalls(site);
+  return (site.plots || [])
+    .filter((p) => shown(p) && p.pts.length >= 3)
+    .flatMap((plot) =>
+      plotSides(plot.pts).flatMap((s, side) => {
+        if (s.len < 0.1) return [];
+        const own = ws.filter((w) => w.plot.id === plot.id && w.side === side);
+        return (own.length ? own : [s]).map((w) => ({ plot, side, name: s.name, a: w.a as Pt, b: w.b as Pt }));
+      }),
+    );
+}
 
 /** Yang bisa diubah pada struktur tanah; letak & putaran dalam koordinat denah. `null` = kembali ke bawaan. */
 export interface LandItemPatch {

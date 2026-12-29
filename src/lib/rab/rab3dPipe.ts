@@ -24,7 +24,7 @@ export function pipeItems(site: RabSiteModel, inside: boolean, seen = false): It
     const [x0, y0, z0, x1, y1, z1] = [...b.a, ...b.b];
     out.push({ kind: 'ARCH', floor: b.floor, color: b.color, pk: `net:B|${b.id}`, solid: { type: 'prism', poly: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], z0, z1 } });
   }
-  for (const s of net.segs) add({ ...s, hid: hid(s) }, s.a, s.b, wallOd(s.inch) / 2, pipeShade(s.kind, s.inch), s.run ? { pk: keys.get(s.run) } : {});
+  for (const s of net.segs) add({ ...s, hid: hid(s) }, s.a, s.b, wallOd(s.inch) / 2, pipeShade(s.kind, s.inch), { pipe: s.kind, ...(s.run ? { pk: keys.get(s.run) } : {}) });
   // Belokan & pertigaan yang bisa diseret: diklik seperti sisi pipa.
   const mm = (net: string, p: P3) => `${net}|${p.map((v) => Math.round(v * 100)).join()}`;
   const knots = new Map(net.knots.filter((k) => knotAxes(net, k).length).map((k) => [mm(k.kind, k.see ?? k.at), `net:${knotKey(k)}`]));
@@ -34,7 +34,7 @@ export function pipeItems(site: RabSiteModel, inside: boolean, seen = false): It
     const cover = !!f.hid || boxed(f.at);
     if (f.type !== 'VALVE') {
       // Sambungan: selongsong sedikit lebih besar di tiap cabang.
-      for (const d of f.arms || []) add({ ...f, hid: cover }, shift(f.at, d, -r), shift(f.at, d, r * 2.6), r * 1.28, pipeShade(f.kind, f.inch), knots.has(mm(f.kind, f.at)) ? { pk: knots.get(mm(f.kind, f.at)) } : {});
+      for (const d of f.arms || []) add({ ...f, hid: cover }, shift(f.at, d, -r), shift(f.at, d, r * 2.6), r * 1.28, pipeShade(f.kind, f.inch), { pipe: f.kind, ...(knots.has(mm(f.kind, f.at)) ? { pk: knots.get(mm(f.kind, f.at)) } : {}) });
       continue;
     }
     const d = f.dir || [1, 0, 0];
@@ -42,7 +42,7 @@ export function pipeItems(site: RabSiteModel, inside: boolean, seen = false): It
     // Di dalam dinding: badan katup di pipa, tuas & pelat penutupnya di muka dinding ruangan.
     const reach = f.face ? wall + 0.03 : 0.05;
     const e = { under: f.under, floor: f.floor };
-    const me = { pk: `net:V|${f.key}`, tap: `V|${f.key}` };
+    const me = { pipe: f.kind, pk: `net:V|${f.key}`, tap: `V|${f.key}` };
     if (f.face) add(e, shift(f.at, up, wall), shift(f.at, up, wall + 0.008), 0.035, '#d1d5db', me);
     add({ ...e, hid: !!f.face }, shift(f.at, d, -0.045), shift(f.at, d, 0.045), Math.max(0.024, r * 1.7), '#c0a060', me);
     add(e, f.face ? shift(f.at, up, wall) : f.at, shift(f.at, up, reach), 0.007, '#c0a060', me);
