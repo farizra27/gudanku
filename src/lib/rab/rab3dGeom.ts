@@ -119,6 +119,47 @@ export function offsetPoly(poly: Pt[], d: number[]): Pt[] {
   });
 }
 
+/** Seperti offsetPoly, tetapi tiap sisi boleh terbagi: spans[i] = potongan [dari, sampai, jarak keluar] di sepanjang sisi i. */
+export function growPoly(poly: Pt[], spans: [number, number, number][][]): Pt[] {
+  const segs = poly.flatMap((a, i) => {
+    const b = poly[(i + 1) % poly.length];
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (L < 1e-6) return [];
+    const u: Pt = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+    const o = outward(poly, i);
+    const at = (t: number, d: number): Pt => [a[0] + u[0] * t + o[0] * d, a[1] + u[1] * t + o[1] * d];
+    const cuts = spans[i].filter((q) => q[1] - q[0] > 1e-6 && q[2] > 0).sort((p, q) => p[0] - q[0]);
+    const out: { p: Pt; q: Pt; u: Pt }[] = [];
+    let t = 0;
+    for (const [s0, s1, d] of cuts) {
+      if (s0 - t > 1e-6) out.push({ p: at(t, 0), q: at(s0, 0), u });
+      out.push({ p: at(s0, d), q: at(s1, d), u });
+      t = s1;
+    }
+    if (L - t > 1e-6) out.push({ p: at(t, 0), q: at(L, 0), u });
+    return out;
+  });
+  const out: Pt[] = [];
+  const push = (q: Pt) => {
+    const l = out[out.length - 1];
+    if (!l || Math.hypot(l[0] - q[0], l[1] - q[1]) > 1e-6) out.push(q);
+  };
+  segs.forEach((S, k) => {
+    const P = segs[(k - 1 + segs.length) % segs.length];
+    const den = P.u[0] * S.u[1] - P.u[1] * S.u[0];
+    if (Math.abs(den) < 0.02) {
+      // Segaris: anak tangga siku antara dua jarak yang berbeda.
+      push(P.q);
+      push(S.p);
+      return;
+    }
+    const t = ((S.p[0] - P.p[0]) * S.u[1] - (S.p[1] - P.p[1]) * S.u[0]) / den;
+    push([P.p[0] + P.u[0] * t, P.p[1] + P.u[1] * t]);
+  });
+  if (out.length > 1 && Math.hypot(out[0][0] - out[out.length - 1][0], out[0][1] - out[out.length - 1][1]) < 1e-6) out.pop();
+  return out;
+}
+
 export interface WallLineLike {
   o: LineO;
   c: number;

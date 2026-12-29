@@ -459,7 +459,7 @@ export const PUSTAKA: Pustaka[] = [
     }],
     ['sloof', 'Sloof', 'Balok beton di bawah dinding lantai terbawah.', {
       how: ['Pakai *Edit Struktur*, Sloof untuk menambah atau menghapus ruasnya.'], calc: ['Panjang sloof = panjang as dinding lantai terbawah'],
-      logic: ['Sloof di perbatasan ruangan rendah bisa ikut turun.'], go: STRUCT, kw: 'tie beam balok bawah', rel: ['penahan'],
+      logic: ['Di 3D, lantai jadi di sisi tanpa dinding dan di ambang pintu luar menutup sloof sampai sisi luarnya. Ukuran ruangan dan volume RAB tidak berubah.', 'Sloof di perbatasan ruangan rendah bisa ikut turun.'], go: STRUCT, kw: 'tie beam balok bawah', rel: ['penahan'],
     }],
     ['balok', 'Balok lantai induk dan anak', 'Balok penopang dak lantai atas.', {
       how: ['Nyalakan filter Balok Struktur Lantai, lalu klik baloknya.', 'Untuk menambah: *Edit Struktur*, lalu klik dua titik.'],
