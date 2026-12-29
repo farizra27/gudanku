@@ -35,6 +35,8 @@ const DEF = [
   ['M_BUANG', 'MEP', 'Rencana air kotor & hujan', 'pipa, kemiringan, arah aliran'],
   ['M_ISO', 'MEP', 'Isometri pipa', 'air bersih, air kotor, air hujan'],
   ['M_AIR', 'MEP', 'Hitungan air & pipa', 'kebutuhan, tekanan, kemiringan, septictank'],
+  ['B_DAFTAR', 'BLJ', 'Daftar belanja per tahap', 'bernomor, dengan pemeriksaannya'],
+  ['B_LETAK', 'BLJ', 'Denah letak bahan', 'tiap pekerjaan: denah, isometri, tabel barang'],
 ] as const;
 
 export type SheetKind = (typeof DEF)[number][0];

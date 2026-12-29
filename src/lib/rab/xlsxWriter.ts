@@ -7,6 +7,8 @@ export type CellStyle = 'text' | 'bold' | 'title' | 'num' | 'money' | 'moneyBold
 export interface XCell {
   v: string | number | null;
   s?: CellStyle;
+  /** Rumus Excel tanpa tanda =. `v` = hasil terakhirnya, ditampilkan sebelum dihitung ulang. */
+  f?: string;
 }
 export type XRow = XCell[];
 
@@ -75,6 +77,7 @@ function sheetXml(sheet: XSheet): string {
     .map((row, ri) => {
       const cells = row
         .map((c, ci) => {
+          if (c.f) return `<c r="${colName(ci)}${ri + 1}" s="${STYLE_INDEX[c.s || (typeof c.v === 'number' ? 'num' : 'text')]}"${typeof c.v === 'number' ? '' : ' t="str"'}><f>${esc(c.f)}</f><v>${esc(String(c.v ?? ''))}</v></c>`;
           if (c.v === null || c.v === '') return c.s && c.s !== 'text' ? `<c r="${colName(ci)}${ri + 1}" s="${STYLE_INDEX[c.s]}"/>` : '';
           const ref = `${colName(ci)}${ri + 1}`;
           const s = STYLE_INDEX[c.s || (typeof c.v === 'number' ? 'num' : 'text')];

@@ -4,7 +4,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Download, X } from 'lucide-react';
 import { downloadBlob } from '@/lib/rab/xlsxWriter';
-import type { RabSiteModel, RabWorkSheet } from '@/types/rab';
+import type { RabRapBreakdown, RabSiteModel, RabWorkSheet } from '@/types/rab';
 import type { AcRow } from '@/lib/rab/rabElecCalc';
 import { btnGhostSm, btnPrimary, DraftNumber } from './RabUi';
 import { GROUP_LABEL, GROUPS, SHEET_KINDS, SHEETS, type SheetGroup, type SheetKind } from './workSheetKinds';
@@ -109,6 +109,24 @@ export function WorkDrawingModal({ site, title, projectName, onSite, onClose }: 
     }
   };
 
+  const excel = async () => {
+    setErr('');
+    setDone('');
+    setBusy('Menyiapkan');
+    try {
+      const [{ buyXlsx }, { db }] = await Promise.all([import('@/lib/rab/rabBuyList'), import('@/lib/dexieDb')]);
+      const blob = buyXlsx(site, name.trim() || title, (await db.rab_rap_breakdowns.toArray()) as RabRapBreakdown[]);
+      if (!open.current) return;
+      downloadBlob(blob, `Daftar Belanja ${name.trim() || title}.xlsx`.replace(/[\\/:*?"<>|]/g, '-'));
+      setDone('Excel daftar belanja terunduh.');
+    } catch (e) {
+      console.error('[Daftar belanja] gagal', e);
+      if (open.current) setErr(e instanceof Error ? e.message : 'Gagal membuat Excel daftar belanja.');
+    } finally {
+      if (open.current) setBusy('');
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-[70] grid place-items-center overflow-y-auto bg-black/50 p-3" role="dialog" aria-modal="true" aria-label="Gambar Kerja" data-testid="workdraw-modal">
       <div className="flex w-full max-w-xl flex-col gap-3 rounded-sheet bg-white p-4 shadow-xl">
@@ -146,6 +164,14 @@ export function WorkDrawingModal({ site, title, projectName, onSite, onClose }: 
                         </span>
                       </label>
                     ))}
+                    {g === 'BLJ' && (
+                      <div className="flex flex-col gap-1 sm:col-span-2">
+                        <button type="button" className={`${btnGhostSm} self-start`} onClick={() => void excel()} disabled={!!busy} data-testid="workdraw-excel">
+                          <Download /> Unduh Excel daftar belanja
+                        </button>
+                        <span className="text-xs text-slate-500">Nomor barang sama dengan denah letak. Harga diambil dari rincian modal di RAB Anda, sisanya dikosongkan untuk diisi.</span>
+                      </div>
+                    )}
                   </div>
                 )}
               </section>
