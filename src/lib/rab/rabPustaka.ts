@@ -325,7 +325,7 @@ export const PUSTAKA: Pustaka[] = [
       rab: 'Jumlah per tipe masuk Kusen, Pintu & Jendela.', go: { tab: 'types' }, kw: 'kusen daun ukuran kode', rel: ['pasang-bukaan', 'tabel-kusen'],
     }],
     ['pasang-bukaan', 'Memasang pintu dan jendela', 'Menaruh bukaan ke dinding di 2D atau 3D.', {
-      how: ['Buka tab *Bukaan & Pagar*.', 'Seret kartu tipenya ke dinding. Kotak hijau berarti muat, merah berarti tidak.', 'Geser di sepanjang dinding, balik arah, atau ketik jaraknya.'],
+      how: ['Buka tab *Bukaan & Pagar*.', 'Seret kartu tipenya ke dinding (di HP: seret titik-titik di kartunya). Kotak hijau berarti muat, merah berarti tidak.', 'Tanpa menyeret: di komputer klik *Pasang* di kartunya, di HP ketuk titik-titiknya, lalu pilih dindingnya.', 'Geser di sepanjang dinding, balik arah, atau ketik jaraknya.'],
       logic: ['Di 3D hanya dinding yang terlihat yang bisa dipasangi.', 'Bila bukaan bertumpuk, Shift + klik menampilkan daftar pilihannya.'],
       num: [['Langkah geser', '10 cm (1 sampai 100)']], go: { tab: 'types' }, kw: 'seret drag drop', rel: ['tipe-bukaan'],
     }],

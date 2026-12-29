@@ -6,7 +6,7 @@
  * dan masuk ke Saran RAB (bagian Sanitasi & Plumbing).
  */
 import React from 'react';
-import { GripVertical, Hand, Plus, Trash2 } from 'lucide-react';
+import { Hand, Plus, Trash2 } from 'lucide-react';
 import {
   INCH_CHIP,
   INCH_MM,
@@ -67,7 +67,6 @@ const tileOf = (kind: RabPlumbPointKind, look?: 1 | 2): RabPlumbPoint => {
 
 const tileCls = (on: boolean) =>
   `relative flex min-w-0 cursor-grab rounded-control border text-[0.6875rem] font-semibold leading-tight text-slate-800 shadow-sm active:cursor-grabbing ${on ? 'border-primary bg-primary/15' : 'border-slate-200 bg-white hover:border-primary hover:bg-primary/10'}`;
-const DragDots = () => <GripVertical className="absolute right-0.5 top-1 h-3 w-3 text-slate-400" aria-hidden />;
 const TileHead = ({ title, info }: { title: string; info: string }) => (
   <div className="mb-1.5 flex items-baseline justify-between gap-2">
     <span className="text-xs font-bold uppercase tracking-wide text-slate-900">{title}</span>
@@ -179,7 +178,6 @@ export function PlumbingSection({
                         preview={<FurnThumb f={f0} full />}
                         onDrop={(p) => dropFixture(k, p)}
                       >
-                        <DragDots />
                         <span className="w-full px-1.5">
                           <FurnThumb f={f0} />
                         </span>
@@ -214,12 +212,11 @@ export function PlumbingSection({
                           toPlan={toPlan}
                           testId={`plumb-point-${k}${look ? `-${look}` : ''}`}
                           title={`Seret ${label} ke denah, atau klik lalu klik di denah`}
-                          className={`${tileCls(on)} ${three ? 'flex-col gap-1.5 p-1.5' : 'items-center gap-1.5 py-1.5 pl-1.5 pr-3'} text-left ${wide ? 'col-span-2' : ''}`}
+                          className={`${tileCls(on)} ${three ? 'flex-col gap-1.5 p-1.5' : 'items-center gap-1.5 px-1.5 py-1.5'} text-left ${wide ? 'col-span-2' : ''}`}
                           size={{ w: sanBox({ kind: k }).w, l: sanBox({ kind: k }).l }}
                           onTap={() => onTool(on ? null : { mode: 'point', kind: k, ...(look ? { look } : {}) })}
                           onDrop={(p) => dropPoint(k, p, look)}
                         >
-                          <DragDots />
                           {three ? (
                             <span className="grid w-full grid-cols-2 divide-x divide-slate-200">
                               <PointPlan q={q} className="h-10 w-full px-1" />
