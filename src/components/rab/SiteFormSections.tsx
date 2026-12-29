@@ -53,6 +53,8 @@ import { RoomShapeSection } from './RoomShapeSection';
 import { DraftNumber, FormBox, WithUnit, DraftText, Toggle, btnPrimary, btnSecondary } from './RabUi';
 import { SizeClipRow } from './SizeClipBtns';
 import { OpeningProjects } from './OpeningProjects';
+import { Fold, OtherOpenings } from './OpeningOthers';
+import { installedCounts } from '@/lib/rab/rabOpeningUse';
 import { RoomDotsPanel } from './RoomDotsPanel';
 import { RoomPeilSection } from './RoomPeilSection';
 import { RoomFloorCeilingSection } from './RoomFloorCeilingSection';
@@ -140,6 +142,7 @@ export function OpeningTypesSection({
   kinds,
   garage = false,
   drag,
+  rabId,
 }: {
   site: RabSiteModel;
   readOnly: boolean;
@@ -151,6 +154,8 @@ export function OpeningTypesSection({
   garage?: boolean;
   /** Seret kartu ke dinding (hanya di Editor DWG). */
   drag?: OpeningDrag;
+  /** RAB yang sedang dibuka, supaya tidak masuk daftar proyek lain. */
+  rabId?: string;
 }) {
   const { cur, commit } = useLatestSite(site, onSave);
   const types = openingTypes(site).filter((t) => !kinds || (kinds.includes(t.kind) && isGarage(t) === garage));
@@ -175,6 +180,7 @@ export function OpeningTypesSection({
       ...(kind === 'PAGAR' ? { door_variant: 'SLIDING' as DoorVariant } : {}),
     };
     commit({ ...s, opening_types: [...s.opening_types!, t] });
+    setFresh((l) => [...l, t.id]);
     if (compact) startEdit(t);
   };
 
@@ -239,8 +245,7 @@ export function OpeningTypesSection({
     setDraft(null);
   };
 
-  const typeUsed = (id: string) =>
-    site.rooms.reduce((a, r) => a + roomOpenings(r, site).filter((o) => o.type.id === id).reduce((b, o) => b + o.count, 0), 0);
+  const typeUsed = (id: string) => installed.get(id) ?? 0;
 
   const renderVariantControls = (t: RabOpeningType, put: (p: Partial<RabOpeningType>) => void = (p) => setType(t.id, p)) => {
     const hand: SwingHand = t.swing_hand || 'LEFT';
@@ -452,39 +457,22 @@ export function OpeningTypesSection({
     );
   };
 
-  return (
-    <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
-          <DoorOpen className="h-4 w-4" /> {title ? `Tipe ${title}` : 'Bukaan & Pagar'}
-        </h3>
-        {!readOnly && (
-          <div className="flex flex-wrap gap-2">
-            {addKinds.map((k) => (
-              <button key={k} type="button" className={btnSecondary} onClick={() => addType(k)} data-testid={`add-type-${k}`}>
-                <Plus /> {metaOf(k).label}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-      {/* Notulen 02: judul toggle dipersingkat + deskripsi. */}
-      <div className="flex items-start gap-3">
-        <Toggle checked={site.deduct_openings} disabled={readOnly} label="Kurangi luas bukaan" onChange={(v) => commit({ ...cur(), deduct_openings: v })} />
-        <span className="flex flex-col">
-          <span className="text-xs font-semibold text-slate-800 sm:text-sm">Kurangi luas bukaan</span>
-          <span className="text-xs text-slate-500">Luas pintu, jendela, pagar dan roster dipotong dari volume bata, plester, acian dan cat dinding.</span>
-        </span>
-      </div>
-      {types.length === 0 && <p className="text-xs text-slate-500">Belum ada tipe {title.toLowerCase() || 'bukaan'}. Tipe yang dibuat bisa dipasang di dinding ruangan lewat Edit Ruangan.</p>}
-      {drag && !readOnly && types.length > 0 && (
-        <p className="text-xs text-slate-500" data-testid="opening-drag-hint">
-          {drag.disabled ? 'Buka kunci edit dan pakai tampilan 2D atau 3D untuk memasang dengan cara diseret.' : drag.pick && types.some((t) => t.id === drag.pick) ? 'Klik dinding di denah atau 3D untuk memasangnya.' : 'Seret titik-titik di kartu ke dinding di denah atau 3D, atau klik titik-titiknya lalu klik dindingnya.'}
-        </p>
-      )}
-      {compact ? (
-        <div className="flex flex-col gap-2" data-testid="opening-cards">
-          {types.map((t) => {
+  // 29 Des: daftar utama hanya tipe yang terpasang di proyek ini; yang baru dibuat tetap terlihat sampai panel ditutup.
+  const [fresh, setFresh] = useState<string[]>([]);
+  const installed = useMemo(() => installedCounts(site), [site]);
+  const isShown = (t: RabOpeningType) => (installed.get(t.id) ?? 0) > 0 || fresh.includes(t.id) || editId === t.id;
+  const shown = types.filter(isShown);
+  const idle = types.filter((t) => !isShown(t));
+  const useOther = (o: RabOpeningType) => {
+    const s = withTypes(cur());
+    const { prefix } = metaOf(o.kind);
+    let k = 1;
+    while (s.opening_types!.some((t) => t.code === `${prefix}${k}`)) k++;
+    const t = { ...o, id: rabUid(), code: s.opening_types!.some((x) => x.code === o.code) ? `${prefix}${k}` : o.code };
+    commit({ ...s, opening_types: [...s.opening_types!, t] });
+    setFresh((l) => [...l, t.id]);
+  };
+  const renderCard = (t: RabOpeningType) => {
             if (editId === t.id && draft) {
               const d = draft;
               return (
@@ -562,7 +550,48 @@ export function OpeningTypesSection({
                 {!readOnly && actionsBelow && <CardActionRow actions={actions} />}
               </div>
             );
-          })}
+  };
+
+  return (
+    <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+          <DoorOpen className="h-4 w-4" /> {title ? `Tipe ${title}` : 'Bukaan & Pagar'}
+        </h3>
+        {!readOnly && (
+          <div className="flex flex-wrap gap-2">
+            {addKinds.map((k) => (
+              <button key={k} type="button" className={btnSecondary} onClick={() => addType(k)} data-testid={`add-type-${k}`}>
+                <Plus /> {metaOf(k).label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {/* Notulen 02: judul toggle dipersingkat + deskripsi. */}
+      <div className="flex items-start gap-3">
+        <Toggle checked={site.deduct_openings} disabled={readOnly} label="Kurangi luas bukaan" onChange={(v) => commit({ ...cur(), deduct_openings: v })} />
+        <span className="flex flex-col">
+          <span className="text-xs font-semibold text-slate-800 sm:text-sm">Kurangi luas bukaan</span>
+          <span className="text-xs text-slate-500">Luas pintu, jendela, pagar dan roster dipotong dari volume bata, plester, acian dan cat dinding.</span>
+        </span>
+      </div>
+      {types.length === 0 && <p className="text-xs text-slate-500">Belum ada tipe {title.toLowerCase() || 'bukaan'}. Tipe yang dibuat bisa dipasang di dinding ruangan lewat Edit Ruangan.</p>}
+      {drag && !readOnly && types.length > 0 && (
+        <p className="text-xs text-slate-500" data-testid="opening-drag-hint">
+          {drag.disabled ? 'Buka kunci edit dan pakai tampilan 2D atau 3D untuk memasang dengan cara diseret.' : drag.pick && types.some((t) => t.id === drag.pick) ? 'Klik dinding di denah atau 3D untuk memasangnya.' : 'Seret titik-titik di kartu ke dinding di denah atau 3D, atau klik titik-titiknya lalu klik dindingnya.'}
+        </p>
+      )}
+      {compact ? (
+        <div className="flex flex-col gap-2" data-testid="opening-cards">
+          {shown.map(renderCard)}
+          {!shown.length && types.length > 0 && <p className="text-xs text-slate-500" data-testid="opening-none">Belum ada {title.toLowerCase() || 'bukaan'} terpasang di proyek ini.</p>}
+          {idle.length > 0 && (
+            <Fold key={`idle-${kindKey}`} title="Belum dipasang di proyek ini" n={idle.length} open={!shown.length} testId="opening-idle">
+              {idle.map(renderCard)}
+            </Fold>
+          )}
+          {!readOnly && kinds && <OtherOpenings key={`other-${kindKey}`} site={site} rabId={rabId} match={(t) => kinds.includes(t.kind) && isGarage(t) === garage} onUse={useOther} />}
         </div>
       ) : (
         <div className="flex flex-col gap-2 overflow-x-auto">

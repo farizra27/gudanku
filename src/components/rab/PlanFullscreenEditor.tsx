@@ -1194,6 +1194,31 @@ export function PlanFullscreenEditor({
   const [landPick, setLandPick] = useState<LandPick | null>(null);
   const [landAim, setLandAim] = useState<{ pick: LandPick; p: { x: number; y: number } } | null>(null);
   const landOn = landById(site, landSel)?.floor === floor ? landSel : null;
+  // 29 Des: klik di luar elemen Taman & Kolam membatalkan sorotannya, seperti dropdown yang menutup. Menggeser atau memutar kamera tidak.
+  useEffect(() => {
+    if (!landOn) return;
+    let from: { x: number; y: number; id: number } | null = null;
+    const outside = (t: EventTarget | null) => {
+      const el = t instanceof Element ? t : null;
+      if (!el || el.closest('[data-testid="land-layer"], [data-testid="land3d"], [data-land-keep]')) return false;
+      if (el.closest('[data-testid="dwg-side-panel"]')) return true;
+      return !!canvasBoxRef.current?.contains(el) && !el.closest('button, input, select, textarea, a, label');
+    };
+    const down = (e: PointerEvent) => {
+      from = e.isPrimary && e.button === 0 && outside(e.target) ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null;
+    };
+    const up = (e: PointerEvent) => {
+      if (from && e.pointerId === from.id && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 6) setLandSel((v) => (v === landOn ? null : v));
+      from = null;
+    };
+    // Fase capture: pilihan baru dari klik yang sama (elemen lain di 3D) dipasang sesudahnya.
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('pointerup', up, true);
+    return () => {
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('pointerup', up, true);
+    };
+  }, [landOn]);
   /** 26 Des: bidang tanah terpilih & alat Potong Garis. */
   const [plotSel, setPlotSel] = useState<string | null>(null);
   const plots2d = useMemo(() => plotsOn(site, floor), [site, floor]);
@@ -4660,6 +4685,7 @@ export function PlanFullscreenEditor({
                 <UnitLayoutSection site={site} readOnly={readOnly} onSave={onChange} />
               ) : (
                 <BukaanPagarSection
+                  rabId={rabId}
                   projectName={projectName}
                   onGoUnit={(u) => {
                     const o = placeOpenings(site).find((x) => `${x.room_id}:${x.opening_idx}:${x.unit_idx}` === u.key);

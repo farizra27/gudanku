@@ -307,6 +307,9 @@ export const PUSTAKA: Pustaka[] = [
   ]),
 
   ...list('bukaan', [
+    ['bukaan-proyek-lain', 'Bukaan & Pagar per proyek', 'Hanya yang terpasang di proyek ini yang tampil; tipe dari proyek lain ada di dropdown.', {
+      how: ['Buka tab *Bukaan & Pagar*, lalu pilih jenisnya.', 'Buka dropdown *Dari proyek lain* dan tekan *Pakai* untuk menyalin tipenya ke proyek ini.'], logic: ['Tipe yang belum terpasang ada di dropdown *Belum dipasang di proyek ini*.', 'Tipe yang disalin berdiri sendiri: mengubahnya tidak mengubah proyek asalnya.'], go: { tab: 'types', find: 'Pintu' }, kw: 'salin pakai ulang tipe model', rel: [],
+    }],
     ['tipe-bukaan', 'Tipe dan unit bukaan', 'Dasar semua pintu, jendela, dan pagar: satu tipe dipakai banyak unit.', {
       logic: ['Tipe punya kode, misalnya P1 atau J1. Mengubah tipe mengubah semua unit dengan kode itu.', 'Letak, arah, dan elevasi ambang diatur per unit.', 'Ukuran tipe adalah ukuran daun. Kusen 5 cm ditambahkan di luarnya.'],
       calc: ['Lubang pintu = (lebar + 10 cm) × (tinggi + 5 cm)', 'Lubang jendela = (lebar + 10 cm) × (tinggi + 10 cm)', 'Contoh: pintu 90 × 220 cm perlu lubang 100 × 225 cm'],
@@ -664,7 +667,7 @@ export const PUSTAKA: Pustaka[] = [
       logic: ['Luas Area tidak masuk Luas Bangunan.', 'Kolom, sloof, balok, ring, dak, dan dinding Area dinyalakan satu per satu.', 'Atap garasi: terbuka, beton, kaca, atau kaca sunlight.', 'Balok Area bisa dihapus dan dipulihkan.', 'Keramik, tebal pasangan lantai, dan kemiringan Area diatur sendiri. Tanpa pengaturan, lantainya rata dengan peil.'], go: { tab: 'rooms', area: 'area' }, kw: 'parkir teras garasi balkon', rel: ['kolom-area', 'luas'],
     }],
     ['taman', 'Taman, paving, dan pot', 'Rumput, paving, pohon, serta pot bata, hebel, atau beton.', {
-      how: ['Buka tab *Taman & Kolam*, lalu seret elemennya ke denah atau 3D.'], logic: ['Luas rumput dan paving dihitung bersih, dikurangi kolam, pot, dan rumah.', 'Pot di atas dak mendapat alas beton, waterproofing, dan peringatan beban.'],
+      how: ['Buka tab *Taman & Kolam*, lalu seret elemennya ke denah atau 3D.', 'Dekatkan sisi atau sudutnya ke dinding, Area, atau elemen lain sampai garis kuning muncul. Tahan Shift untuk menggeser bebas.', 'Klik di luar elemennya untuk membatalkan pilihan.'], logic: ['Sisi dan sudut rumput, paving, pot, dan kolam menempel dalam jarak 15 cm, juga ke dinding miring. Elemen ikut berputar bila selisih arahnya paling banyak 20°. Pohon tidak menempel.', 'Luas rumput dan paving dihitung bersih, dikurangi kolam, pot, dan rumah.', 'Pot di atas dak mendapat alas beton, waterproofing, dan peringatan beban.'],
       num: [['Sisi', '0,2 sampai 60 m'], ['Tinggi pohon', '0,5 sampai 15 m']], rab: 'Masuk bagian Taman & Kolam.', go: { tab: 'land' }, kw: 'lanskap tanaman pohon', rel: ['kolam'],
     }],
     ['kolam', 'Kolam ikan dan kolam renang', 'Kolam dengan galian, beton, dan pelapisnya, termasuk infinity pool.', {

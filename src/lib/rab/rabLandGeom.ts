@@ -1,6 +1,7 @@
 /** Bentuk elemen taman & kolam: kotak, oval, atau titik bebas. Koordinat lokal: u = searah w, v = searah l, pusat di tengah. */
 import type { RabLand, RabSiteModel } from '@/types/rab';
 import type { Item3 } from './rab3d';
+import { offsetPoly } from './rab3dGeom';
 import { bathHosts } from './rabBath';
 import { clipHalf } from './rabClip';
 import { pointInPoly, type Pt } from './rabGeom';
@@ -16,6 +17,8 @@ export const LAND_SIZE: [number, number] = [0.2, 60];
 const OVAL_N = 32;
 /** Jarak tarik magnet ke tepi ruangan & elemen lain (m). */
 const SNAP = 0.15;
+/** 29 Des: sisi ikut miring mengikuti dinding / elemen yang ditempeli bila beda arahnya sampai segini (derajat). */
+const TURN = 20;
 
 type Frame = Pick<RabLand, 'x' | 'y' | 'rot'>;
 export const landWorld = (e: Frame, u: number, v: number): Pt => {
@@ -161,10 +164,164 @@ const pull = (v: number[], m: number[]): number => {
   for (const a of v) for (const b of m) if (Math.abs(b - a) < gap) [gap, best] = [Math.abs(b - a), b - a];
   return best;
 };
+interface Seg {
+  a: Pt;
+  b: Pt;
+  /** Ujungnya sudut sungguhan (tepi oval tidak punya sudut). */
+  corner: boolean;
+}
+/** Kotak yang membungkus elemen; bentuk bebas memakai titik-titiknya sendiri. */
+const boxPoly = (e: RabLand): Pt[] => (e.shape === 'BEBAS' ? landPoly(e) : ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as Pt[]).map(([i, j]) => landWorld(e, (i * e.w) / 2, (j * e.l) / 2)));
+const isRound = (e: RabLand) => e.shape === 'OVAL';
+/** 29 Des: sisi yang bisa ditempeli: muka luar & dalam dinding ruangan, tepi Area, dan sisi elemen lain. Miring pun bisa. */
+const segCache = new WeakMap<RabSiteModel, Map<string, Seg[]>>();
+function landSegs(site: RabSiteModel, e: RabLand): Seg[] {
+  let c = segCache.get(site);
+  if (!c) segCache.set(site, (c = new Map()));
+  const key = `${e.floor}|${e.id}`;
+  const hit = c.get(key);
+  if (hit) return hit;
+  const out: Seg[] = [];
+  const put = (l: Pt[], corner = true) => l.forEach((a, i) => {
+    const b = l[(i + 1) % l.length];
+    if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.05) out.push({ a, b, corner });
+  });
+  const pos = layoutSite(site);
+  const t2 = drawWallT(site) / 2;
+  for (const r of site.rooms) {
+    const rc = pos.get(r.id);
+    if (!rc || floorKey(r) !== e.floor) continue;
+    const poly = roomPolyOf(r, rc);
+    // Sisi Tanpa Dinding ditempeli di tepi lantainya, sisi berdinding di muka luar dindingnya.
+    const off = poly.map((_, i) => (r.sides[i] === 'TERBUKA' || (r.area && !r.sides[i]) ? 0 : t2));
+    put(offsetPoly(poly, off));
+    if (!r.area && off.some((v) => v > 0)) put(offsetLoop(poly, -t2));
+  }
+  for (const o of site.land || []) if (o.floor === e.floor && o.id !== e.id && o.kind !== 'POHON') put(boxPoly(o), !isRound(o));
+  c.set(key, out);
+  return out;
+}
+const unit = (a: Pt, b: Pt): [number, number, number] => {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  return [(b[0] - a[0]) / L, (b[1] - a[1]) / L, L];
+};
+/** Selisih arah dua garis (derajat, -90..90). */
+const angDiff = (a: [number, number, number], b: [number, number, number]) => {
+  const d = ((Math.atan2(b[1], b[0]) - Math.atan2(a[1], a[0])) * 180) / Math.PI;
+  return ((((d + 90) % 180) + 180) % 180) - 90;
+};
+/** Geseran terdekat di sepanjang (ux, uy) supaya sudut / sisi elemen bertemu sudut / sisi sasaran. */
+function slideTo(P: Pt[], segs: Seg[], u: Pt, from: Seg): number {
+  let best = 0;
+  let gap = SNAP;
+  const n: Pt = [-u[1], u[0]];
+  const s = (q: Pt) => q[0] * u[0] + q[1] * u[1];
+  const o = (q: Pt) => q[0] * n[0] + q[1] * n[1];
+  const c0 = o(from.a);
+  const take = (d: number) => {
+    if (Math.abs(d) < gap) [gap, best] = [Math.abs(d), d];
+  };
+  const edge = P.filter((q) => Math.abs(o(q) - c0) < 0.02).map(s);
+  const [o0, o1] = [Math.min(...P.map(o)), Math.max(...P.map(o))];
+  const [s0, s1] = [Math.min(...P.map(s)), Math.max(...P.map(s))];
+  for (const g of segs) {
+    // Sudut ke sudut di garis yang sama.
+    if (g.corner) for (const q of [g.a, g.b]) if (Math.abs(o(q) - c0) < 0.02) for (const v of edge) take(s(q) - v);
+    // Sisi tegak lurus: ujung elemen berhenti di muka dinding / elemen sebelahnya.
+    if (Math.abs(s(g.a) - s(g.b)) < 0.01 && Math.max(o(g.a), o(g.b)) > o0 + 0.03 && Math.min(o(g.a), o(g.b)) < o1 - 0.03) for (const v of [s0, s1]) take(s(g.a) - v);
+  }
+  return best;
+}
+/** Tempelkan sisi (atau sudut) elemen ke sisi terdekat; null = tidak ada yang cukup dekat. */
+function attach(site: RabSiteModel, e: RabLand): { e: RabLand; dir: Pt | null; slid: boolean } | null {
+  const segs = landSegs(site, e);
+  if (!segs.length) return null;
+  const P0 = boxPoly(e);
+  const reach = Math.hypot(e.w, e.l) / 2 + 2 * SNAP;
+  const near = segs.filter((g) => {
+    const [ux, uy, L] = unit(g.a, g.b);
+    const t = clamp((e.x - g.a[0]) * ux + (e.y - g.a[1]) * uy, 0, L);
+    return Math.hypot(g.a[0] + ux * t - e.x, g.a[1] + uy * t - e.y) < reach;
+  });
+  let best: { k: number; e: RabLand; dir: Pt; seg: Seg } | null = null;
+  const turned = new Map<number, Pt[]>();
+  for (const g of near) {
+    const gu = unit(g.a, g.b);
+    for (let i = 0; i < P0.length; i++) {
+      const d = angDiff(unit(P0[i], P0[(i + 1) % P0.length]), gu);
+      if (Math.abs(d) > (isRound(e) && e.w === e.l ? 0.05 : TURN)) continue;
+      const rot = Math.abs(d) < 0.05 ? e.rot : r3(((Number(e.rot) || 0) + d + 360) % 360) || undefined;
+      const key = Math.round(d * 100);
+      const P = turned.get(key) ?? boxPoly({ ...e, rot });
+      turned.set(key, P);
+      const [A, B] = [P[i], P[(i + 1) % P.length]];
+      const off = (q: Pt) => -(q[0] - g.a[0]) * gu[1] + (q[1] - g.a[1]) * gu[0];
+      const along = (q: Pt) => (q[0] - g.a[0]) * gu[0] + (q[1] - g.a[1]) * gu[1];
+      const dist = (off(A) + off(B)) / 2;
+      if (Math.abs(dist) >= SNAP) continue;
+      if (Math.min(gu[2], Math.max(along(A), along(B))) - Math.max(0, Math.min(along(A), along(B))) < -SNAP) continue;
+      const k = Math.abs(dist) + Math.abs(d) * 0.004;
+      if (!best || k < best.k - 1e-6) best = { k, dir: [gu[0], gu[1]], seg: g, e: { ...e, rot, x: r3(e.x + gu[1] * dist), y: r3(e.y - gu[0] * dist) } };
+    }
+  }
+  if (best) {
+    const s = slideTo(boxPoly(best.e), near, best.dir, best.seg);
+    const n = best.e;
+    if (!n.rot) delete n.rot;
+    return { e: s ? { ...n, x: r3(n.x + best.dir[0] * s), y: r3(n.y + best.dir[1] * s) } : n, dir: best.dir, slid: s !== 0 };
+  }
+  if (isRound(e)) return null;
+  // Arahnya terlalu beda: cukup sudutnya yang menempel, ke sudut lebih dulu lalu ke sisi.
+  let gap = SNAP;
+  let mv: Pt | null = null;
+  for (const only of [true, false]) {
+    for (const q of P0)
+      for (const g of near) {
+        const [ux, uy, L] = unit(g.a, g.b);
+        const t = (q[0] - g.a[0]) * ux + (q[1] - g.a[1]) * uy;
+        const at: Pt[] = only ? (g.corner ? [g.a, g.b] : []) : t > 0 && t < L ? [[g.a[0] + ux * t, g.a[1] + uy * t]] : [];
+        for (const w of at) {
+          const d = Math.hypot(w[0] - q[0], w[1] - q[1]);
+          if (d < gap) [gap, mv] = [d, [w[0] - q[0], w[1] - q[1]]];
+        }
+      }
+    if (mv) return { e: { ...e, x: r3(e.x + mv[0]), y: r3(e.y + mv[1]) }, dir: null, slid: true };
+  }
+  return null;
+}
+/** Bagian sisi & sudut yang sedang menempel, untuk ditandai saat diseret. */
+export function landTouch(site: RabSiteModel, e: RabLand): { lines: [Pt, Pt][]; dots: Pt[] } {
+  const out = { lines: [] as [Pt, Pt][], dots: [] as Pt[] };
+  if (e.kind === 'POHON') return out;
+  const P = boxPoly(e);
+  for (const g of landSegs(site, e)) {
+    const gu = unit(g.a, g.b);
+    P.forEach((A, i) => {
+      const B = P[(i + 1) % P.length];
+      if (g.corner) for (const q of [g.a, g.b]) if (Math.hypot(q[0] - A[0], q[1] - A[1]) < 0.006) out.dots.push(A);
+      const f = (q: Pt): [number, number] => [(q[0] - g.a[0]) * gu[0] + (q[1] - g.a[1]) * gu[1], -(q[0] - g.a[0]) * gu[1] + (q[1] - g.a[1]) * gu[0]];
+      const [a, b] = [f(A), f(B)];
+      if (Math.abs(a[1]) > 0.006 || Math.abs(b[1]) > 0.006) return;
+      const [t0, t1] = [Math.max(0, Math.min(a[0], b[0])), Math.min(gu[2], Math.max(a[0], b[0]))];
+      if (t1 - t0 > 0.02) out.lines.push([[g.a[0] + gu[0] * t0, g.a[1] + gu[1] * t0], [g.a[0] + gu[0] * t1, g.a[1] + gu[1] * t1]]);
+    });
+  }
+  return out;
+}
 export function moveLand(site: RabSiteModel, e: RabLand, x: number, y: number, free = false): RabLand {
   const q = (v: number) => (free ? r2(v) : Math.round(v * 20) / 20);
   const n = { ...e, x: q(x), y: q(y) };
   if (free || e.kind === 'POHON') return n;
+  const hit = attach(site, { ...e, x, y });
+  if (hit) {
+    // Menempel ke dinding lurus tanpa bertemu sudut: arah satunya tetap ke kelipatan 5 cm / sejajar elemen lain.
+    if (hit.slid || !hit.dir || hit.e.rot !== e.rot) return hit.e;
+    const ax: 0 | 1 | null = Math.abs(hit.dir[0]) > 0.9999 ? 0 : Math.abs(hit.dir[1]) > 0.9999 ? 1 : null;
+    if (ax == null) return hit.e;
+    const v = boxPoly(hit.e).map((c) => c[ax]);
+    const d = pull([Math.min(...v), Math.max(...v)], marks(site, e)[ax ? 'y' : 'x']);
+    return ax ? { ...hit.e, y: d ? r3(y + d) : n.y } : { ...hit.e, x: d ? r3(x + d) : n.x };
+  }
   const P = landPoly({ ...e, x, y });
   const m = marks(site, e);
   const [xs, ys] = [P.map((p) => p[0]), P.map((p) => p[1])];
@@ -172,6 +329,31 @@ export function moveLand(site: RabSiteModel, e: RabLand, x: number, y: number, f
   return { ...n, x: dx ? r3(x + dx) : n.x, y: dy ? r3(y + dy) : n.y };
 }
 export const landLimits = (e: Pick<RabLand, 'kind'>): [number, number] => (e.kind === 'POHON' ? [0.5, 15] : e.kind === 'POT' ? [0.25, 20] : e.kind === 'IKAN' ? [0.8, 30] : e.kind === 'RENANG' ? [1.5, 50] : LAND_SIZE);
+/** Jarak tarik (mendekati `d`) yang membuat sisi atau sudutnya tepat menyentuh sasaran; null = tidak ada yang dekat. */
+function sideStop(site: RabSiteModel, e: RabLand, s: LandSide, o: Pt, d: number): number | null {
+  if (e.shape === 'BEBAS') return null;
+  const half = (s % 2 ? e.l : e.w) / 2;
+  const m = sideMid(e, s);
+  const u: Pt = [-o[1], o[0]];
+  let best: number | null = null;
+  let gap = SNAP;
+  const take = (t: number) => {
+    if (Math.abs(t - d) < gap) [gap, best] = [Math.abs(t - d), t];
+  };
+  for (const g of landSegs(site, e)) {
+    const f = (q: Pt): [number, number] => [(q[0] - m[0]) * o[0] + (q[1] - m[1]) * o[1], (q[0] - m[0]) * u[0] + (q[1] - m[1]) * u[1]];
+    const [a, b] = [f(g.a), f(g.b)];
+    const [w0, w1] = [Math.min(a[1], b[1]), Math.max(a[1], b[1])];
+    if (Math.abs(a[0] - b[0]) < 0.004) {
+      if (w1 > -half - SNAP && w0 < half + SNAP) take((a[0] + b[0]) / 2);
+      continue;
+    }
+    if (isRound(e)) continue;
+    // Sudut yang lebih dulu menyentuh sisi miring.
+    for (const v of [-half, half]) if (v >= w0 && v <= w1 && w1 - w0 > 0.02) take(a[0] + ((b[0] - a[0]) * (v - a[1])) / (b[1] - a[1]));
+  }
+  return best;
+}
 /** Tarik satu sisi sejauh `d` ke luar; sisi seberangnya diam (pohon: tajuknya membesar dari tengah). */
 export function sizeLand(site: RabSiteModel, e: RabLand, s: LandSide, d: number, free = false): RabLand {
   const [lo, hi] = landLimits(e);
@@ -184,7 +366,10 @@ export function sizeLand(site: RabSiteModel, e: RabLand, s: LandSide, d: number,
   let to = Math.round((from + d) * step) / step;
   const o = outwardOf(e, s);
   const axis: 0 | 1 | -1 = Math.abs(o[0]) > 0.999 ? 0 : Math.abs(o[1]) > 0.999 ? 1 : -1;
-  if (!free && axis !== -1) {
+  // 29 Des: sisi yang ditarik berhenti di dinding / elemen di depannya, juga yang miring.
+  const stop = free ? null : sideStop(site, e, s, o, d);
+  if (stop != null) to = from + stop;
+  else if (!free && axis !== -1) {
     const m = marks(site, e);
     const at = sideMid(e, s)[axis] + o[axis] * d;
     const k = pull([at], axis ? m.y : m.x);
@@ -228,12 +413,31 @@ const crossing = (l: Pt[]) => {
     }
   return false;
 };
+/** Titik menempel ke sudut terdekat, lalu ke sisi terdekat. */
+function pointSnap(site: RabSiteModel, e: RabLand, x: number, y: number): Pt | null {
+  let best: Pt | null = null;
+  let gap = SNAP;
+  const segs = landSegs(site, e);
+  const take = (q: Pt) => {
+    const d = Math.hypot(q[0] - x, q[1] - y);
+    if (d < gap) [gap, best] = [d, q];
+  };
+  for (const g of segs) if (g.corner) [g.a, g.b].forEach(take);
+  if (best) return best;
+  for (const g of segs) {
+    const [ux, uy, L] = unit(g.a, g.b);
+    const t = (x - g.a[0]) * ux + (y - g.a[1]) * uy;
+    if (t > 0 && t < L) take([g.a[0] + ux * t, g.a[1] + uy * t]);
+  }
+  return best;
+}
 /** Seret satu titik; null = bentuknya jadi menyilang atau terlalu kecil. Tetap sejajar titik tetangga bila hampir lurus. */
-export function dotLand(e: RabLand, i: number, x: number, y: number, free = false): RabLand | null {
+export function dotLand(e: RabLand, i: number, x: number, y: number, free = false, site?: RabSiteModel): RabLand | null {
   if (!e.pts) return null;
-  let [u, v] = landLocal(e, x, y);
+  const at = !free && site ? pointSnap(site, e, x, y) : null;
+  let [u, v] = landLocal(e, ...(at ?? [x, y]));
   const n = e.pts.length;
-  if (!free) {
+  if (!free && !at) {
     [u, v] = [Math.round(u * 20) / 20, Math.round(v * 20) / 20];
     for (const q of [e.pts[(i + n - 1) % n], e.pts[(i + 1) % n]]) {
       if (Math.abs(q[0] - u) < 0.08) u = q[0];

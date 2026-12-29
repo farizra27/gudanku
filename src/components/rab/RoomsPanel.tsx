@@ -180,7 +180,7 @@ export function RoomsPanel({ header, rows: liveRows, readOnly, projectName, chec
 
       {tab === 'BUKAAN' && (
         <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
-          <BukaanPagarSection site={site} readOnly={readOnly} onSave={save} projectName={projectName} />
+          <BukaanPagarSection rabId={header.id} site={site} readOnly={readOnly} onSave={save} projectName={projectName} />
         </section>
       )}
 
