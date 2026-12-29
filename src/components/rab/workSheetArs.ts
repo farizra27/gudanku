@@ -537,7 +537,7 @@ export function buildingData(site: RabSiteModel): Row[] {
   if (plots > 0) rows.push(['Luas tanah', `${f2(plots)} m²`]);
   rows.push(['Jumlah lantai', String(fl.length)], ['Dinding', `${WALL_MAT[wallMatOfSite(site)].label}, tebal jadi ${num2(drawWallT(site) * 100)} cm`]);
   const roof = rooftopRooms(site).map((r) => roofOf(site, r)).find(Boolean);
-  rows.push(['Penutup atas', roof ? ROOF_KIND_LABEL[roof.kind] : 'Dak beton']);
+  rows.push(['Penutup atas', (roof && ROOF_KIND_LABEL[roof.kind]) || 'Dak beton']);
   rows.push(['Atas gambar', `Arah ${trueName(site, 'U')}`]);
   return rows;
 }
