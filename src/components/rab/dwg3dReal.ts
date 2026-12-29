@@ -942,6 +942,7 @@ export class RealKit {
       case 'LISP':
         return this.std('topian', { ...this.wallTex(), color: 0xf2ece2 });
       case 'FLOOR': {
+        if (it.tx) return this.landMat(it);
         // Batch 22: keramik yang diatur di ruangan mengalahkan tebakan dari nama ruangan.
         if (it.tile) {
           const t = it.tile;

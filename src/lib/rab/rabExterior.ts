@@ -11,6 +11,7 @@ import { rosterFenceArea } from './rabRoster';
 import { balkonArea, balkonPrims, isAttachedBalkon } from './rabBalkon';
 import { areaStructTotals } from './rabAreaStruct';
 import { calcView } from './rabAreaRoom';
+import { grassAreas } from './rabGrass';
 import { coatsOf, withCoats } from './rabPaintCoats';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -235,15 +236,18 @@ export function exteriorRows(site: RabSiteModel): ExteriorRow[] {
   const add = (name: string, unit: string, vol: number, explain: string) => {
     if (vol > 0) rows.push({ name, unit, volume: r2(vol), explain });
   };
+  // 29 Des: Area berlantai rumput punya baris sendiri di Pekerjaan Taman & Kolam; bagian lain (atap, dinding) tetap di sini.
+  const grass = new Set(grassAreas(site).map((r) => r.id));
   const areas = site.areas || [];
   const bpos = areas.some(isAttachedBalkon) ? layoutSite(site) : undefined;
   const sum = (pred: (a: RabArea) => boolean) => areas.filter(pred).reduce((s, a) => s + (isAttachedBalkon(a) ? balkonArea(site, a, bpos) : areaSize(a)), 0);
   const cnt = (pred: (a: RabArea) => boolean) => areas.filter(pred).length;
   const f = (v: number) => r2(v).toLocaleString('id-ID', { maximumFractionDigits: 2 });
-  add('Pengerasan area parkir (paving block)', 'm2', sum((a) => a.kind === 'PARKIR'), `${cnt((a) => a.kind === 'PARKIR')} area parkir = ${f(sum((a) => a.kind === 'PARKIR'))} m²`);
-  add('Tanah subur dan rumput taman', 'm2', sum((a) => a.kind === 'TAMAN'), `${cnt((a) => a.kind === 'TAMAN')} area taman = ${f(sum((a) => a.kind === 'TAMAN'))} m²`);
-  add('Lantai area lain (paving)', 'm2', sum((a) => a.kind === 'LAINNYA'), `luas area lain = ${f(sum((a) => a.kind === 'LAINNYA'))} m²`);
-  add('Lantai garasi (cor beton)', 'm2', sum((a) => a.kind === 'GARASI'), `luas garasi = ${f(sum((a) => a.kind === 'GARASI'))} m²`);
+  const floorOf = (k: RabAreaKind) => (a: RabArea) => a.kind === k && !grass.has(a.id);
+  add('Pengerasan area parkir (paving block)', 'm2', sum(floorOf('PARKIR')), `${cnt(floorOf('PARKIR'))} area parkir = ${f(sum(floorOf('PARKIR')))} m²`);
+  add('Tanah subur dan rumput taman', 'm2', sum(floorOf('TAMAN')), `${cnt(floorOf('TAMAN'))} area taman = ${f(sum(floorOf('TAMAN')))} m²`);
+  add('Lantai area lain (paving)', 'm2', sum(floorOf('LAINNYA')), `luas area lain = ${f(sum(floorOf('LAINNYA')))} m²`);
+  add('Lantai garasi (cor beton)', 'm2', sum(floorOf('GARASI')), `luas garasi = ${f(sum(floorOf('GARASI')))} m²`);
   add('Atap beton garasi', 'm2', sum((a) => a.kind === 'GARASI' && a.roof === 'ATAP_BETON'), 'luas garasi ber-atap beton');
   add('Atap kaca garasi', 'm2', sum((a) => a.kind === 'GARASI' && a.roof === 'ATAP_KACA'), 'luas garasi ber-atap kaca');
   const sunlight = areas.filter((a) => a.kind === 'GARASI' && a.roof === 'KACA_SUNLIGHT');
@@ -258,8 +262,8 @@ export function exteriorRows(site: RabSiteModel): ExteriorRow[] {
     add(withCoats('Cat alkali dinding area', coatsOf(site, 'ALKALI')), 'm2', ao.dindingM2 * 2, `${f(ao.dindingM2)} m² × 2 sisi`);
     add(withCoats('Cat dinding area', coatsOf(site, 'DINDING')), 'm2', ao.dindingM2 * 2, `${f(ao.dindingM2)} m² × 2 sisi`);
   }
-  add('Lantai balkon', 'm2', sum((a) => a.kind === 'BALKON'), `luas balkon = ${f(sum((a) => a.kind === 'BALKON'))} m²`);
-  add('Lantai rooftop', 'm2', sum((a) => a.kind === 'ROOFTOP'), `luas rooftop = ${f(sum((a) => a.kind === 'ROOFTOP'))} m²`);
+  add('Lantai balkon', 'm2', sum(floorOf('BALKON')), `luas balkon = ${f(sum(floorOf('BALKON')))} m²`);
+  add('Lantai rooftop', 'm2', sum(floorOf('ROOFTOP')), `luas rooftop = ${f(sum(floorOf('ROOFTOP')))} m²`);
   add('Penutup atap area tambahan', 'm2', sum((a) => a.kind === 'ATAP'), `luas atap area = ${f(sum((a) => a.kind === 'ATAP'))} m²`);
   add('Topian kanopi beton (cantilever)', 'm2', sum((a) => a.kind === 'TOPIAN'), `luas topian = ${f(sum((a) => a.kind === 'TOPIAN'))} m²`);
   for (const kind of ['PAGAR_DINDING', 'PAGAR_ROSTER', 'PAGAR_BESI'] as const) {

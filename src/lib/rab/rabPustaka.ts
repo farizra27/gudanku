@@ -325,7 +325,7 @@ export const PUSTAKA: Pustaka[] = [
       rab: 'Jumlah per tipe masuk Kusen, Pintu & Jendela.', go: { tab: 'types' }, kw: 'kusen daun ukuran kode', rel: ['pasang-bukaan', 'tabel-kusen'],
     }],
     ['pasang-bukaan', 'Memasang pintu dan jendela', 'Menaruh bukaan ke dinding di 2D atau 3D.', {
-      how: ['Buka tab *Bukaan & Pagar*.', 'Seret kartu tipenya ke dinding. Kotak hijau berarti muat, merah berarti tidak.', 'Geser di sepanjang dinding, balik arah, atau ketik jaraknya.'],
+      how: ['Buka tab *Bukaan & Pagar*.', 'Seret kartu tipenya ke dinding (di HP: seret titik-titik di kartunya). Kotak hijau berarti muat, merah berarti tidak.', 'Tanpa menyeret: di komputer klik *Pasang* di kartunya, di HP ketuk titik-titiknya, lalu pilih dindingnya.', 'Geser di sepanjang dinding, balik arah, atau ketik jaraknya.'],
       logic: ['Di 3D hanya dinding yang terlihat yang bisa dipasangi.', 'Bila bukaan bertumpuk, Shift + klik menampilkan daftar pilihannya.'],
       num: [['Langkah geser', '10 cm (1 sampai 100)']], go: { tab: 'types' }, kw: 'seret drag drop', rel: ['tipe-bukaan'],
     }],
@@ -459,7 +459,7 @@ export const PUSTAKA: Pustaka[] = [
     }],
     ['sloof', 'Sloof', 'Balok beton di bawah dinding lantai terbawah.', {
       how: ['Pakai *Edit Struktur*, Sloof untuk menambah atau menghapus ruasnya.'], calc: ['Panjang sloof = panjang as dinding lantai terbawah'],
-      logic: ['Sloof di perbatasan ruangan rendah bisa ikut turun.'], go: STRUCT, kw: 'tie beam balok bawah', rel: ['penahan'],
+      logic: ['Di 3D, lantai jadi di sisi tanpa dinding dan di ambang pintu luar menutup sloof sampai sisi luarnya. Ukuran ruangan dan volume RAB tidak berubah.', 'Sloof di perbatasan ruangan rendah bisa ikut turun.'], go: STRUCT, kw: 'tie beam balok bawah', rel: ['penahan'],
     }],
     ['balok', 'Balok lantai induk dan anak', 'Balok penopang dak lantai atas.', {
       how: ['Nyalakan filter Balok Struktur Lantai, lalu klik baloknya.', 'Untuk menambah: *Edit Struktur*, lalu klik dua titik.'],
@@ -609,7 +609,7 @@ export const PUSTAKA: Pustaka[] = [
   ...list('listrik', [
     ['lampu', 'Lampu', 'Downlight, pendant, chandelier, lampu sorot, dan TL per ruangan.', {
       how: ['Buka Edit Ruangan, *Kelistrikan*, dan tambah kelompok lampu.', 'Isi jumlah, jarak, dan margin. Geser atau putar tata letaknya di denah.'],
-      logic: ['Satu kelompok bergerak bersama bila diseret sambil menahan Shift.', 'Daya dan warna cahaya universal ada di *Finishing*, *Lighting*. Tiap lampu bisa diputus.', 'Makin besar watt, makin terang di 3D.'],
+      logic: ['Satu lampu atau satu baris punya margin atas dan bawah sendiri (juga kiri dan kanan). Mengisi yang satu mengubah yang lain. Margin diukur dari muka dalam dinding.', 'Satu kelompok bergerak bersama bila diseret sambil menahan Shift.', 'Daya dan warna cahaya universal ada di *Finishing*, *Lighting*. Tiap lampu bisa diputus.', 'Makin besar watt, makin terang di 3D.'],
       num: [['Jumlah per kelompok', '1 sampai 60'], ['Warna cahaya', '1000 sampai 6500 K'], ['Daya', 'Paling besar 500 W']],
       rab: 'Satu baris per jenis lampu. Ruangan tanpa lampu ditaksir 1 titik per 9 m².', go: { tab: 'finish', fin: 'light' }, kw: 'downlight kelvin watt pendant chandelier tl', rel: ['saklar', 'universal', 'led'],
     }],
@@ -672,10 +672,10 @@ export const PUSTAKA: Pustaka[] = [
 
   ...list('taman', [
     ['area', 'Area: carport, teras, balkon', 'Ruang luar yang memakai alat yang sama dengan ruangan.', {
-      logic: ['Luas Area tidak masuk Luas Bangunan.', 'Kolom, sloof, balok, ring, dak, dan dinding Area dinyalakan satu per satu.', 'Atap garasi: terbuka, beton, kaca, atau kaca sunlight.', 'Balok Area bisa dihapus dan dipulihkan.', 'Keramik, tebal pasangan lantai, dan kemiringan Area diatur sendiri. Tanpa pengaturan, lantainya rata dengan peil.'], go: { tab: 'rooms', area: 'area' }, kw: 'parkir teras garasi balkon', rel: ['kolom-area', 'luas'],
+      logic: ['Luas Area tidak masuk Luas Bangunan.', 'Kolom, sloof, balok, ring, dak, dan dinding Area dinyalakan satu per satu.', 'Atap garasi: terbuka, beton, kaca, atau kaca sunlight.', 'Balok Area bisa dihapus dan dipulihkan.', 'Keramik, tebal pasangan lantai, dan kemiringan Area diatur sendiri. Tanpa pengaturan, lantainya rata dengan peil.', 'Lantai Area bisa berupa rumput: gajah mini, jepang, atau sintetis, dengan tinggi, tebal tanah subur, dan warna sendiri. Pilih di Edit Ruangan, *Lantai & Plafon*, *Jenis & ukuran*. Baris rumputnya menggantikan paving atau lantai Area itu di RAB.'], go: { tab: 'rooms', area: 'area' }, kw: 'parkir teras garasi balkon', rel: ['kolom-area', 'luas'],
     }],
     ['taman', 'Taman, paving, dan pot', 'Rumput, paving, pohon, serta pot bata, hebel, atau beton.', {
-      how: ['Buka tab *Taman & Kolam*, lalu seret elemennya ke denah atau 3D.', 'Dekatkan sisi atau sudutnya ke dinding, Area, atau elemen lain sampai garis kuning muncul. Tahan Shift untuk menggeser bebas.', 'Klik di luar elemennya untuk membatalkan pilihan.'], logic: ['Sisi dan sudut rumput, paving, pot, dan kolam menempel dalam jarak 15 cm, juga ke dinding miring. Elemen ikut berputar bila selisih arahnya paling banyak 20°. Pohon tidak menempel.', 'Luas rumput dan paving dihitung bersih, dikurangi kolam, pot, dan rumah.', 'Pot di atas dak mendapat alas beton, waterproofing, dan peringatan beban.'],
+      how: ['Buka tab *Taman & Kolam*, lalu seret elemennya ke denah atau 3D.', 'Dekatkan sisi atau sudutnya ke dinding, Area, atau elemen lain sampai garis kuning muncul. Tahan Shift untuk menggeser bebas.', 'Klik di luar elemennya untuk membatalkan pilihan.'], logic: ['Sisi dan sudut rumput, paving, pot, dan kolam menempel dalam jarak 15 cm, juga ke dinding miring. Elemen ikut berputar bila selisih arahnya paling banyak 20°. Pohon tidak menempel.', 'Luas rumput dan paving dihitung bersih, dikurangi kolam, pot, dan rumah.', 'Tinggi rumput bisa diisi 1 sampai 60 cm dan helainya tampil di 3D. Tinggi ini tidak mengubah volume RAB.', 'Pot di atas dak mendapat alas beton, waterproofing, dan peringatan beban.'],
       num: [['Sisi', '0,2 sampai 60 m'], ['Tinggi pohon', '0,5 sampai 15 m']], rab: 'Masuk bagian Taman & Kolam.', go: { tab: 'land' }, kw: 'lanskap tanaman pohon', rel: ['kolam'],
     }],
     ['kolam', 'Kolam ikan dan kolam renang', 'Kolam dengan galian, beton, dan pelapisnya, termasuk infinity pool.', {

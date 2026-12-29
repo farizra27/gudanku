@@ -256,6 +256,8 @@ export interface RabRoom {
   floor_finish?: RabRoomFloorFinish;
   /** Batch 22: keramik ruangan ini. Kosong = ikut keramik rumah (RabSiteModel.floor_tile). */
   floor_tile?: RabFloorTile;
+  /** 29 Des: Area berlantai rumput (menggantikan keramik). `h` = tinggi helai, `t` = tebal tanah subur (m); kosong = bawaan jenisnya. */
+  floor_grass?: { mat: 'GAJAH_MINI' | 'JEPANG' | 'SINTETIS'; h?: number; t?: number; color?: string };
   /** Revisi 17 Des: Ceiling Clearance (cm) = jarak bawah balok induk ke plafon. Kosong = 0 (plafon di bawah balok). */
   ceiling_cm?: number;
   /** Update 22 Des malam #2: true = tidak ikut Ceiling Clearance universal (RabSiteModel.universal). */
@@ -779,7 +781,7 @@ export interface RabLampGroup {
   rows?: number;
   /** Arah barisan: X = timur–barat (bawaan sisi terpanjang), Y = utara–selatan. */
   axis?: 'X' | 'Y';
-  /** Jarak antar-lampu dalam baris / margin ke dinding (m). Isi salah satu; yang lain mengikuti. */
+  /** Jarak antar-lampu dalam baris / margin ke dinding (m). Isi salah satu; yang lain mengikuti. Satu lampu searah itu: margin = jarak dari kiri / atas. */
   gap?: number;
   margin?: number;
   /** Sama, untuk arah antar-baris. */
@@ -1220,7 +1222,7 @@ export interface RabLand {
   pts?: [number, number][];
   /** Bahan: jenis rumput, jenis paving, dinding kolam / pot, atau jenis pohon. */
   mat?: string;
-  /** Tinggi pot atau pohon; kolam: tinggi bibir dari muka tanah (m, boleh minus). */
+  /** Tinggi pot, pohon, atau helai rumput; kolam: tinggi bibir dari muka tanah (m, boleh minus). */
   h?: number;
   /** Kedalaman kolam (m). */
   d?: number;

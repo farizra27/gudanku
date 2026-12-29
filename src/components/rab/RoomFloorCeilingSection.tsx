@@ -7,6 +7,7 @@ import React from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import type { RabFloorFinishType, RabRoom, RabRoomFloorFinish, RabSiteModel } from '@/types/rab';
 import { finishTypes, roomFinishType, roomHeights } from '@/lib/rab/rabFloorFinish';
+import { areaGrass } from '@/lib/rab/rabGrass';
 import { fmtElev } from '@/lib/rab/rabElevation';
 import { roomSideLabels } from '@/lib/rab/rabRoomShape';
 import { ceilingCanFollow, ceilingCm, linkCeiling, parentCeiling } from '@/lib/rab/rabUniversal';
@@ -105,7 +106,7 @@ export function RoomFloorCeilingSection({
         </div>
       )}
       <RoomTileCard site={site} room={r} readOnly={readOnly} onSite={onSite} />
-      <div className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3">
+      {!areaGrass(r) && <div className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3">
         <b className="text-xs text-slate-900">Pasangan lantai / keramik (tebal dari dak)</b>
         <div className="grid grid-cols-2 gap-2">
           <label className={lbl}>
@@ -214,7 +215,7 @@ export function RoomFloorCeilingSection({
             )}
           </div>
         )}
-      </div>
+      </div>}
 
       <div className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3">
         <b className="text-xs text-slate-900">Plafon</b>

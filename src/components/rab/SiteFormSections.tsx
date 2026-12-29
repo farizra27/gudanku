@@ -48,7 +48,7 @@ import type {
   WindowVariant,
   ParapetMat,
 } from '@/types/rab';
-import { CardActionRow, CardMenu, useCardActionsBelow, type CardAction } from './CardActions';
+import { CardActionRow, CardMenu, useCardActionsBelow, useMouseDrag, type CardAction } from './CardActions';
 import { RoomShapeSection } from './RoomShapeSection';
 import { DraftNumber, FormBox, WithUnit, DraftText, Toggle, btnPrimary, btnSecondary } from './RabUi';
 import { SizeClipRow } from './SizeClipBtns';
@@ -199,6 +199,7 @@ export function OpeningTypesSection({
   };
 
   // Notulen 02 (Bukaan & Pagar): kartu seperti Ruangan; Edit membuka form dengan Simpan / Batal.
+  const mouseDrag = useMouseDrag();
   const actionsBelow = useCardActionsBelow();
   /** Kartu yang diklik: daftar proyek pemakai spesifikasi ini. */
   const [useOf, setUseOf] = useState<string | null>(null);
@@ -524,12 +525,13 @@ export function OpeningTypesSection({
             }
             const actions: CardAction[] = [
               { label: 'Edit', icon: <PencilLine />, aria: `Edit ${t.code}`, onClick: () => startEdit(t), testId: 'opening-edit-btn' },
+              ...(drag && mouseDrag && !drag.disabled ? [{ label: drag.pick === t.id ? 'Batal pasang' : 'Pasang', icon: <DoorOpen />, aria: `Pasang ${t.code} di dinding`, onClick: () => drag.onPick(drag.pick === t.id ? null : t.id), testId: 'opening-place-btn' }] : []),
               { label: 'Hapus', icon: <Trash2 />, aria: `Hapus tipe ${t.code}`, danger: true, onClick: () => delType(t.id), testId: 'opening-del-btn' },
             ];
             return (
               <div key={t.id} className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white px-3 py-2 shadow-sm" data-testid="opening-card">
                 <div className="flex items-center gap-2.5">
-                  {drag && !readOnly && <OpeningGrip t={t} drag={drag} />}
+                  {drag && !readOnly && !mouseDrag && <OpeningGrip t={t} drag={drag} />}
                   <OpeningDragBody t={t} drag={readOnly ? undefined : drag} className="group flex min-w-0 flex-1 select-none items-center gap-2.5 rounded-control text-left" onClick={() => setUseOf(t.id)} title={drag && !readOnly ? 'Seret ke dinding untuk memasang, klik untuk melihat proyek yang memakainya' : 'Lihat proyek yang memakai spesifikasi ini'} data-testid="opening-uses">
                     <OpeningThumb t={t} />
                     <span className="min-w-0 flex-1">
@@ -579,7 +581,7 @@ export function OpeningTypesSection({
       {types.length === 0 && <p className="text-xs text-slate-500">Belum ada tipe {title.toLowerCase() || 'bukaan'}. Tipe yang dibuat bisa dipasang di dinding ruangan lewat Edit Ruangan.</p>}
       {drag && !readOnly && types.length > 0 && (
         <p className="text-xs text-slate-500" data-testid="opening-drag-hint">
-          {drag.disabled ? 'Buka kunci edit dan pakai tampilan 2D atau 3D untuk memasang dengan cara diseret.' : drag.pick && types.some((t) => t.id === drag.pick) ? 'Klik dinding di denah atau 3D untuk memasangnya.' : 'Seret titik-titik di kartu ke dinding di denah atau 3D, atau klik titik-titiknya lalu klik dindingnya.'}
+          {drag.disabled ? 'Buka kunci edit dan pakai tampilan 2D atau 3D untuk memasang dengan cara diseret.' : drag.pick && types.some((t) => t.id === drag.pick) ? 'Klik dinding di denah atau 3D untuk memasangnya.' : mouseDrag ? 'Seret kartu ke dinding di denah atau 3D, atau klik Pasang lalu klik dindingnya.' : 'Seret titik-titik di kartu ke dinding di denah atau 3D, atau ketuk titik-titiknya lalu ketuk dindingnya.'}
         </p>
       )}
       {compact ? (

@@ -117,7 +117,8 @@ export function lampFrame(r: RabRoom, poly: Pt[], wallT: number): LampFrame {
 
 /** Jarak antar-lampu & margin satu arah: L = bentang, c = jumlah. Margin/jarak yang diisi menentukan pasangannya. */
 export function spread(L: number, c: number, gap?: number, margin?: number): { gap: number; margin: number } {
-  if (c <= 1) return { gap: 0, margin: L / 2 };
+  // Satu lampu / satu baris: margin = jarak dari kiri atau atas; sisanya otomatis di sisi seberangnya.
+  if (c <= 1) return { gap: 0, margin: margin != null && margin >= 0 ? Math.min(margin, L) : L / 2 };
   if (margin != null && margin >= 0) {
     const m = Math.min(margin, L / 2);
     return { gap: (L - 2 * m) / (c - 1), margin: m };
@@ -154,8 +155,8 @@ export function lampLayout(g: RabLampGroup, f: LampFrame): LampLayout {
     const c = Math.floor(n / rows) + (k < n % rows ? 1 : 0);
     const s0 = (L - (c - 1) * a.gap) / 2;
     for (let i = 0; i < c; i++) {
-      const u = c === 1 ? L / 2 : s0 + i * a.gap;
-      const v = rows === 1 ? D / 2 : b.margin + k * b.gap;
+      const u = cols === 1 ? a.margin : c === 1 ? L / 2 : s0 + i * a.gap;
+      const v = b.margin + k * b.gap;
       const q: Pt = axis === 'X' ? [f.x0 + u, f.y0 + v] : [f.x0 + v, f.y0 + u];
       const p = fromFrame(f, q);
       pts.push([r3(p[0]), r3(p[1])]);

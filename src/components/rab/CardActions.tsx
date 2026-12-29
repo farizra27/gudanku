@@ -24,6 +24,19 @@ export function useCardActionsBelow(): boolean {
   return useMaxWidth(1920);
 }
 
+/** true = mouse: seluruh kartu bisa diseret, jadi ikon geser tidak diperlukan. HP/tablet tetap memakainya (menyeret badan kartu = menggulung daftar). */
+export function useMouseDrag(): boolean {
+  const [m, setM] = React.useState(false);
+  React.useEffect(() => {
+    const mq = window.matchMedia('(hover: hover) and (pointer: fine)');
+    const on = () => setM(mq.matches);
+    on();
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return m;
+}
+
 export function CardMenu({ actions, title }: { actions: CardAction[]; title: string }) {
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef<HTMLDivElement>(null);

@@ -5,6 +5,7 @@
  * tangga (blok per anak tangga), dinding kuda-kuda & bidang atap rooftop, railing/parapet sisi terbuka.
  * Murni hitungan (tanpa three.js) supaya bisa dipakai ulang & diuji.
  */
+import { areaGrass } from './rabGrass';
 import { roomTile, tileColor, tileFrame } from './rabFloorTile';
 import { clipPiece, wallShapeOf, wallSideH, type LineShape } from './rabWallShape';
 import { beamHosts, formedWallBeams, wallBeamDims, wallBeamSpans } from './rabWallBeam';
@@ -14,7 +15,7 @@ import { distToSeg, lineKey, linePoint, pointInPoly, polyArea, relToWorld, sideF
 import { OPEN_BEAM, headRuns, openHeadOf } from './rabOpenHead';
 import { mergeIntervals, roomOpenIntervals, subtractIntervals } from './rabRooms';
 import { anyBeamOff, areaHasDak, areaWallBeams, autoBeamSegs, columnDims, columnsOf, footCenter, parapetSkip, slabBeamSpans, sloofSegments, structureOf } from './rabStructure';
-import { frameLines } from './rabPlan';
+import { frameLines, wallLines } from './rabPlan';
 import { headHeight, KUSEN, openingZ } from './rabOpeningSize';
 import { isCustom, MULLION, paneLayout } from './rabWindowPanes';
 import { CANOPY_OUT, isGarage, isTrack, panelCells, sectionsOf, slatsOf, TRACK_R } from './rabGarage';
@@ -49,7 +50,7 @@ import { ROSTER_COLOR, rosterError, rosterHosts, rosterItems, rosterMesh, worldO
 import { normHex, PAINT_OUT_DEFAULT } from './rabPaint';
 import { lintelDims, topianGeom, topianPainted } from './rabTopian';
 import { beamDimsAt, buildingCenter, elev0, floorBases, floorWallH, fmtElev, GROUND_DIR, groundAt, ringDims, roomElev } from './rabElevation';
-import { coverZ, clipUnder, columnUnderStair, fitPlane, floorDz, floorTilt, slabToOuterFace, stairCeil, tiltAt, wallUnderStair } from './rab3dGeom';
+import { coverZ, clipUnder, columnUnderStair, fitPlane, floorDz, floorTilt, growPoly, slabToOuterFace, stairCeil, tiltAt, wallUnderStair } from './rab3dGeom';
 import { bareCeilings, CAP_GAP, ceilingParts, ceilingTopZ, intersectPolys, roofCaps, subtractPolys, upperVoids } from './rabCeiling';
 import { hasPeil, peilAt, retainWidth, slopeAnchor } from './rabPeil';
 import { lineParam } from './rabGeom';
@@ -222,6 +223,8 @@ export interface Item3 {
   land?: string;
   tx?: LandTex;
   tree?: LandPart['tree'];
+  /** Rumput: helai 3D di muka atasnya (dwg3dGrass). */
+  blade?: LandPart['blade'];
   mcb?: string;
   /** Tuas MCB meteran: jarak turun (m) saat listrik dimatikan di 3D. */
   lever?: number;
@@ -496,6 +499,8 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
   // Revisi 3D 17 Des: Tangga Tampilan (view_only) hanya gambar 2D — tidak dibuat 3D-nya.
   const stairs3 = (fl: number) => stairsOn(site.stairs, fl).filter((sx) => !sx.view_only);
   const add = (it: Item3) => items.push(it);
+  /** 29 Des: lantai terbawah yang nanti dilebarkan sampai sisi luar sloof (bagian 7). */
+  const lowFloors: { r: RabRoom; room: Pt[]; fin: number; from: number; to: number }[] = [];
   const roomAt = (f: number, x: number, y: number) => visibleRooms.find((r) => floorKey(r) === f && !r.area && pointInPoly(roomPolyOf(r, pos.get(r.id) as Rect), x, y));
   /** Muka lantai jadi (peil, keramik & kelandaian) di satu titik denah. */
   const floorAt = (f: number, x: number, y: number) => {
@@ -651,10 +656,14 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       const fin = isRooftopRoom(site, r) ? 0 : finishT(site, r);
       const top = roomZ(r) + fin;
       const thick = (!isDak(r) ? 0.03 : f === lowest ? 0.1 : slabT) + fin;
-      const tile = tile3(site, r, room);
+      const grass = areaGrass(r);
+      const tile = grass ? null : tile3(site, r, room);
+      // 29 Des: Area berlantai rumput (warna, tekstur, & helai 3D).
+      const look = tile ? { tile } : grass ? { color: grass.color, tx: grass.tx, blade: { h: grass.h, mat: grass.mat } } : {};
       // Revisi 3D 17 Des: kelandaian lantai (peil miring garasi + kemiringan keramik) → pelat miring.
       const tilt = floorTilt(site, r, room, fin > 0);
       const drain = drainFloor(site, r, room, fin);
+      const from = items.length;
       // Revisi 20 Des: anchor point kelandaian — pelat dipecah: bagian miring (bibir → anchor) & bagian datar.
       const anc = r.peil_slope ? slopeAnchor(r, room) : null;
       if (anc && anc.S < anc.D - 0.01) {
@@ -667,11 +676,11 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         const fl = flatP.length >= 3 ? floorTilt(site, { ...r, peil_slope: undefined }, room, fin > 0) : null;
         if (slopeP.length >= 3) {
           const hs = holes.filter((h) => d0(hc(h)) < anc.S);
-          add({ kind: 'FLOOR', floor: f, roomId: r.id, ...(tile ? { tile } : {}), solid: { type: 'prism', poly: slopeP, holes: hs.length ? hs : undefined, z0: top - thick, z1: top, ...(tl ? { tilt: tl } : {}) } });
+          add({ kind: 'FLOOR', floor: f, roomId: r.id, ...look, solid: { type: 'prism', poly: slopeP, holes: hs.length ? hs : undefined, z0: top - thick, z1: top, ...(tl ? { tilt: tl } : {}) } });
         }
         if (flatP.length >= 3) {
           const hs = holes.filter((h) => d0(hc(h)) >= anc.S);
-          add({ kind: 'FLOOR', floor: f, roomId: r.id, ...(tile ? { tile } : {}), solid: { type: 'prism', poly: flatP, holes: hs.length ? hs : undefined, z0: top - thick, z1: top, ...(fl ? { tilt: fl } : {}) } });
+          add({ kind: 'FLOOR', floor: f, roomId: r.id, ...look, solid: { type: 'prism', poly: flatP, holes: hs.length ? hs : undefined, z0: top - thick, z1: top, ...(fl ? { tilt: fl } : {}) } });
         }
       } else if (drain?.facets.length && !holes.length) {
         // Kamar mandi miring ke floor drain: dak & adukan di bawahnya datar, keramiknya bidang-bidang miring di atasnya.
@@ -679,9 +688,10 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         add({ kind: 'FLOOR', floor: f, roomId: r.id, solid: { type: 'prism', poly, z0: top - thick, z1: top - low - 0.013 } });
         for (const q of drain.facets) {
           const tl = fitPlane(q.tri.map(([x, y], i) => [x, y, q.dz[i] + (r.peil_slope ? floorDz(site, r, room, x, y, false) : 0)]));
-          add({ kind: 'FLOOR', floor: f, roomId: r.id, ...(tile ? { tile } : {}), solid: { type: 'prism', poly: q.tri, z0: top - 0.012, z1: top, ...(tl ? { tilt: tl } : {}) } });
+          add({ kind: 'FLOOR', floor: f, roomId: r.id, ...look, solid: { type: 'prism', poly: q.tri, z0: top - 0.012, z1: top, ...(tl ? { tilt: tl } : {}) } });
         }
-      } else add({ kind: 'FLOOR', floor: f, roomId: r.id, ...(tile ? { tile } : {}), solid: { type: 'prism', poly, holes: holes.length ? holes : undefined, z0: top - thick, z1: top, ...(tilt ? { tilt } : {}) } });
+      } else add({ kind: 'FLOOR', floor: f, roomId: r.id, ...look, solid: { type: 'prism', poly, holes: holes.length ? holes : undefined, z0: top - thick, z1: top, ...(tilt ? { tilt } : {}) } });
+      if (f === lowest && !grass && !isRooftopRoom(site, r) && !(drain?.facets.length && !holes.length)) lowFloors.push({ r, room, fin, from, to: items.length });
       // Update 22 Des malam: void (atau sisa dak) yang menempel dinding luar disisakan bibir dak setebal dinding, supaya
       // tidak ada celah di muka luar antara balok dan dinding lantai ini.
       if (f !== lowest && isDak(r) && (holes.length || poly0 !== room)) {
@@ -1763,6 +1773,97 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
           st0 = stk;
         }
       }
+    }
+    // 29 Des (Fariz): lantai terbawah selebar sisi luar sloof. Di sisi tanpa dinding (teras, carport, ambang pintu) lantai
+    // jadi menutup muka atas sloof, jadi sloofnya tidak lagi terlihat sebagai lis di tepi lantai.
+    {
+      const lines = wallLines(site, lowest, pos);
+      const sill0 = ops.filter((o) => lowAll.some((x) => x.r.id === o.room_id) && o.type.kind !== 'JENDELA' && !((o.sill ?? 0) > 0.01));
+      const skinned = skin && baseOn(site, 'SLOOF') && (baseOn(site, 'PLESTER') || baseOn(site, 'CAT'));
+      const walled = (q: Pt) => {
+        const on = (w: { o: 'H' | 'V' | 'D'; c: number; a: number; b: number; ang?: number }) => {
+          const p = lineParam(w.o, w.c, q[0], q[1], w.ang ?? (w.o === 'V' ? 90 : 0));
+          return Math.abs(p.off) < t2 && p.t > w.a && p.t < w.b;
+        };
+        return lines.some(on) && !sill0.some(on);
+      };
+      /** Muka struktur lantai (tanpa keramik) di titik q. */
+      const surf = (o: { r: RabRoom; pl: Pt[] }, q: Pt) => roomZ(o.r) + floorDz(site, o.r, o.pl, q[0], q[1], false);
+      const extra: Item3[] = [];
+      for (const { r, room, fin, from, to } of lowFloors) {
+        const me = { r, pl: room };
+        const spans = room.map((A, i): [number, number, number][] => {
+          const B = room[(i + 1) % room.length];
+          const L = Math.hypot(B[0] - A[0], B[1] - A[1]);
+          if (L < 0.05) return [];
+          const u: Pt = [(B[0] - A[0]) / L, (B[1] - A[1]) / L];
+          let n: Pt = [-u[1], u[0]];
+          if (pointInPoly(room, A[0] + u[0] * (L / 2) + n[0] * 0.02, A[1] + u[1] * (L / 2) + n[1] * 0.02)) n = [-n[0], -n[1]];
+          const near = sloofPieces.flatMap((g) => {
+            const gl = Math.hypot(g.x2 - g.x1, g.y2 - g.y1) || 1;
+            const v: Pt = [(g.x2 - g.x1) / gl, (g.y2 - g.y1) / gl];
+            if (Math.abs(v[0] * u[1] - v[1] * u[0]) > 0.02) return [];
+            const w = g.w ?? sw;
+            const off = ((g.x1 + g.x2) / 2 - A[0]) * n[0] + ((g.y1 + g.y2) / 2 - A[1]) * n[1];
+            const [p, q] = [(g.x1 - A[0]) * u[0] + (g.y1 - A[1]) * u[1], (g.x2 - A[0]) * u[0] + (g.y2 - A[1]) * u[1]];
+            const hw = (skinned ? flush(w) : w) / 2;
+            return Math.abs(off) < 0.06 && off + hw > 0.005 ? [{ a: Math.min(p, q) - 0.01, b: Math.max(p, q) + 0.01, d: off + hw }] : [];
+          });
+          if (!near.length) return [];
+          const N = Math.max(2, Math.ceil(L / 0.05));
+          const reach = (s: number): number => {
+            const q: Pt = [A[0] + u[0] * s, A[1] + u[1] * s];
+            const g = near.filter((x) => s > x.a && s < x.b).reduce((m, x) => Math.max(m, x.d), 0);
+            if (!g || walled(q)) return 0;
+            const z = surf(me, q);
+            // Sloofnya harus setinggi lantai ini (sloof yang turun mengikuti ruangan sebelah tidak ditutup).
+            if (Math.abs(z0 - lowDrop(q, n) - z) > 0.03) return 0;
+            const o: Pt = [q[0] + n[0] * 0.2, q[1] + n[1] * 0.2];
+            return lowAll.some((x) => x.r.id !== r.id && pointInPoly(x.pl, o[0], o[1]) && surf(x, q) > z - 0.05) ? 0 : g;
+          };
+          // Batas tepat (tepi kusen, ujung sloof) di antara dua titik uji.
+          const edge = (s0: number, s1: number, d: number) => {
+            for (let k = 0; k < 7; k++) {
+              const m = (s0 + s1) / 2;
+              if (Math.abs(reach(m) - d) < 0.004) s0 = m;
+              else s1 = m;
+            }
+            return s0;
+          };
+          const mid = (k: number) => ((k + 0.5) * L) / N;
+          const out: [number, number, number][] = [];
+          for (let k = 0, k0 = 0; k < N; k = k0) {
+            const d = reach(mid(k));
+            for (k0 = k + 1; k0 < N && Math.abs(reach(mid(k0)) - d) < 0.004; ) k0++;
+            if (!d) continue;
+            const s0 = k === 0 ? 0 : edge(mid(k), mid(k - 1), d);
+            const s1 = k0 === N ? L : edge(mid(k0 - 1), mid(k0), d);
+            if (s1 - s0 > 0.1) out.push([s0, s1, d]);
+          }
+          return out;
+        });
+        if (!spans.some((x) => x.length)) continue;
+        const wide = growPoly(room, spans);
+        const anc = r.peil_slope ? slopeAnchor(r, room) : null;
+        for (let k = from; k < to; k++) {
+          const it = items[k];
+          const so = it.solid;
+          if (it.kind !== 'FLOOR' || so.type !== 'prism') continue;
+          // Lantai miring yang dipecah di anchor: bagian yang sama dari poligon yang sudah dilebarkan.
+          let poly = wide;
+          if (anc && anc.S < anc.D - 0.01) {
+            const d0 = (q: Pt) => (q[0] - anc.A[0]) * anc.n[0] + (q[1] - anc.A[1]) * anc.n[1];
+            const c = so.poly.reduce((m, q) => m + d0(q as Pt), 0) / so.poly.length;
+            poly = clipHalf(wide, (q) => (c < anc.S ? anc.S - d0(q) : d0(q) - anc.S));
+          }
+          if (poly.length < 3) continue;
+          // Keramiknya saja yang melebar di atas sloof; pelat di bawahnya tetap di dalam sloof.
+          const zs = so.z1 - fin;
+          extra.push({ ...it, tile: undefined, solid: { ...so, z1: zs - 0.002 } });
+          items[k] = { ...it, solid: { ...so, poly, z0: zs, z1: zs + Math.max(fin, 0.003) } };
+        }
+      }
+      for (const it of extra) add(it);
     }
     const swAll = sw;
     const shAll = sh;
