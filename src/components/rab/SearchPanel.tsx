@@ -1,18 +1,31 @@
 'use client';
 
 /** Revisi 24 Des: Cari di sidebar — fitur, pengaturan, dan semua isi denah di semua lantai. */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronRight, Search, X } from 'lucide-react';
 import type { RabSiteModel } from '@/types/rab';
 import { searchHits, searchIndex, type SearchHit } from '@/lib/rab/rabSearch';
 
 /** Kata terakhir diingat selama editor terbuka, supaya bisa kembali ke hasil yang sama. */
 let lastQ = '';
+/** Isi Pustaka dimuat belakangan supaya editor tetap ringan saat dibuka. */
+type FindPustaka = typeof import('@/lib/rab/rabPustaka')['findPustaka'];
 
 export function SearchPanel({ site, onGo }: { site: RabSiteModel; onGo: (h: SearchHit) => void }) {
   const [q, setQ] = useState(lastQ);
   const index = useMemo(() => searchIndex(site), [site]);
-  const hits = useMemo(() => searchHits(index, q), [index, q]);
+  const [find, setFind] = useState<FindPustaka | null>(null);
+  useEffect(() => {
+    let on = true;
+    import('@/lib/rab/rabPustaka').then((m) => on && setFind(() => m.findPustaka)).catch(() => undefined);
+    return () => {
+      on = false;
+    };
+  }, []);
+  const hits = useMemo(
+    () => [...searchHits(index, q), ...(find ? find(q).slice(0, 8).map((p): SearchHit => ({ id: `g:${p.id}`, group: 'Pustaka (penjelasan)', title: p.title, sub: p.sum, go: { tab: 'guide', guide: p.id } })) : [])],
+    [index, q, find]
+  );
   const groups = useMemo(() => {
     const m = new Map<string, SearchHit[]>();
     for (const h of hits) m.set(h.group, [...(m.get(h.group) || []), h]);
