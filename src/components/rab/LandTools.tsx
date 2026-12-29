@@ -6,7 +6,7 @@ import type { LandKind, RabLand, RabSiteModel } from '@/types/rab';
 import type { Pt } from '@/lib/rab/rabGeom';
 import { rabUid } from '@/lib/rab/rabStore';
 import { deepLand, deepPool, dropLand, HEIGHT_OF, LAND_INK, LAND_KINDS, LAND_LABEL, LAND_MATS, landById, landDims, landMat, landOf, landRows1, landText, landTop, landWarnings, liftLand, netArea, newLand, POND_D, POND_H, saveLand, setMat } from '@/lib/rab/rabLand';
-import { addDot, dotLand, dropDot, LAND_SIDES, landLimits, landPoly, landWorld, moveLand, outwardOf, resize, setShape, sideMid, sizeLand, type LandSide } from '@/lib/rab/rabLandGeom';
+import { addDot, dotLand, landTouch, dropDot, LAND_SIDES, landLimits, landPoly, landWorld, moveLand, outwardOf, resize, setShape, sideMid, sizeLand, type LandSide } from '@/lib/rab/rabLandGeom';
 import { infToggles, POOL_D, POOL_H, poolDims, poolGripU, toggleInf } from '@/lib/rab/rabPool';
 import { PLANTS } from '@/lib/rab/rabLandPlants';
 import { PaletteItem, type ToPlan } from './PaletteDrag';
@@ -77,7 +77,7 @@ export function LandSection({ site, floor, readOnly, locked, toPlan, pick, selec
               </PaletteItem>
             ))}
           </div>
-          <span className="text-xs text-slate-500">{pick ? 'Klik di denah untuk memasang.' : 'Seret ke denah atau 3D. Semua yang dipasang di sini masuk Saran RAB, bagian Pekerjaan Taman & Kolam.'}</span>
+          <span className="text-xs text-slate-500">{pick ? 'Klik di denah untuk memasang.' : 'Seret ke denah atau 3D. Sisi dan sudutnya menempel ke Ruangan dan elemen lain (tahan Shift untuk bebas). Semua yang dipasang di sini masuk Saran RAB, bagian Pekerjaan Taman & Kolam.'}</span>
         </>
       )}
       {!list.length && readOnly && <p className="text-xs text-slate-500">Belum ada taman atau kolam di lantai ini.</p>}
@@ -87,7 +87,7 @@ export function LandSection({ site, floor, readOnly, locked, toPlan, pick, selec
             {LAND_LABEL[k]} <span className="font-normal text-slate-500">· {l.length}</span>
           </span>
           {l.map((e) => (
-            <div key={e.id} className={`flex flex-col gap-2 rounded-card border p-2.5 ${e.id === selected ? 'border-emerald-500 bg-emerald-50/40' : 'border-slate-200 bg-white'}`} data-testid="land-item">
+            <div key={e.id} className={`flex flex-col gap-2 rounded-card border p-2.5 ${e.id === selected ? 'border-emerald-500 bg-emerald-50/40' : 'border-slate-200 bg-white'}`} data-testid="land-item" {...(e.id === selected ? { 'data-land-keep': '' } : {})}>
               <button type="button" className="text-left text-sm font-semibold text-slate-900" aria-expanded={e.id === selected} data-testid="land-open" onClick={() => onSelect(e.id === selected ? null : e.id)}>
                 {sizeText(e)}
               </button>
@@ -262,7 +262,7 @@ export function LandCanvas({ site, floor, selected, pick, aim, toWorld, k, disab
         const s = free ? 1 : 15;
         cur = { ...e, rot: ((Math.round(a / s) * s) % 360 + 360) % 360 || undefined };
       } else if (l.m === 'body') cur = moveLand(site, e, e.x + w.x - l.g[0], e.y + w.y - l.g[1], free);
-      else if (typeof l.m === 'string') cur = dotLand(e, Number(l.m.slice(3)), w.x, w.y, free) ?? l.cur;
+      else if (typeof l.m === 'string') cur = dotLand(e, Number(l.m.slice(3)), w.x, w.y, free, site) ?? l.cur;
       else {
         const o = outwardOf(e, l.m);
         cur = sizeLand(site, e, l.m, (w.x - l.g[0]) * o[0] + (w.y - l.g[1]) * o[1], free);
@@ -277,6 +277,7 @@ export function LandCanvas({ site, floor, selected, pick, aim, toWorld, k, disab
     () => put(null),
   );
   const at = aim ?? (pick ? hover : null);
+  const touch = React.useMemo(() => (live && live.m !== 'ROT' ? landTouch(site, live.cur) : null), [site, live]);
   const ghost = React.useMemo(() => {
     if (!at || !pick) return null;
     const e = newLand(pick.kind, floor, at.x, at.y, 'ghost', pick.mat);
@@ -371,6 +372,17 @@ export function LandCanvas({ site, floor, selected, pick, aim, toWorld, k, disab
     <g data-testid="land-layer" pointerEvents={disabled ? 'none' : 'auto'}>
       {list.filter((e) => e.id !== selected).map(draw)}
       {sel && draw(sel)}
+      {/* 29 Des: sisi & sudut yang sedang menempel. */}
+      {touch && (
+        <g pointerEvents="none" data-testid="land-touch">
+          {touch.lines.map(([a, b], i) => (
+            <line key={`l${i}`} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="#facc15" strokeWidth={0.06 * k} strokeLinecap="round" />
+          ))}
+          {touch.dots.map((p, i) => (
+            <circle key={`d${i}`} cx={p[0]} cy={p[1]} r={0.07 * k} fill="#facc15" stroke="#713f12" strokeWidth={0.015 * k} />
+          ))}
+        </g>
+      )}
       {ghost && <polygon points={pts(landPoly(ghost))} fill={LAND_INK[ghost.kind]} fillOpacity={0.25} stroke={LAND_INK[ghost.kind]} strokeWidth={0.02 * k} strokeDasharray={`${0.1 * k} ${0.06 * k}`} pointerEvents="none" data-testid="land-ghost" />}
       {pick && !aim && !readOnly && (
         <rect
@@ -483,7 +495,7 @@ export const Land3D = React.forwardRef<WallShapeHandle, { site: RabSiteModel; id
       else if (l.m === 'D') cur = deepLand(e, D.d - d[0], free);
       else if (l.m === 'body') cur = moveLand(site, e, e.x + d[0], e.y + d[1], free);
       else if (typeof l.m === 'number') cur = sizeLand(site, e, l.m, d[0], free);
-      else cur = dotLand(e, Number(l.m.slice(3)), v[0], v[1], free) ?? l.cur;
+      else cur = dotLand(e, Number(l.m.slice(3)), v[0], v[1], free, site) ?? l.cur;
       put({ ...l, cur });
     },
     () => {

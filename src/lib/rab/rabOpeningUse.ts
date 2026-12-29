@@ -47,3 +47,48 @@ export function openingUses(headers: RabHeader[], t: RabOpeningType): OpeningUse
   }
   return out.sort((a, b) => Number(b.exact) - Number(a.exact) || b.n - a.n);
 }
+
+// ---------- 29 Des: daftar Bukaan & Pagar per proyek ----------
+/** Jumlah terpasang tiap tipe di denah ini (jumlah > 0 = dipakai). */
+export function installedCounts(site: RabSiteModel): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const r of site.rooms) for (const o of roomOpenings(r, site)) m.set(o.type.id, (m.get(o.type.id) ?? 0) + o.count);
+  return m;
+}
+/** Tampilan & ukuran yang membuat dua tipe dianggap satu (kode, nama, dan id tidak dihitung). */
+const lookKey = (t: RabOpeningType) =>
+  JSON.stringify(
+    Object.entries({ ...t, id: undefined, code: undefined, name: undefined })
+      .filter(([, v]) => v !== undefined && v !== null && v !== false)
+      .sort(([a], [b]) => a.localeCompare(b)),
+  );
+export interface OtherOpening {
+  type: RabOpeningType;
+  /** Proyek yang memasangnya. */
+  projects: string[];
+  n: number;
+}
+/** Tipe yang terpasang di proyek lain dan belum ada di denah ini; tipe yang sama persis digabung. */
+export function otherOpenings(headers: RabHeader[], site: RabSiteModel, rabId: string | undefined, projectName: (id: string) => string | undefined, match: (t: RabOpeningType) => boolean): OtherOpening[] {
+  const mine = headers.find((h) => h.id === rabId)?.project_id;
+  const have = new Set(openingTypes(site).map(lookKey));
+  const map = new Map<string, OtherOpening>();
+  for (const h of headers) {
+    if (!h.site?.rooms?.length || h.is_active_revision === false || h.id === rabId || (mine && h.project_id === mine)) continue;
+    const used = installedCounts(h.site);
+    const name = projectName(h.project_id) || h.rab_code;
+    for (const t of openingTypes(h.site)) {
+      const n = used.get(t.id) ?? 0;
+      if (!n || !match(t)) continue;
+      const k = lookKey(t);
+      if (have.has(k)) continue;
+      const cur = map.get(k);
+      if (!cur) map.set(k, { type: t, projects: [name], n });
+      else {
+        cur.n += n;
+        if (!cur.projects.includes(name)) cur.projects.push(name);
+      }
+    }
+  }
+  return [...map.values()].sort((a, b) => a.type.width - b.type.width || a.type.height - b.type.height);
+}
