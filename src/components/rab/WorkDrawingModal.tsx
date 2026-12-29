@@ -8,6 +8,8 @@ import type { RabSiteModel, RabWorkSheet } from '@/types/rab';
 import { btnGhostSm, btnPrimary, DraftNumber } from './RabUi';
 import { GROUP_LABEL, GROUPS, SHEET_KINDS, SHEETS, type SheetGroup, type SheetKind } from './workSheetKinds';
 
+const SOIL_DEFAULT = 150;
+const SDS_DEFAULT = 0.75;
 const SCALE_OPT = [25, 50, 75, 100, 125, 150, 200];
 const KOP: { k: 'company' | 'owner' | 'location' | 'drawn' | 'checked' | 'rev' | 'sign_ars' | 'sign_str' | 'sign_mep'; label: string; hint: string }[] = [
   { k: 'company', label: 'Nama perusahaan', hint: 'Judul kop, boleh kosong' },
@@ -183,6 +185,19 @@ export function WorkDrawingModal({ site, title, projectName, onSite, onClose }: 
                 <input className={field} value={ws[x.k] || ''} placeholder={x.hint} onChange={(e) => set({ [x.k]: e.target.value })} data-testid={`workdraw-${x.k}`} />
               </label>
             ))}
+          {kinds.includes('S_HITUNG') && (
+            <>
+              <label className={lbl}>
+                Daya dukung tanah (kN/m²)
+                <DraftNumber className={field} value={ws.soil ?? SOIL_DEFAULT} decimals={0} onCommit={(v) => set({ soil: v > 0 && v !== SOIL_DEFAULT ? v : undefined })} data-testid="workdraw-soil" />
+              </label>
+              <label className={lbl}>
+                Gempa SDS (g)
+                <DraftNumber className={field} value={ws.sds ?? SDS_DEFAULT} decimals={2} onCommit={(v) => set({ sds: v > 0 && Math.abs(v - SDS_DEFAULT) > 0.004 ? v : undefined })} data-testid="workdraw-sds" />
+              </label>
+              <p className="col-span-2 text-xs text-slate-500">Dua angka ini masih perkiraan. Ganti dengan hasil uji tanah dan peta gempa lokasi Anda.</p>
+            </>
+          )}
           {kinds.includes('POTONGAN') && auto && (
             <>
               <label className={lbl}>

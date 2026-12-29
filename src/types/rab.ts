@@ -1565,6 +1565,9 @@ export interface RabWorkSheet {
   sign_mep?: string;
   /** Lembar yang tidak dicentang terakhir kali. Kosong = semua dibuat. */
   off?: string[];
+  /** Asumsi hitungan struktur: daya dukung tanah izin (kN/m²) & percepatan gempa SDS (g). Kosong = perkiraan bawaan. */
+  soil?: number;
+  sds?: number;
 }
 
 /** Catatan bebas di kanvas denah (kotak teks outline abu-abu, background putih). */
