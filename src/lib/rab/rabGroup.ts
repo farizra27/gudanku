@@ -153,7 +153,7 @@ function transform(site0: RabSiteModel, ids: Set<string>, c: Pt, deg: number, d:
   const roomSet = new Set(site.rooms.filter((r) => ids.has(r.id)));
   const pick = {
     walls: new Set(site.walls.filter((w) => w.x != null && w.y != null && own.line(w.floor ?? 1, { x1: w.x, y1: w.y, x2: w.x + (w.dir === 'V' ? 0 : w.length), y2: w.y + (w.dir === 'V' ? w.length : 0) }))),
-    stairs: new Set(site.stairs?.filter((s) => own.at(s.floor, ...stairCenter(stairGeometry(s))))),
+    stairs: new Set(site.stairs?.filter((s) => (whole || !s.trap_free) && own.at(s.floor, ...stairCenter(stairGeometry(s))))),
     mezz: atOf(site.mezz),
     land: atOf(site.land),
     areas: new Set(site.areas?.filter((a) => (a.attach ? ids.has(a.attach.room_id) : own.at(a.floor, a.x + a.w / 2, a.y + a.h / 2)))),

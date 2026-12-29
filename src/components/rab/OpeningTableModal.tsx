@@ -74,7 +74,9 @@ export function OpeningTableModal({ site, readOnly, projectName, onSave, onGo, o
     setErr('');
     put(q.type.id, { code });
   };
-  const size = (q: OpeningRow, k: 'width' | 'height', v: number) => {
+  const size = (q: OpeningRow, k: 'width' | 'height', v0: number) => {
+    // Baris pintu garasi yang turun mengikuti lantai: yang diubah tetap tinggi tipenya (tanpa bagian yang turun).
+    const v = k === 'height' ? v0 - q.sink * 100 : v0;
     if (v < 20 || v > 1000) return refuse('Ukuran daun antara 20 dan 1.000 cm.');
     setErr('');
     put(q.type.id, { [k]: Math.round(v * 10) / 1000 });
@@ -103,15 +105,15 @@ export function OpeningTableModal({ site, readOnly, projectName, onSave, onGo, o
           const door = t.kind === 'PINTU';
           const opts = swingOpts(t);
           const vals = new Set(q.units.map((u) => valOf(t, u.hand, u.dir)));
-          const on = open === t.id;
+          const on = open === q.key;
           return (
-            <React.Fragment key={t.id}>
+            <React.Fragment key={q.key}>
               <tr data-testid="opening-row">
                 <td className={`${td} sticky left-0 z-[5] min-w-[5rem] bg-white`}>
                   <DraftText key={bad} className={`${cell} font-bold`} value={t.code} disabled={readOnly} onCommit={(v) => setCode(q, v)} aria-label={`Kode ${t.code}`} data-testid="ot-code" />
                 </td>
                 <td className={`${td} min-w-[10rem]`}>
-                  <DraftText className={cell} value={t.name} disabled={readOnly} onCommit={(v) => put(t.id, { name: v.trim() || t.name })} aria-label={`Nama ${t.code}`} />
+                  <DraftText className={cell} value={t.name} disabled={readOnly || q.sink !== 0} onCommit={(v) => put(t.id, { name: v.trim() || t.name })} aria-label={`Nama ${t.code}`} />
                 </td>
                 <td className={`${td} min-w-[11.5rem]`}>
                   <select className={cell} disabled={readOnly} value={isGarage(t) ? t.door_variant || 'SECTIONAL' : door ? t.door_variant || 'SWING' : t.window_variant || 'STANDARD'} aria-label={`Model ${t.code}`} data-testid="ot-model" onChange={(e) => put(t.id, door ? { door_variant: e.target.value as DoorVariant } : { window_variant: e.target.value as WindowVariant, ...(e.target.value === 'CUSTOM' && !t.panes ? { panes: panesFrom(t) } : {}) })}>
@@ -176,7 +178,7 @@ export function OpeningTableModal({ site, readOnly, projectName, onSave, onGo, o
                       {q.n.toLocaleString('id-ID')}
                     </td>
                     <td className={`${td} min-w-[14rem]`}>
-                      <button type="button" className="flex min-h-[36px] w-full items-center gap-1 rounded-control px-1.5 text-left text-xs text-slate-700 hover:bg-slate-50 disabled:hover:bg-transparent" disabled={!q.units.length} aria-expanded={on} onClick={() => setOpen(on ? null : t.id)} data-testid="ot-open">
+                      <button type="button" className="flex min-h-[36px] w-full items-center gap-1 rounded-control px-1.5 text-left text-xs text-slate-700 hover:bg-slate-50 disabled:hover:bg-transparent" disabled={!q.units.length} aria-expanded={on} onClick={() => setOpen(on ? null : q.key)} data-testid="ot-open">
                         {q.units.length > 0 && (on ? <ChevronDown className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0" />)}
                         <span className={on ? '' : 'line-clamp-2'}>{placeSummary(site, q)}</span>
                       </button>
@@ -286,10 +288,10 @@ function UnitLine({ site, q, u, rows, readOnly, save, onGo }: { site: RabSiteMod
       </span>
       <select className={sel} disabled={readOnly} value={t.id} aria-label={`Tipe di ${u.room.name}`} data-testid="unit-type" onChange={(e) => save((s) => setUnitType(s, u, e.target.value))}>
         {rows
-          .filter((r) => r.type.kind === t.kind)
+          .filter((r, i, a) => r.type.kind === t.kind && a.findIndex((x) => x.type.id === r.type.id) === i)
           .map((r) => (
             <option key={r.type.id} value={r.type.id}>
-              {r.type.code} · {cmOf(r.type.width)} × {cmOf(r.type.height)}
+              {r.type.code} · {cmOf(r.type.width)} × {cmOf(r.type.height - r.sink)}
             </option>
           ))}
       </select>

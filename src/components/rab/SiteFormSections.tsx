@@ -64,7 +64,7 @@ import { WallDecorSection } from './WallDecorSection';
 import { ArchSection } from './ArchTools';
 import { OpeningSizeNote } from './OpeningSizeNote';
 import { headHeight, holeH, windowHead, windowSill } from '@/lib/rab/rabOpeningSize';
-import { roomElevCm, setRoomsElevCm } from '@/lib/rab/rabElevation';
+import { lowWallGap, roomElevCm, setRoomsElevCm } from '@/lib/rab/rabElevation';
 import { RoomRadiusSection } from './RoomRadiusSection';
 import { carryCeil } from '@/lib/rab/rabCeilLevels';
 import { isBathRoom } from '@/lib/rab/rabBath';
@@ -1148,6 +1148,7 @@ export function RoomsListSection({
                 <DraftNumber value={r.height} decimals={2} disabled={readOnly} onCommit={(v) => setRoom(r.id, { height: v })} className={`${field} !pr-7 text-right`} aria-label="Tinggi" />
               </WithUnit>
             </label>
+            <LowWallHint site={site} room={r} readOnly={readOnly} onSet={(h) => setRoom(r.id, { height: h })} />
           </FormBox>
         ) : (
           <FormBox title="Ukuran">
@@ -1182,6 +1183,7 @@ export function RoomsListSection({
                 </WithUnit>
               </label>
             </div>
+            <LowWallHint site={site} room={r} readOnly={readOnly} onSet={(h) => setRoom(r.id, { height: h })} />
           </FormBox>
         )}
 
@@ -1672,5 +1674,24 @@ export function RoomsListSection({
         </div>
       ))}
     </section>
+  );
+}
+
+/** 29 Des: tinggi dinding ruangan lebih rendah dari lantainya → di 3D ada celah di bawah balok. */
+function LowWallHint({ site, room: r, readOnly, onSet }: { site: RabSiteModel; room: RabRoom; readOnly?: boolean; onSet: (h: number) => void }) {
+  const gap = lowWallGap(site, r);
+  if (!gap) return null;
+  const H = (Number(r.height) || 0) + gap;
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-control border border-amber-300 bg-amber-50 px-2 py-1.5 text-xs text-amber-900" data-testid="low-wall">
+      <span className="min-w-0 flex-1">
+        Lebih rendah {fmt(gap * 100)} cm dari tinggi lantai ini ({fmt(H)} m), jadi dindingnya tidak sampai ke balok.
+      </span>
+      {!readOnly && (
+        <button type="button" className="min-h-[32px] rounded-full border border-amber-400 bg-white px-3 font-semibold hover:bg-amber-100" onClick={() => onSet(Math.round(H * 1000) / 1000)}>
+          Samakan
+        </button>
+      )}
+    </div>
   );
 }

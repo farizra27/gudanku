@@ -108,7 +108,7 @@ import { RoomInfoCard, RoomInfoFloat } from './RoomInfoCard';
 import { GroundRoadPanel, RoadGroundIcon } from './GroundRoadPanel';
 import { OpeningSizeNote } from './OpeningSizeNote';
 import { DoorHandleCard } from './HandleTools';
-import { isPlainDoor } from '@/lib/rab/rabGarage';
+import { isGarage, isPlainDoor } from '@/lib/rab/rabGarage';
 import { CheckPanel, useOpenIssues } from './CheckPanel';
 import { usePipeSite } from '@/lib/rab/rabPipeWork';
 import { flashEl, flashText, SearchPanel } from './SearchPanel';
@@ -5291,20 +5291,25 @@ export function PlanFullscreenEditor({
                     </div>
                   );
                 })()}
-                {/* Revisi 22 Des #2: elevasi kaki pagar di bolongan dinding. */}
-                {selectedOp.type.kind === 'PAGAR' && selectedOp.opening_idx >= 0 && (() => {
+                {/* Revisi 22 Des #2: elevasi kaki pagar di bolongan dinding. 29 Des: pintu garasi juga. */}
+                {(selectedOp.type.kind === 'PAGAR' || isGarage(selectedOp.type)) && selectedOp.opening_idx >= 0 && (() => {
                   const ev = gateElev(site, selectedOp, d.pos, floorBases(site));
                   const put = (v: number | undefined) => onChange(patchOpeningPlacement(site, selectedOp.room_id, selectedOp.opening_idx, selectedOp.unit_idx, { elev: v }));
                   return (
                     <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2" data-testid="gate-elev">
                       <label className="inline-flex items-center gap-1 font-semibold text-slate-700" title="Kaki pagar dari ±0,00 lantai ini (boleh minus)">
-                        Elevasi pagar
+                        Elevasi {selectedOp.type.kind === 'PAGAR' ? 'pagar' : 'pintu garasi'}
                         <DraftNumber value={Math.round(ev.z * 1000) / 10} decimals={1} allowNegative disabled={readOnly} onCommit={(v) => put(v / 100)} className="h-8 w-16 rounded-control border border-slate-200 bg-white px-1.5 text-right text-xs font-semibold" aria-label="Elevasi pagar (cm)" data-testid="gate-elev-in" />
                         cm
                       </label>
                       <button type="button" disabled={readOnly || ev.auto} className={`min-h-[32px] rounded-full border px-2.5 font-semibold ${ev.auto ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`} onClick={() => put(undefined)} data-testid="gate-elev-auto">
                         Ikut kelandaian lantai
                       </button>
+                      {!!selectedOp.sink && (
+                        <span className="w-full text-[0.6875rem] text-slate-500" data-testid="gate-sink">
+                          Kaki {selectedOp.sink > 0 ? 'turun' : 'naik'} {(Math.round(Math.abs(selectedOp.sink) * 1000) / 10).toLocaleString('id-ID')} cm mengikuti lantai, ambang atasnya tetap. Tinggi menjadi {fmt2(selectedOp.type.height)} m (tipe {fmt2(selectedOp.type.height - selectedOp.sink)} m), juga di RAB.
+                        </span>
+                      )}
                     </div>
                   );
                 })()}

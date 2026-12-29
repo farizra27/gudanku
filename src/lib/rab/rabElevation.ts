@@ -9,6 +9,7 @@
  */
 import type { RabRoom, RabSiteModel } from '@/types/rab';
 import { floorKey, floorsOf, layoutSite, type Rect } from './rabPlan';
+import { isRooftopRoom } from './rabRooftopIds';
 
 const n = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -52,6 +53,13 @@ export function floorWallH(site: RabSiteModel, f: number): number {
   return hs.length ? Math.max(...hs) : 3;
 }
 
+/** Selisih (m) tinggi dinding ruangan ke tinggi lantainya; 0 = sudah sampai balok, Area, atau rooftop. */
+export function lowWallGap(site: RabSiteModel, r: RabRoom): number {
+  if (r.area || r.view_hidden || isRooftopRoom(site, r) || !(n(r.height) > 0)) return 0;
+  const d = r3(floorWallH(site, floorKey(r)) - n(r.height));
+  return d > 0.02 ? d : 0;
+}
+
 /** Dasar (atas lantai jadi struktur) tiap lantai dari muka tanah (m). */
 export function floorBases(site: RabSiteModel): Map<number, number> {
   const { slab } = beamSlab(site);
@@ -70,6 +78,19 @@ export function roomElev(site: RabSiteModel, r: RabRoom, bases = floorBases(site
 }
 
 export const roomElevCm = (site: RabSiteModel, r: RabRoom, bases?: Map<number, number>) => Math.round(roomElev(site, r, bases) * 100);
+
+/** Ganti peil ruangan; bibir kelandaian & sloof bibirnya ikut bergeser sama banyak supaya kemiringannya tetap. */
+export function shiftPeil(r: RabRoom, p: number): RabRoom {
+  const peil = Math.abs(p) < 0.0005 ? undefined : r3(p);
+  const d = (peil ?? 0) - (Number(r.peil) || 0);
+  if (Math.abs(d) < 0.0005) return r;
+  return {
+    ...r,
+    peil,
+    ...(r.peil_slope ? { peil_slope: { ...r.peil_slope, lip: r3((Number(r.peil_slope.lip) || 0) + d) } } : {}),
+    ...(r.sloof_lip != null ? { sloof_lip: r3(Number(r.sloof_lip) + d) } : {}),
+  };
+}
 
 /**
  * Atur elevasi (cm dari tanah) ruangan-ruangan `ids`. Lt. terbawah: ±0,00 ikut elevasi tertinggi ruangan bukan Area,
@@ -94,9 +115,7 @@ export function setRoomsElevCm(site: RabSiteModel, ids: string[], cm: number): R
       const f = floorKey(r);
       // Lantai atas yang tidak dipilih: tetap relatif terhadap lantainya (ikut naik bersama Lt. 1).
       if (f !== lowest && !want.has(r.id)) return r;
-      const p = r3((abs.get(r.id) ?? 0) - (nb.get(f) ?? e0));
-      const peil = Math.abs(p) < 0.0005 ? undefined : p;
-      return peil === r.peil ? r : { ...r, peil };
+      return shiftPeil(r, r3((abs.get(r.id) ?? 0) - (nb.get(f) ?? e0)));
     }),
   };
 }

@@ -10,6 +10,7 @@ import { ledLamps } from './rabLed';
 import { isBathRoom } from './rabBath';
 import { editBeams, type EditBeam } from './rabBeamEdit';
 import { FURNITURE_LABEL, furnSize } from './rabFurniture';
+import { lowWallGap } from './rabElevation';
 import { floorName } from './rabFloors';
 import { centroidOf, linePoint, pointInPoly, type Pt } from './rabGeom';
 import { landText, landWarnings } from './rabLand';
@@ -25,7 +26,7 @@ import { stairAdvice, stairCenter, stairGeometry } from './rabStairs';
 import { beamFiltersFor, columnsOf, manualBeamH, structureOf } from './rabStructure';
 import { tankWarnings } from './rabTank';
 
-export type CheckKind = 'JENDELA' | 'LAMPU' | 'PINTU' | 'BALOK' | 'TABRAK' | 'PIPA' | 'TANGGA' | 'LISTRIK' | 'LAIN';
+export type CheckKind = 'JENDELA' | 'LAMPU' | 'PINTU' | 'BALOK' | 'TABRAK' | 'PIPA' | 'TANGGA' | 'LISTRIK' | 'DINDING' | 'LAIN';
 export const CHECK_LABEL: Record<CheckKind, string> = {
   JENDELA: 'Ruangan tanpa jendela',
   LAMPU: 'Ruangan tanpa lampu',
@@ -35,6 +36,7 @@ export const CHECK_LABEL: Record<CheckKind, string> = {
   PIPA: 'Pemipaan',
   TANGGA: 'Tangga & mezzanine',
   LISTRIK: 'Kelistrikan',
+  DINDING: 'Dinding tidak sampai balok',
   LAIN: 'Taman & kolam',
 };
 export const CHECK_KINDS = Object.keys(CHECK_LABEL) as CheckKind[];
@@ -143,6 +145,8 @@ function roomChecks(c: Ctx, put: Put) {
     const f = floorKey(r);
     const at = centroidOf(P);
     const go: SearchGo = { floor: f, tab: 'rooms', area: 'ruangan', pick: { k: 'room', id: r.id }, at };
+    const gap = lowWallGap(site, r);
+    if (gap) put('DINDING', r.id, r.name, `Tinggi dindingnya ${m2(Number(r.height))} m, sedangkan lantai ini ${m2(Number(r.height) + gap)} m, jadi ada celah ${m2(gap * 100)} cm di bawah balok. Samakan di Edit Ruangan, bagian Ukuran.`, go);
     const where = floorName(site, f);
     const k = g.root(r.id);
     if (!has.JENDELA.has(k) && !g.isAir(r.id) && !/tangga|koridor|selasar|lorong|gudang/i.test(r.name))

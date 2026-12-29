@@ -57,12 +57,14 @@ export const windowHead = (site: Pick<RabSiteModel, 'opening_types'>, t: Pick<Ra
 export const WINDOW_HEAD = 2.1;
 
 /** Rentang tegak bolongan (dari lantai): pintu 0..T+kusen; jendela & roster sejajar ambang atas pintu (lihat rabOpeningSize). */
-export function openingZ(o: { type: RabOpeningType; sill?: number }, wallH: number, head = WINDOW_HEAD + KUSEN): [number, number] | null {
+export function openingZ(o: { type: RabOpeningType; sill?: number; sink?: number }, wallH: number, head = WINDOW_HEAD + KUSEN): [number, number] | null {
   // Revisi 17 Des: elevasi per jendela (placement) mengalahkan elevasi tipe.
   const t = o.sill != null ? { ...o.type, sill: o.sill, to_floor: undefined } : o.type;
   const hh = holeH(t);
-  if (t.kind === 'PINTU') return [0, Math.min(hh, wallH - 0.02)];
-  if (t.kind === 'PAGAR') return [0, wallH];
+  // 29 Des: pintu garasi yang turun mengikuti lantai landai: kakinya di −sink, ambang atasnya tetap.
+  const s = o.sink ?? 0;
+  if (t.kind === 'PINTU') return [-s, Math.min(hh - s, wallH - 0.02)];
+  if (t.kind === 'PAGAR') return [Math.min(0, -s), wallH];
   if (t.to_floor) return [0, Math.min(hh, wallH - 0.02)];
   // Revisi 17 Des: elevasi jendela sendiri (dari lantai jadi; `head` sudah memuat ambang atas pintu).
   if (t.sill != null && Number(t.sill) >= 0) {

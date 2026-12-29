@@ -42,7 +42,7 @@ import { roomToArea } from './rabAreaRoom';
 import { parentUnitSite } from './rabUnitRab';
 import { mergeParentOf, mergedChildren, mergedTotalArea } from './rabRoomExtras';
 import { plumbingPrims } from './rabPlumbing';
-import { hasPeil, peilLabel, slopeAnchor } from './rabPeil';
+import { hasPeil, peilAt, peilLabel, slopeAnchor } from './rabPeil';
 import { elev0, fmtElev, floorBases, roomElev } from './rabElevation';
 import { topianPrims } from './rabTopian';
 import { lispPrims } from './rabLisplang';
@@ -528,6 +528,20 @@ export interface PlacedOpening {
   gap?: number;
   /** Gagang pintu yang berlaku (universal atau sendiri). */
   handle?: RabDoorHandle;
+  /** 29 Des: kaki pintu garasi / pagar turun sejauh ini (m) dari ±0,00 lantainya; tinggi `type` sudah ditambah sebesar ini. */
+  sink?: number;
+}
+
+/**
+ * 29 Des: pintu garasi & pagar di ruangan yang lantainya lebih rendah / landai: kakinya turun ke lantai terendah di
+ * sepanjang bukaan, ambang atasnya tetap (tinggi bertambah). Elevasi yang diisi sendiri: pintu garasi ikut, pagar hanya bergeser.
+ */
+function sinkOf(r: RabRoom, poly: Pt[], t: RabOpeningType, elev: number | undefined, A: Pt, B: Pt): number {
+  const gar = t.kind === 'PINTU' && !!t.garage;
+  if ((!gar && t.kind !== 'PAGAR') || r.area) return 0;
+  if (elev != null && Number.isFinite(Number(elev))) return gar ? r3(-Number(elev)) : 0;
+  if (!hasPeil(r)) return 0;
+  return r3(Math.max(0, ...[0, 0.25, 0.5, 0.75, 1].map((k) => -peilAt(r, poly, A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k))));
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -602,11 +616,13 @@ export function placeOpenings(site: RabSiteModel, pos = layoutSite(site)): Place
         const hand: SwingHand = it.placement?.hand ?? it.type.swing_hand ?? 'LEFT';
         const dir: SwingDir = it.placement?.dir ?? it.type.swing_dir ?? 'IN';
         const handle = handleOf(site, it.type, it.placement);
+        const sink = it.type.garage || it.type.kind === 'PAGAR' ? sinkOf(r, roomPolyOf(r, rc), it.type, it.placement?.elev, linePoint(e.o, e.c, a, e.ang), linePoint(e.o, e.c, b, e.ang)) : 0;
         out.push({
           room_id: r.id,
           opening_idx: it.opening_idx,
           unit_idx: it.unit_idx,
-          type: it.type,
+          type: sink ? { ...it.type, height: r3(Math.max(0.5, (Number(it.type.height) || 2.1) + sink)) } : it.type,
+          ...(sink ? { sink } : {}),
           side: s as number,
           o: e.o,
           c: e.c,
@@ -630,6 +646,22 @@ export function placeOpenings(site: RabSiteModel, pos = layoutSite(site)): Place
   if (hasCorner(site)) out.push(...cornerOpenings(site, pos));
   return out;
 }
+
+const sunkCache = new WeakMap<RabSiteModel, PlacedOpening[]>();
+/** Pintu garasi & pagar yang kakinya turun mengikuti lantai (tingginya beda dari tipenya). Kosong = tidak ada. */
+export function sunkOpenings(site: RabSiteModel): PlacedOpening[] {
+  let v = sunkCache.get(site);
+  if (!v) {
+    const ids = new Set((site.opening_types || []).filter((t) => t.garage || t.kind === 'PAGAR').map((t) => t.id));
+    const any = ids.size > 0 && site.rooms.some((r) => !r.area && r.openings?.some((o) => ids.has(o.type_id) && (hasPeil(r) || o.placements?.some((p) => p?.elev != null))));
+    v = any ? placeOpenings(site).filter((o) => !!o.sink) : [];
+    sunkCache.set(site, v);
+  }
+  return v;
+}
+/** Tambahan luas bolongan dinding (m²) sebuah ruangan karena bukaannya turun; pagar di sisi tanpa dinding tidak dihitung. */
+export const sunkHoleArea = (site: RabSiteModel, r: RabRoom, kind?: RabOpeningType['kind']): number =>
+  sunkOpenings(site).reduce((a, o) => a + (o.room_id === r.id && r.sides[o.side] !== 'TERBUKA' && (!kind || o.type.kind === kind) ? (o.b - o.a) * o.sink! : 0), 0);
 
 /** Jarak tepi kusen dari titik awal sisinya (m). */
 export const offsetFromStart = (o: PlacedOpening) => r3(o.rev ? o.wall_b - o.b : o.a - o.wall_a);

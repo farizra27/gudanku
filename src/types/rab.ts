@@ -524,7 +524,7 @@ export interface RabOpeningPlacement {
   /** 28 Des: grup jendela di dinding ini. Letaknya berurutan mulai dari anggota pertama, berjarak `gap` (m, −0,05 = satu kusen bersama). */
   group?: string;
   gap?: number;
-  /** Revisi 22 Des #2 (pagar): elevasi kaki pagar dari ±0,00 lantainya (m). Kosong = otomatis rata lantai miring. */
+  /** Revisi 22 Des #2 (pagar, 29 Des juga pintu garasi): elevasi kaki dari ±0,00 lantainya (m). Kosong = otomatis rata lantai miring. */
   elev?: number;
   /** Gagang pintu unit ini sendiri; dipakai bila universalnya mati atau `handle_free` (diputus dari universal). */
   handle?: RabDoorHandle;
@@ -1154,6 +1154,10 @@ export interface RabStair {
   trap_mat?: 'BETON' | 'BATA';
   /** QA 18 Des: trap menonjol (blok naik dari lantai, bawaan) atau terbenam (lantai ruangan diturunkan seukuran trap). */
   trap_mode?: 'MENONJOL' | 'TERBENAM';
+  /** 29 Des: elevasi kaki trap (m). Menempel = dari lantai ruangan di bawahnya; bebas = dari ±0,00 lantainya. Kosong = 0. */
+  trap_elev?: number;
+  /** 29 Des: trap tidak menempel ke ruangan: tidak ikut peil/kelandaian & tidak ikut bergeser bersama ruangan. */
+  trap_free?: true;
   /** Revisi 3D 17 Des: railing tangga (default tidak ada); maksimal satu per sisi. Tiang ditaruh user. */
   railings?: RabStairRailing[];
 }

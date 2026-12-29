@@ -74,7 +74,7 @@ export function RoomPeilSection({
             if (!e.target.checked) set({ peil: undefined, peil_slope: undefined, retain: undefined, peil_galian: undefined, sloof_drop: undefined, sloof_lip: undefined });
           }}
         />
-        Ruangan lebih rendah dari ±0,00 (beda peil / lantai miring)
+        {r.area ? 'Area' : 'Ruangan'} lebih rendah dari ±0,00 (beda peil / lantai miring)
       </label>
       {(open || low) && (
         <>
@@ -150,6 +150,11 @@ export function RoomPeilSection({
                 />
               </label>
             )}
+            {r.peil_slope && Math.abs((Number(r.peil) || 0) - (Number(r.peil_slope.lip) || 0)) < 0.005 && (
+              <span className="col-span-2 rounded-control border border-amber-300 bg-amber-50 px-2 py-1 text-[0.6875rem] font-semibold leading-snug text-amber-900" data-testid="peil-flat">
+                Lantai masih datar: sisi atas dan bibir sama-sama {cm(r.peil_slope.lip)} cm. Isi “Kelandaian: bibir lebih rendah” supaya miring.
+              </span>
+            )}
             {r.peil_slope && <SlopeAnchorCard room={r} readOnly={readOnly} lipLabel={labels[r.peil_slope.side] ?? ''} onSet={(ps) => set({ peil_slope: ps })} />}
             {r.peil_slope && (
               <span className="col-span-2 text-[0.6875rem] leading-snug text-slate-500" data-testid="peil-anchor-hint">
@@ -176,7 +181,7 @@ export function RoomPeilSection({
                 <div key={i} className="flex flex-col gap-1">
                   <label className={lbl}>
                     {l}
-                    <select className={field} disabled={readOnly || r.sides[i] === 'TERBUKA'} value={ret?.kind ?? ''} data-testid={`peil-retain-${i}`} onChange={(e) => setRetain(i, e.target.value as RetainKind | '')}>
+                    <select className={field} disabled={readOnly || (!r.area && r.sides[i] === 'TERBUKA')} value={ret?.kind ?? ''} data-testid={`peil-retain-${i}`} onChange={(e) => setRetain(i, e.target.value as RetainKind | '')}>
                       <option value="">Tanpa penahan</option>
                       {(Object.keys(RETAIN_LABEL) as RetainKind[]).map((k) => (
                         <option key={k} value={k}>

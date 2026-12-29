@@ -40,6 +40,9 @@ export interface OpeningUnit {
   n: number;
 }
 export interface OpeningRow {
+  key: string;
+  /** 29 Des: kaki pintu garasi turun sejauh ini (m) mengikuti lantai landai; tinggi `type` sudah termasuk. */
+  sink: number;
   type: RabOpeningType;
   n: number;
   units: OpeningUnit[];
@@ -78,12 +81,16 @@ export function openingRows(site: RabSiteModel): OpeningRow[] {
   const pos = layoutSite(site);
   const rooms = new Map(site.rooms.map((r) => [r.id, r]));
   const by = new Map<string, OpeningUnit[]>();
+  const sunk = new Map<string, PlacedOpening>();
   for (const o of placeOpenings(site, pos)) {
     const r = rooms.get(o.room_id);
     if (!r || o.opening_idx < 0) continue;
     const swap = handSwapped(o, r, pos.get(r.id)!);
-    by.set(o.type.id, [
-      ...(by.get(o.type.id) || []),
+    // 29 Des: pintu garasi yang turun mengikuti lantai landai punya tinggi sendiri → baris sendiri.
+    const kt = `${o.type.id}|${o.sink ?? 0}`;
+    if (o.sink) sunk.set(kt, o);
+    by.set(kt, [
+      ...(by.get(kt) || []),
       {
         key: `${o.room_id}:${o.opening_idx}:${o.unit_idx}`,
         room: r,
@@ -103,10 +110,15 @@ export function openingRows(site: RabSiteModel): OpeningRow[] {
   }
   return openingTypes(site)
     .filter((t) => t.kind === 'PINTU' || t.kind === 'JENDELA')
-    .map((type) => {
-      const units = (by.get(type.id) || []).sort((a, b) => a.floor - b.floor || a.room.name.localeCompare(b.room.name, 'id'));
+    .flatMap((t): { key: string; type: RabOpeningType }[] => {
+      const low = [...sunk].filter(([, o]) => o.type.id === t.id);
+      const own = low.map(([key, o]) => ({ key, type: { ...o.type, name: `${t.name} (turun ${Math.round(o.sink! * 1000) / 10} cm)` } }));
+      return low.length && !by.has(`${t.id}|0`) ? own : [{ key: `${t.id}|0`, type: t }, ...own];
+    })
+    .map(({ key, type }) => {
+      const units = (by.get(key) || []).sort((a, b) => a.floor - b.floor || a.room.name.localeCompare(b.room.name, 'id'));
       const [fw, fh] = [r3(holeW(type)), r3(holeH(type))];
-      return { type, units, n: units.reduce((a, u) => a + u.n, 0), fw, fh, sill: type.kind === 'JENDELA' ? windowSill(site, type) : null, frame: r3((type.kind === 'PINTU' ? 2 * fh + fw : 2 * (fh + fw)) + jointLen(type)) };
+      return { key, sink: sunk.get(key)?.sink ?? 0, type, units, n: units.reduce((a, u) => a + u.n, 0), fw, fh, sill: type.kind === 'JENDELA' ? windowSill(site, type) : null, frame: r3((type.kind === 'PINTU' ? 2 * fh + fw : 2 * (fh + fw)) + jointLen(type)) };
     })
     .sort((a, b) => (a.type.kind === b.type.kind ? a.type.code.localeCompare(b.type.code, 'id', { numeric: true }) : a.type.kind === 'PINTU' ? -1 : 1));
 }
@@ -171,7 +183,7 @@ export const setUnitSwing = (site: RabSiteModel, u: OpeningUnit, hand: SwingHand
   patchOpeningPlacement(site, u.room.id, u.opening_idx, u.unit_idx, { hand: u.swap ? other(hand) : hand, dir });
 /** Samakan arah semua unit tipe ini. */
 export function setTypeSwing(site: RabSiteModel, id: string, hand: SwingHand, dir: SwingDir): RabSiteModel {
-  const units = openingRows(site).find((q) => q.type.id === id)?.units || [];
+  const units = openingRows(site).filter((q) => q.type.id === id).flatMap((q) => q.units);
   return units.reduce((s, u) => setUnitSwing(s, u, hand, dir), patchType(site, id, { swing_hand: hand, swing_dir: dir }));
 }
 /** Ganti tipe satu unit saja; letak semua bukaan di dinding itu tetap (yang tadinya dibagi rata otomatis dikunci di tempatnya). */
