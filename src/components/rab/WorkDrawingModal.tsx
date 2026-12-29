@@ -2,28 +2,27 @@
 
 /** Batch 20: jendela "Gambar Kerja" — pilih lembar, isi kop, skala, letak potongan, lalu unduh satu PDF berkop. */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Download, X } from 'lucide-react';
+import { ChevronDown, Download, X } from 'lucide-react';
 import { downloadBlob } from '@/lib/rab/xlsxWriter';
 import type { RabSiteModel, RabWorkSheet } from '@/types/rab';
 import { btnGhostSm, btnPrimary, DraftNumber } from './RabUi';
+import { GROUP_LABEL, GROUPS, SHEET_KINDS, SHEETS, type SheetGroup, type SheetKind } from './workSheetKinds';
 
-type Kind = 'DENAH' | 'TAMPAK' | 'POTONGAN' | 'LISTRIK' | 'KUSEN' | 'TABEL';
-const KINDS: { k: Kind; label: string; note: string }[] = [
-  { k: 'DENAH', label: 'Denah', note: 'tiap lantai, dengan ukuran' },
-  { k: 'TAMPAK', label: 'Tampak', note: 'depan, belakang, kanan, kiri' },
-  { k: 'POTONGAN', label: 'Potongan', note: 'A–A memanjang, B–B melintang' },
-  { k: 'LISTRIK', label: 'Denah listrik', note: 'titik, kabel, dan keterangan' },
-  { k: 'KUSEN', label: 'Detail kusen', note: 'pintu, jendela, pagar' },
-  { k: 'TABEL', label: 'Tabel pintu & jendela', note: 'ukuran, jumlah, bahan, letak' },
-];
 const SCALE_OPT = [25, 50, 75, 100, 125, 150, 200];
-const KOP: { k: 'company' | 'owner' | 'location' | 'drawn' | 'checked'; label: string; hint: string }[] = [
+const KOP: { k: 'company' | 'owner' | 'location' | 'drawn' | 'checked' | 'rev' | 'sign_ars' | 'sign_str' | 'sign_mep'; label: string; hint: string }[] = [
   { k: 'company', label: 'Nama perusahaan', hint: 'Judul kop, boleh kosong' },
   { k: 'owner', label: 'Pemilik', hint: 'Nama pemilik proyek' },
   { k: 'location', label: 'Lokasi', hint: 'Alamat proyek' },
   { k: 'drawn', label: 'Digambar', hint: 'Nama juru gambar' },
   { k: 'checked', label: 'Diperiksa', hint: 'Nama pemeriksa' },
 ];
+const SIGN: typeof KOP = [
+  { k: 'sign_ars', label: 'Arsitek', hint: 'Penanggung jawab arsitektur' },
+  { k: 'sign_str', label: 'Ahli struktur', hint: 'Penanggung jawab struktur' },
+  { k: 'sign_mep', label: 'Ahli MEP', hint: 'Penanggung jawab listrik & air' },
+  { k: 'rev', label: 'Revisi', hint: '0' },
+];
+const STATUS: NonNullable<RabWorkSheet['status']>[] = ['DRAF', 'UNTUK DIPERIKSA', 'UNTUK DIBANGUN', 'TERBANGUN'];
 const field = 'h-9 w-full rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-sm text-slate-900 focus:border-primary focus:outline-none';
 const lbl = 'flex flex-col gap-1 text-xs font-semibold text-slate-600';
 const chip = (on: boolean) =>
@@ -32,7 +31,9 @@ const chip = (on: boolean) =>
 export function WorkDrawingModal({ site, title, projectName, onSite, onClose }: { site: RabSiteModel; title: string; projectName?: string; onSite?: (s: RabSiteModel) => void; onClose: () => void }) {
   const [name, setName] = useState(projectName || title);
   const [ws, setWs] = useState<RabWorkSheet>(site.work_sheet || {});
-  const [kinds, setKinds] = useState<Kind[]>(KINDS.map((x) => x.k));
+  const [kinds, setKinds] = useState<SheetKind[]>(() => { const l = SHEET_KINDS.filter((k) => !site.work_sheet?.off?.includes(k)); return l.length ? l : [...SHEET_KINDS]; });
+  const [open2, setOpen2] = useState<SheetGroup | null>('ARS');
+  const [more, setMore] = useState(false);
   const [mono, setMono] = useState(false);
   const [shade, setShade] = useState(true);
   const [furn, setFurn] = useState(true);
@@ -59,7 +60,14 @@ export function WorkDrawingModal({ site, title, projectName, onSite, onClose }: 
     setDone('');
     setWs((w) => ({ ...w, ...p }));
   };
-  const clean = useMemo(() => Object.fromEntries(Object.entries(ws).filter(([, v]) => v !== undefined && v !== '')) as RabWorkSheet, [ws]);
+  const clean = useMemo(() => {
+    const off = SHEET_KINDS.filter((k) => !kinds.includes(k));
+    return Object.fromEntries(Object.entries({ ...ws, off: off.length ? off : undefined }).filter(([, v]) => v !== undefined && v !== '')) as RabWorkSheet;
+  }, [ws, kinds]);
+  const toggle = (list: SheetKind[], on: boolean) => {
+    setDone('');
+    setKinds((l) => (on ? [...new Set([...l, ...list])] : l.filter((k) => !list.includes(k))));
+  };
 
   const run = async () => {
     setErr('');
@@ -67,7 +75,7 @@ export function WorkDrawingModal({ site, title, projectName, onSite, onClose }: 
     setBusy('Menyiapkan');
     try {
       const { workDrawingPdf } = await import('./workDrawing');
-      const r = await workDrawingPdf(site, name.trim() || title, { kinds: KINDS.map((x) => x.k).filter((k) => kinds.includes(k)), ws: clean, mono, shade, furn }, (s) => open.current && setBusy(s));
+      const r = await workDrawingPdf(site, name.trim() || title, { kinds: SHEET_KINDS.filter((k) => kinds.includes(k)), ws: clean, mono, shade, furn }, (s) => open.current && setBusy(s));
       if (!open.current) return;
       downloadBlob(new Blob([r.bytes as BlobPart], { type: 'application/pdf' }), `Gambar Kerja ${name.trim() || title}.pdf`.replace(/[\\/:*?"<>|]/g, '-'));
       setDone(`${r.sheets.length} lembar ${ws.paper ?? 'A3'} terunduh.`);
@@ -90,16 +98,40 @@ export function WorkDrawingModal({ site, title, projectName, onSite, onClose }: 
             <X />
           </button>
         </div>
-        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-          {KINDS.map((x) => (
-            <label key={x.k} className={`flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-card border px-3 py-2 ${kinds.includes(x.k) ? 'border-primary bg-primary/10' : 'border-slate-200'}`}>
-              <input type="checkbox" className="h-4 w-4 accent-primary" checked={kinds.includes(x.k)} disabled={!!busy} onChange={() => { setDone(''); setKinds((l) => (l.includes(x.k) ? l.filter((k) => k !== x.k) : [...l, x.k])); }} data-testid={`workdraw-${x.k}`} />
-              <span className="flex flex-col">
-                <b className="text-sm text-slate-900">{x.label}</b>
-                <span className="text-xs text-slate-500">{x.note}</span>
-              </span>
-            </label>
-          ))}
+        <div className="flex flex-col gap-1.5">
+          {GROUPS.map((g) => {
+            const list = SHEETS.filter((x) => x.g === g);
+            const n = list.filter((x) => kinds.includes(x.k)).length;
+            const on = open2 === g;
+            return (
+              <section key={g} className="rounded-card border border-slate-200">
+                <div className="flex min-h-[44px] items-center gap-2.5 px-3">
+                  <input type="checkbox" className="h-4 w-4 accent-primary" checked={n === list.length} ref={(el) => { if (el) el.indeterminate = n > 0 && n < list.length; }} disabled={!!busy} onChange={() => toggle(list.map((x) => x.k), n < list.length)} aria-label={`Semua lembar ${GROUP_LABEL[g]}`} data-testid={`workdraw-all-${g}`} />
+                  <button type="button" className="flex min-h-[44px] flex-1 items-center justify-between gap-2 text-left" aria-expanded={on} onClick={() => setOpen2(on ? null : g)} data-testid={`workdraw-group-${g}`}>
+                    <b className="text-sm text-slate-900">{GROUP_LABEL[g]}</b>
+                    <span className="flex items-center gap-1 text-xs text-slate-500">
+                      {n} dari {list.length}
+                      <ChevronDown className={`h-4 w-4 transition-transform ${on ? 'rotate-180' : ''}`} />
+                    </span>
+                  </button>
+                </div>
+                {on && (
+                  <div className="grid grid-cols-1 gap-1.5 border-t border-slate-100 p-2 sm:grid-cols-2">
+                    {list.map((x) => (
+                      <label key={x.k} className={`flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-card border px-3 py-2 ${kinds.includes(x.k) ? 'border-primary bg-primary/10' : 'border-slate-200'}`}>
+                        <input type="checkbox" className="h-4 w-4 accent-primary" checked={kinds.includes(x.k)} disabled={!!busy} onChange={() => toggle([x.k], !kinds.includes(x.k))} data-testid={`workdraw-${x.k}`} />
+                        <span className="flex flex-col">
+                          <b className="text-sm text-slate-900">{x.label}</b>
+                          <span className="text-xs text-slate-500">{x.note}</span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+          <p className="text-xs text-slate-500">Lembar hanya dibuat bila isinya ada di denah, misalnya tanpa tangga berarti tanpa lembar tangga.</p>
         </div>
         <div className="grid grid-cols-2 gap-2">
           <label className={`${lbl} col-span-2`}>
@@ -130,6 +162,27 @@ export function WorkDrawingModal({ site, title, projectName, onSite, onClose }: 
               ))}
             </select>
           </label>
+          <label className={lbl}>
+            Status gambar
+            <select className={field} value={ws.status ?? 'DRAF'} onChange={(e) => set({ status: e.target.value === 'DRAF' ? undefined : (e.target.value as RabWorkSheet['status']) })} data-testid="workdraw-status">
+              {STATUS.map((v) => (
+                <option key={v} value={v}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="button" className={`${btnGhostSm} self-end`} aria-expanded={more} onClick={() => setMore(!more)} data-testid="workdraw-more">
+            Tanda tangan &amp; revisi
+            <ChevronDown className={more ? 'rotate-180' : ''} />
+          </button>
+          {more &&
+            SIGN.map((x) => (
+              <label key={x.k} className={lbl}>
+                {x.label}
+                <input className={field} value={ws[x.k] || ''} placeholder={x.hint} onChange={(e) => set({ [x.k]: e.target.value })} data-testid={`workdraw-${x.k}`} />
+              </label>
+            ))}
           {kinds.includes('POTONGAN') && auto && (
             <>
               <label className={lbl}>

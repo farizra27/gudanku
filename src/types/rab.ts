@@ -1556,6 +1556,15 @@ export interface RabWorkSheet {
   /** Potongan A–A: garis tegak di denah (x). Potongan B–B: garis mendatar (y). */
   cut_x?: number;
   cut_y?: number;
+  /** 30 Des: status gambar di kop. Kosong = DRAF. */
+  status?: 'DRAF' | 'UNTUK DIPERIKSA' | 'UNTUK DIBANGUN' | 'TERBANGUN';
+  rev?: string;
+  /** Penanggung jawab tiap bidang (kotak tanda tangan di kop). */
+  sign_ars?: string;
+  sign_str?: string;
+  sign_mep?: string;
+  /** Lembar yang tidak dicentang terakhir kali. Kosong = semua dibuat. */
+  off?: string[];
 }
 
 /** Catatan bebas di kanvas denah (kotak teks outline abu-abu, background putih). */
