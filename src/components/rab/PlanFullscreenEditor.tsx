@@ -180,6 +180,7 @@ import { LandCanvas, LandSection, placeLand, type LandPick } from './LandTools';
 import { landById } from '@/lib/rab/rabLand';
 import { PlotClip, PlotFills, holeGroups, PlotHandles } from './PlotCanvas';
 import { PlotIcon, PlotPanel } from './PlotPanel';
+import { LandEditBar, LandEditLayer, LandHits, useLandEdit, type LandPart } from './LandEditTool';
 import { PlotFrameLayer } from './PlotFrameSection';
 import { landFrame } from '@/lib/rab/rabPlotFrame';
 import { GroupLayer } from './GroupLayer';
@@ -1234,6 +1235,10 @@ export function PlanFullscreenEditor({
   const plots2d = useMemo(() => plotsOn(site, floor), [site, floor]);
   const plotOn = site.plots?.find((p) => p.id === plotSel) ?? null;
   const cut = useCutTool(site, floor, structTool === 'cut' && !readOnly);
+  /** 29 Des: Edit Struktur Tanah. */
+  const landEdit = useLandEdit(site);
+  const landEditOn = structTool === 'landEdit' && !readOnly && !!landEdit.plot;
+  const landDocked = landEditOn && !mobile && sidebarOpen && sidebarTab === 'plot' && canvasView === '2D';
   const mezzOn = mezzById(site, mezzSel)?.floor === floor ? mezzSel : null;
   const bathOn = bathSel && bathAlive(site, floor, bathSel) ? bathSel : null;
   /** Ornamen arch: terpilih, bentuk yang menunggu klik dinding & titik yang dituju. */
@@ -1493,7 +1498,7 @@ export function PlanFullscreenEditor({
     if (editLock) return ['edit-locked'];
     const pipeOn = sidebarTab === 'pipe' && pipeFilter != null;
     if (!dimOthers && !pipeOn) return null;
-    const a = new Set<string>(['beam-edit', 'beam-ghost']);
+    const a = new Set<string>(['beam-edit', 'beam-ghost', 'land-hit']);
     if (extraShow.includes('KOLOM') || extraShow.includes('CAKAR')) {
       a.add('plan-column');
       a.add('plan-area-column');
@@ -1833,6 +1838,22 @@ export function PlanFullscreenEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mobile, sidebarOpen, selectedRoomId]);
 
+  // HP: struktur tanah yang baru dipilih digeser ke bagian denah yang tidak tertutup panelnya.
+  const landPickKey = mobile && landEditOn && landEdit.sel.length === 1 ? landEdit.sel[0] : null;
+  useEffect(() => {
+    const box = canvasBoxRef.current;
+    const item = landPickKey && svgRef.current?.querySelector('[data-testid="land-item"][data-sel]')?.getBoundingClientRect();
+    const panel = document.querySelector('[data-testid="land-edit-bar"]')?.getBoundingClientRect();
+    if (!box || !item || !panel) return;
+    const br = box.getBoundingClientRect();
+    const y = item.top + item.height / 2;
+    if (y < panel.top - 30) return;
+    const m = ((br.top + panel.top) / 2 - y) / (Math.min(br.width / vb.w, br.height / vb.h) * zoom);
+    const rad = (-angle * Math.PI) / 180;
+    setPan((v) => ({ x: v.x + m * Math.sin(rad), y: v.y - m * Math.cos(rad) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [landPickKey]);
+
   // Revisi 14 Des: Ctrl+C = salin ruangan terpilih (struktur & tampilan), Ctrl+V = tempel di posisi kursor, lantai aktif.
   const lastWorldRef = useRef<{ x: number; y: number } | null>(null);
   const copySelectedRoom = (id: string) => {
@@ -1996,7 +2017,9 @@ export function PlanFullscreenEditor({
       else if (railPick) setRailPick(null);
       else if (pipeAdd) setPipeAdd(null);
       else if (structTool === 'cut' && cut.src) cut.setSrc(null);
-      else if (structTool === 'addRoom' || structTool === 'cut') setStructTool(null);
+      else if (structTool === 'landEdit') {
+        if (!landEdit.back()) closeLandEdit();
+      } else if (structTool === 'addRoom' || structTool === 'cut') setStructTool(null);
       else if (opPick) setOpPick(null);
       else if (attachMenu) setAttachMenu(null);
       else if (rosterPick) setRosterPick(null);
@@ -2020,7 +2043,7 @@ export function PlanFullscreenEditor({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [exp3dOpen, pdfOpen, workOpen, linkOpen, editingNote, placingNote, stairPick, railPick, pipeAdd, structTool, opPick, attachMenu, rosterPick, cantPick, cgPick, opnPick, archPick, bathPick, mezzPick, landPick, tplPlace, cut, groupSel, groupIn, groupPick, multiRoomIds, dotRefs, dotTool, calcOpen, calcPick, ruler.open, ruler.first, onClose]);
+  }, [exp3dOpen, pdfOpen, workOpen, linkOpen, editingNote, placingNote, stairPick, railPick, pipeAdd, structTool, opPick, attachMenu, rosterPick, cantPick, cgPick, opnPick, archPick, bathPick, mezzPick, landPick, tplPlace, cut, landEdit, groupSel, groupIn, groupPick, multiRoomIds, dotRefs, dotTool, calcOpen, calcPick, ruler.open, ruler.first, onClose]);
 
   // K = buka / tutup Kalkulator.
   useEffect(() => {
@@ -2358,7 +2381,7 @@ export function PlanFullscreenEditor({
   };
   /** Tahap 5: mode yang memakai klik kanvas (klik ruangan/tangga/bukaan diteruskan ke kanvas). */
   const canvasMode =
-    calcPick != null || rulerOn || placingNote || (!readOnly && (opnPick != null || rosterPick != null || cantPick != null || cgPick != null || archPick != null || bathPick != null || mezzPick != null || landPick != null)) || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && (plumbTool != null || pipeAdd != null)) || (!readOnly && (structTool === 'addRoom' || structTool === 'cut' || structTool === 'lisplang' || structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint' || structTool === 'addWallAnak' || structTool === 'addWallGantung')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
+    calcPick != null || rulerOn || placingNote || (!readOnly && (opnPick != null || rosterPick != null || cantPick != null || cgPick != null || archPick != null || bathPick != null || mezzPick != null || landPick != null)) || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && (plumbTool != null || pipeAdd != null)) || (!readOnly && (structTool === 'addRoom' || structTool === 'cut' || structTool === 'landEdit' || structTool === 'lisplang' || structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint' || structTool === 'addWallAnak' || structTool === 'addWallGantung')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
   const dotsOk = !readOnly && !canvasMode && (!lockOn || (dakFilter && !editLock)) && !structTool && !placingNote && canvasView === '2D' && !ground2d;
   const dotsOn = dotsOk && (dotTool || dotRefs.length > 0);
   const dotKindOn = (o: { kind: string }) => (o.kind === 'SLAB' ? dakEdit : !dakFilter);
@@ -3191,6 +3214,12 @@ export function PlanFullscreenEditor({
         text = 'Drag: geser titik void · Shift + klik: pilih banyak dots';
       } else if (tid === 'roof-line-hit') {
         text = 'Klik: edit garis atap (jenis, pecah, hapus) · Drag: geser garis';
+      } else if (tid === 'land-hit') {
+        text = 'Klik: edit struktur tanah ini';
+      } else if (tid === 'land-item') {
+        text = 'Klik: pilih · Drag: geser · Shift + klik: pilih banyak · Delete: hapus';
+      } else if (tid === 'land-gone') {
+        text = 'Sudah dihapus. Klik: pulihkan';
       } else if (tid === 'plan-sloof-seg') {
         text = 'Klik: pilih sloof (Edit Sloof)';
       } else if (tid === 'plan-note') {
@@ -4033,6 +4062,25 @@ export function PlanFullscreenEditor({
     if (mobile) setSidebarOpen(false);
   };
 
+  /** Edit Struktur Tanah: dari kartu Luas Tanah, atau klik strukturnya saat filter struktur menyala. */
+  const startLandEdit = (plotId: string, part?: LandPart, key?: string) => {
+    openRuler(false);
+    if (canvasView !== '2D') setCanvasView('2D');
+    clearSelection();
+    setPlacingNote(false);
+    setStructHint('');
+    setStructTool('landEdit');
+    landEdit.open(plotId, part, key);
+    if (!key && floor !== lowestFloor) onFloorChange(lowestFloor);
+    // Komputer: panelnya menggantikan kartu Luas Tanah di samping, jadi denah tidak tertutup.
+    if (!mobile) setSidebarTab('plot');
+    setSidebarOpen(!mobile);
+  };
+  function closeLandEdit() {
+    setStructTool(null);
+    if (landEdit.plot) setPlotSel(landEdit.plot.id);
+  }
+
   // Batch 8: fitur Edit Struktur dipakai bersama oleh top bar 2 (layar kecil) dan bar bawah (monitor 1920 px ke atas).
   const structProps: StructMenuProps = {
     lowest: floors[0] === floor,
@@ -4628,6 +4676,7 @@ export function PlanFullscreenEditor({
                   onSite={onChange}
                 />
               ) : sidebarTab === 'plot' ? (
+                landDocked ? <LandEditBar docked site={site} tool={landEdit} mobile={false} templates={structTemplates} onSite={onChange} onClose={closeLandEdit} /> :
                 <PlotPanel
                   site={site}
                   floor={floor}
@@ -4639,6 +4688,7 @@ export function PlanFullscreenEditor({
                   }}
                   onSite={onChange}
                   onCut={startCut}
+                  onStruct={startLandEdit}
                 />
               ) : sidebarTab === 'land' ? (
                 <LandSection
@@ -4947,7 +4997,8 @@ export function PlanFullscreenEditor({
           )}
           {/* Revisi 10 Des malam: notifikasi fitur Edit Struktur yang sedang aktif (tengah atas) + X untuk menonaktifkan. */}
           {structTool === 'cut' && !readOnly && !view3d && <CutBar cut={cut} mobile={mobile} hasPlot={plots2d.length > 0} onApply={finishCut} onClose={() => setStructTool(null)} />}
-          {structTool && structTool !== 'cut' && !readOnly && (() => {
+          {landEditOn && !landDocked && !view3d && canvasView === '2D' && <LandEditBar site={site} tool={landEdit} mobile={mobile} templates={structTemplates} onSite={onChange} onClose={closeLandEdit} />}
+          {structTool && structTool !== 'cut' && structTool !== 'landEdit' && !readOnly && (() => {
             const T: Record<string, [string, string]> = {
               addRoom: ['Tambah Ruangan', mobile ? 'Sentuh denah, tarik sampai seukuran ruangan, lalu lepas' : 'Klik denah, tarik sampai seukuran ruangan, lalu lepas. Tahan Shift untuk kotak persegi'],
               addKP: ['Tambah Kolom', 'Klik dinding lokasi yang ingin diberi Kolom'],
@@ -6912,6 +6963,16 @@ export function PlanFullscreenEditor({
               {plotOn?.frame && plots2d.includes(plotOn) && !ground2d && floor === lowestFloor && <PlotFrameLayer site={site} plot={plotOn} />}
               {plotOn && plots2d.includes(plotOn) && !readOnly && !plotOn.lock && !plotOn.hide?.includes('DOTS') && !canvasMode && !structTool && !ground2d && (
                 <PlotHandles site={site} floor={floor} plot={plotOn} k={fontDot / 100} angle={angle} toWorld={toWorld} xHeld={xHeld} onSite={onChange} />
+              )}
+              {landEditOn && !ground2d && <LandEditLayer site={site} tool={landEdit} toWorld={toWorld} k={fontDot / 100} angle={angle} onSite={onChange} />}
+              {!readOnly && !editLock && !structTool && !canvasMode && !ground2d && !!site.plots?.some((p) => p.frame) && (colsOn || (showStruct && beamView.length > 0)) && (
+                <LandHits
+                  site={site}
+                  showCol={colsOn && floor === lowestFloor}
+                  // Balok tanah tampil bersama balok di puncak dinding lantai terbawah.
+                  beams={showStruct ? beamView.filter((v) => (v === 'BALOK' ? floor === floors[floors.indexOf(lowestFloor) + 1] : floor === lowestFloor)) : []}
+                  onPick={startLandEdit}
+                />
               )}
               {structTool === 'cut' && !readOnly && <CutLayer site={site} floor={floor} cut={cut} toWorld={toWorld} k={fontDot / 100} angle={angle} />}
               {pipeAdd && !readOnly && <PipeAddLayer site={site} floor={floor} ground={ground2d} draft={pipeAdd} toWorld={toWorld} k={fontDot / 100} onDraft={setPipeAdd} onDone={finishPipeAdd} onError={setPipeAddErr} />}

@@ -5,8 +5,10 @@
  * - Bagian sisi yang sudah ditempati dinding bangunan tidak dibuat dua kali: di sana struktur tanah menyatu dengan bangunan.
  * - Kolom, sloof & pondasi ada di semua sisi yang strukturnya aktif; balok hanya di sisi yang berdinding.
  * - Berdiri di muka tanah (ikut kelandaian), bukan di lantai bangunan.
+ * - 29 Des: tiap kolom, balok, sloof & pondasi bisa diubah sendiri (`frame.items`). Kuncinya memuat jumlah bagian sisinya, jadi
+ *   bila jarak kolom atau gerbang diubah, perubahan lama tidak menempel ke struktur yang salah.
  */
-import type { RabFreeWall, RabPlot, RabPlotFrame, RabPlotPaint, RabPlotSide, RabSiteModel } from '@/types/rab';
+import type { RabFreeWall, RabLandItem, RabLandKind, RabPlot, RabPlotFrame, RabPlotPaint, RabPlotSide, RabSiteModel } from '@/types/rab';
 import { groundAt } from './rabElevation';
 import { distToSeg, linePoint, type Pt } from './rabGeom';
 import { drawWallT, floorsOf, frameLines, type Prim } from './rabPlan';
@@ -23,7 +25,7 @@ const SAME_COL = 0.3;
 /** Sisa sisi di samping dinding bangunan yang lebih pendek dari ini tidak diberi dinding (m). */
 const SLIVER = 0.2;
 
-export const frameOn = (f: RabPlotFrame | undefined): f is RabPlotFrame => !!f && (!!f.kolom || !!f.kolom_anak || !!f.sloof || !!f.pondasi || !!f.induk || !!f.anak || !!f.link_sloof || !!f.link_balok || Object.values(f.sides || {}).some((s) => s.wall));
+export const frameOn = (f: RabPlotFrame | undefined): f is RabPlotFrame => !!f && (!!f.kolom || !!f.kolom_anak || !!f.sloof || !!f.pondasi || !!f.induk || !!f.anak || !!f.link_sloof || !!f.link_balok || Object.values(f.sides || {}).some((s) => s.wall) || Object.keys(f.items || {}).some((k) => k[0] === '+'));
 export const landFloor = (site: RabSiteModel) => floorsOf(site)[0] ?? 1;
 const sideOf = (f: RabPlotFrame, i: number): RabPlotSide => f.sides?.[String(i)] ?? {};
 export const sideHeight = (f: RabPlotFrame, i: number) => Math.max(0.3, Number(sideOf(f, i).h ?? f.h ?? FRAME_H) || FRAME_H);
@@ -121,8 +123,11 @@ export function landWalls(site: RabSiteModel, t = drawWallT(site)): LandWall[] {
       const o = all.find((q) => q.plot === s.plot && q.i === (k + N) % N);
       return !!o?.set.wall && o.solid.some(([a, b]) => (end ? b > o.len - 0.01 : a < 0.01));
     };
-    const beam = s.plot.frame!.induk && !s.set.off ? beamH(site, 'INDUK', s.h) : 0;
-    return s.solid.map(([p, q]): LandWall => {
+    const auto = s.plot.frame!.induk && !s.set.off ? beamH(site, 'INDUK', s.h) : 0;
+    return s.solid.map(([p, q], j): LandWall => {
+      // Balok induk yang dihapus atau dipindah tidak lagi mengurangi pasangan di bawahnya.
+      const it = s.plot.frame!.items?.[`B:${s.i}:${j}/${s.solid.length}`];
+      const beam = !it || !auto ? auto : it.off || it.a || it.kind || it.top != null ? 0 : Math.min(s.h, Number(it.h) || auto);
       const pt = (v: number, d: number, corner: Pt | undefined): Pt => (corner ? corner : [r3(s.a[0] + s.u[0] * v + s.n[0] * d), r3(s.a[1] + s.u[1] * v + s.n[1] * d)]);
       const c0 = p < 0.01 && joins(s.i - 1, true) ? s.i : -1;
       const c1 = q > s.len - 0.01 && joins(s.i + 1, false) ? (s.i + 1) % N : -1;
@@ -149,6 +154,10 @@ export const landFreeWalls = (site: RabSiteModel): RabFreeWall[] =>
 
 export interface LandCol {
   plot: RabPlot;
+  /** Kunci di `frame.items`, sisi acuannya, dan apakah pernah diubah. */
+  key: string;
+  side: number;
+  edited?: boolean;
   kind: 'K1' | 'KP';
   p: Pt;
   rot: number;
@@ -158,11 +167,16 @@ export interface LandCol {
   /** Berdiri di sisi tanpa dinding. */
   bare: boolean;
 }
-export interface LandBeam {
+interface LandLine {
   plot: RabPlot;
-  kind: 'SLOOF' | 'INDUK' | 'ANAK';
+  key: string;
+  side: number;
+  edited?: boolean;
   a: Pt;
   b: Pt;
+}
+export interface LandBeam extends LandLine {
+  kind: 'SLOOF' | 'INDUK' | 'ANAK';
   w: number;
   h: number;
   /** Tepi atas dari muka tanah (m). */
@@ -173,11 +187,22 @@ export interface LandFrame {
   cols: LandCol[];
   beams: LandBeam[];
   /** Pondasi batu kali menerus. */
-  stone: { plot: RabPlot; a: Pt; b: Pt }[];
+  stone: LandLine[];
+  /** Struktur buatan sistem yang dihapus, untuk dipulihkan. */
+  gone: { plot: RabPlot; key: string; kind: RabLandKind; a: Pt; b?: Pt }[];
 }
 
 const frameCache = new WeakMap<RabSiteModel, LandFrame>();
-const NONE: LandFrame = { cols: [], beams: [], stone: [] };
+const NONE: LandFrame = { cols: [], beams: [], stone: [], gone: [] };
+
+/** Letak [t, d] terhadap sisi → titik denah, dan sebaliknya. */
+type Axis = Pick<LandSide, 'a' | 'u' | 'n'>;
+const fromSide = (s: Axis, [t, d]: Pt): Pt => [r3(s.a[0] + s.u[0] * t + s.n[0] * d), r3(s.a[1] + s.u[1] * t + s.n[1] * d)];
+const toSide = (s: Axis, p: Pt): Pt => {
+  const v = [p[0] - s.a[0], p[1] - s.a[1]];
+  return [r3(v[0] * s.u[0] + v[1] * s.u[1]), r3(v[0] * s.n[0] + v[1] * s.n[1])];
+};
+const angOf = (s: Axis) => r2((Math.atan2(s.u[1], s.u[0]) * 180) / Math.PI);
 
 /** Kolom, sloof, pondasi & balok semua tanah. `site` = denah asli (bukan pandangan hitungan). */
 export function landFrame(site: RabSiteModel): LandFrame {
@@ -188,56 +213,98 @@ export function landFrame(site: RabSiteModel): LandFrame {
   const floor = landFloor(site);
   const house = columnsOf(site, floor);
   const lines = houseLines(site, floor);
-  const out: LandFrame = { cols: [], beams: [], stone: [] };
-  const free = (p: Pt) => !house.some((c) => Math.hypot(c.x - p[0], c.y - p[1]) < SAME_COL) && !out.cols.some((c) => Math.hypot(c.p[0] - p[0], c.p[1] - p[1]) < SAME_COL);
+  const out: LandFrame = { cols: [], beams: [], stone: [], gone: [] };
+  const colSize = (kind: LandCol['kind']) => (kind === 'K1' ? [st.col_size, Number(st.col_l) || st.col_size] : [st.prac_size, Number(st.prac_l) || st.prac_size]);
+  /** Letak kolom buatan sistem sebelum diubah: kolom yang dipindah / dihapus tidak memunculkan kolom lain di tempatnya. */
+  const spots: Pt[] = [];
+  const putCol = (s: LandSide, key: string, kind0: LandCol['kind'], p0: Pt, it: RabLandItem | undefined) => {
+    const kind = it?.kind === 'K1' || it?.kind === 'KP' ? it.kind : kind0;
+    if (it?.off) return void out.gone.push({ plot: s.plot, key, kind, a: p0 });
+    const [w, l] = colSize(kind);
+    // Kolom sudut selalu mengacu ke sisi yang berawal di sudut itu, walau dibuat dari sisi sebelumnya.
+    const c = key.startsWith('K:C') ? Number(key.slice(3)) : s.i;
+    const ax = c === s.i ? s : axisOf(s.plot, c);
+    out.cols.push({ plot: s.plot, key, side: c, ...(it ? { edited: true } : {}), kind, p: it?.a ? fromSide(ax, it.a) : p0, rot: it?.rot != null ? r2(angOf(ax) + it.rot) : angOf(s), w: Number(it?.w) || w, l: Number(it?.l) || l, h: Number(it?.h) || s.h, bare: !s.set.wall || !!it?.a });
+  };
+  const putBeam = (s: LandSide, key: string, seg: Pick<LandBeam, 'kind' | 'a' | 'b' | 'w' | 'h' | 'top' | 'link'>, it: RabLandItem | undefined) => {
+    if (it?.off) return void out.gone.push({ plot: s.plot, key, kind: seg.kind, a: seg.a, b: seg.b });
+    const kind = it?.kind === 'INDUK' || it?.kind === 'ANAK' ? it.kind : seg.kind;
+    const def = kind === seg.kind ? seg : { w: manualBeamW(site, kind === 'ANAK' ? 'ANAK' : 'INDUK'), h: beamH(site, kind === 'ANAK' ? 'ANAK' : 'INDUK', s.h) };
+    out.beams.push({ ...seg, plot: s.plot, key, side: s.i, ...(it ? { edited: true } : {}), kind, a: it?.a ? fromSide(s, it.a) : seg.a, b: it?.b ? fromSide(s, it.b) : seg.b, w: Number(it?.w) || def.w, h: Number(it?.h) || def.h, top: kind === 'SLOOF' ? 0 : (it?.top ?? seg.top) });
+  };
+  const putStone = (s: LandSide, key: string, a: Pt, b: Pt, it: RabLandItem | undefined) => {
+    if (it?.off) return void out.gone.push({ plot: s.plot, key, kind: 'PONDASI', a, b });
+    out.stone.push({ plot: s.plot, key, side: s.i, ...(it ? { edited: true } : {}), a: it?.a ? fromSide(s, it.a) : a, b: it?.b ? fromSide(s, it.b) : b });
+  };
+  const free = (p: Pt) => !house.some((c) => Math.hypot(c.x - p[0], c.y - p[1]) < SAME_COL) && !spots.some((c) => Math.hypot(c[0] - p[0], c[1] - p[1]) < SAME_COL);
   for (const s of landSides(site)) {
     const f = s.plot.frame!;
     if (s.set.off) continue;
-    const rot = r2((Math.atan2(s.u[1], s.u[0]) * 180) / Math.PI);
-    const col = (kind: LandCol['kind'], t: number) => {
+    const its = f.items || {};
+    const N = s.plot.pts.length;
+    const col = (kind: LandCol['kind'], t: number, key: string) => {
       const p = at(s, t);
       if (!free(p)) return;
-      const [w, l] = kind === 'K1' ? [st.col_size, Number(st.col_l) || st.col_size] : [st.prac_size, Number(st.prac_l) || st.prac_size];
-      out.cols.push({ plot: s.plot, kind, p, rot, w, l, h: s.h, bare: !s.set.wall });
+      spots.push(p);
+      putCol(s, key, kind, p, its[key]);
     };
     const gap = Math.max(0.5, Number(f.gap) || FRAME_GAP);
-    const nodes: number[] = [];
-    for (const [a, b] of s.solid) {
+    /** Titik kolom induk tiap bagian sisi: jarak dari awal sisi & kuncinya (sudut tanah dipakai bersama dua sisi). */
+    const parts = s.solid.map(([a, b], j) => {
       const k = Math.max(1, Math.ceil((b - a) / gap - 1e-6));
-      const ts = Array.from({ length: k + 1 }, (_, j) => a + ((b - a) * j) / k);
-      nodes.push(...ts);
-      if (f.kolom) ts.forEach((t) => col('K1', t));
-    }
+      return Array.from({ length: k + 1 }, (_, q) => {
+        const t = a + ((b - a) * q) / k;
+        return { t, key: t < 0.01 ? `K:C${s.i}` : t > s.len - 0.01 ? `K:C${(s.i + 1) % N}` : `K:${s.i}:${j}/${s.solid.length}:${q}/${k}` };
+      });
+    });
+    if (f.kolom) for (const q of parts.flat()) col('K1', q.t, q.key);
     // Kolom anak setelah semua kolom induk sisi ini, di tengah tiap bentang.
-    if (f.kolom_anak && s.set.wall)
-      for (const [a, b] of s.solid) {
-        const ts = nodes.filter((t) => t >= a - 1e-6 && t <= b + 1e-6);
-        ts.slice(1).forEach((t, j) => t - ts[j] > 1 && col('KP', (t + ts[j]) / 2));
-      }
-    for (const [a, b] of s.free) {
+    if (f.kolom_anak && s.set.wall) parts.forEach((ts, j) => ts.slice(1).forEach((q, k) => q.t - ts[k].t > 1 && col('KP', (q.t + ts[k].t) / 2, `P:${s.i}:${j}/${s.solid.length}:${k}/${ts.length - 1}`)));
+    s.free.forEach(([a, b], j) => {
       const [A, B] = [at(s, a), at(s, b)];
-      if (f.sloof) out.beams.push({ plot: s.plot, kind: 'SLOOF', a: A, b: B, w: st.sloof_w, h: st.sloof_h, top: 0 });
-      if (f.pondasi) out.stone.push({ plot: s.plot, a: A, b: B });
-    }
+      const id = `${s.i}:${j}/${s.free.length}`;
+      if (f.sloof) putBeam(s, `S:${id}`, { kind: 'SLOOF', a: A, b: B, w: st.sloof_w, h: st.sloof_h, top: 0 }, its[`S:${id}`]);
+      if (f.pondasi) putStone(s, `F:${id}`, A, B, its[`F:${id}`]);
+    });
     if (s.set.wall)
-      for (const [a, b] of s.solid) {
-        const seg = { plot: s.plot, a: at(s, a), b: at(s, b) };
-        if (f.induk) out.beams.push({ ...seg, kind: 'INDUK', w: manualBeamW(site, 'INDUK'), h: beamH(site, 'INDUK', s.h), top: s.h });
-        if (f.anak) out.beams.push({ ...seg, kind: 'ANAK', w: manualBeamW(site, 'ANAK'), h: beamH(site, 'ANAK', s.h), top: r3(s.h / 2 + beamH(site, 'ANAK', s.h) / 2) });
-      }
+      s.solid.forEach(([a, b], j) => {
+        const seg = { a: at(s, a), b: at(s, b) };
+        const id = `${s.i}:${j}/${s.solid.length}`;
+        if (f.induk) putBeam(s, `B:${id}`, { ...seg, kind: 'INDUK', w: manualBeamW(site, 'INDUK'), h: beamH(site, 'INDUK', s.h), top: s.h }, its[`B:${id}`]);
+        if (f.anak) putBeam(s, `A:${id}`, { ...seg, kind: 'ANAK', w: manualBeamW(site, 'ANAK'), h: beamH(site, 'ANAK', s.h), top: r3(s.h / 2 + beamH(site, 'ANAK', s.h) / 2) }, its[`A:${id}`]);
+      });
     if (f.link_sloof || f.link_balok)
-      for (const t of nodes) {
-        const p = at(s, t);
+      for (const nd of parts.flat()) {
+        const p = at(s, nd.t);
         const d = rayTo(p, s.n, lines, Number(f.link_max) || FRAME_LINK);
         // Sudut tanah dipakai dua sisi, dan sambungan sejajar sisi sebelah tidak perlu: sudah ada sloof / balok sisinya.
         if (d == null || d < SAME_COL) continue;
         const q: Pt = [r3(p[0] + s.n[0] * d), r3(p[1] + s.n[1] * d)];
         const mid: Pt = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
         if (plotSides(s.plot.pts).some((e, i) => i !== s.i && distToSeg(mid, e.a, e.b) < SAME_COL)) continue;
-        if (f.link_sloof) out.beams.push({ plot: s.plot, kind: 'SLOOF', a: p, b: q, w: st.sloof_w, h: st.sloof_h, top: 0, link: true });
-        if (f.link_balok) out.beams.push({ plot: s.plot, kind: 'INDUK', a: p, b: q, w: manualBeamW(site, 'INDUK'), h: beamH(site, 'INDUK', s.h), top: s.h, link: true });
+        const id = `${s.i}|${nd.key}`;
+        if (f.link_sloof) putBeam(s, `LS:${id}`, { kind: 'SLOOF', a: p, b: q, w: st.sloof_w, h: st.sloof_h, top: 0, link: true }, its[`LS:${id}`]);
+        if (f.link_balok) putBeam(s, `LB:${id}`, { kind: 'INDUK', a: p, b: q, w: manualBeamW(site, 'INDUK'), h: beamH(site, 'INDUK', s.h), top: s.h, link: true }, its[`LB:${id}`]);
       }
   }
+  // Tambahan sendiri, juga di sisi yang strukturnya dimatikan.
+  for (const s of landSides(site))
+    for (const [key, it] of Object.entries(s.plot.frame!.items || {})) {
+      if (key[0] !== '+' || (it.side ?? 0) !== s.i || !it.a || !it.kind) continue;
+      if (it.kind === 'K1' || it.kind === 'KP') {
+        putCol(s, key, it.kind, fromSide(s, it.a), it);
+        continue;
+      }
+      if (!it.b) continue;
+      const [a, b] = [fromSide(s, it.a), fromSide(s, it.b)];
+      if (it.kind === 'PONDASI') putStone(s, key, a, b, it);
+      else {
+        const slf = it.kind === 'SLOOF';
+        const bk = it.kind === 'ANAK' ? 'ANAK' : 'INDUK';
+        const bh = slf ? st.sloof_h : beamH(site, bk, s.h);
+        putBeam(s, key, { kind: it.kind, a, b, w: slf ? st.sloof_w : manualBeamW(site, bk), h: bh, top: slf ? 0 : it.kind === 'ANAK' ? r3(s.h / 2 + bh / 2) : s.h }, it);
+      }
+    }
   frameCache.set(site, out);
   return out;
 }
@@ -348,3 +415,121 @@ export const patchSide = (f: RabPlotFrame, i: number, p: Partial<RabPlotSide>): 
   const sides = Object.keys(next).length ? { ...rest, [String(i)]: next } : rest;
   return { ...f, sides: Object.keys(sides).length ? sides : undefined };
 };
+
+/** Yang bisa diubah pada struktur tanah; letak & putaran dalam koordinat denah. `null` = kembali ke bawaan. */
+export interface LandItemPatch {
+  kind?: RabLandKind;
+  p?: Pt;
+  a?: Pt;
+  b?: Pt;
+  rot?: number;
+  w?: number | null;
+  l?: number | null;
+  h?: number | null;
+  top?: number | null;
+}
+const isAdded = (key: string) => key[0] === '+';
+const orU = (r: Record<string, RabLandItem>) => (Object.keys(r).length ? r : undefined);
+
+/** Sumbu sisi ke-i sebuah tanah (tetap ada walau tanahnya belum punya struktur). */
+function axisOf(plot: RabPlot, i: number): Axis {
+  const s = plotSides(plot.pts)[i % plot.pts.length];
+  const L = s.len || 1;
+  let area = 0;
+  plot.pts.forEach((q, k) => (area += q[0] * plot.pts[(k + 1) % plot.pts.length][1] - plot.pts[(k + 1) % plot.pts.length][0] * q[1]));
+  const g = area > 0 ? 1 : -1;
+  const u: Pt = [(s.b[0] - s.a[0]) / L, (s.b[1] - s.a[1]) / L];
+  return { a: s.a, u, n: [-u[1] * g, u[0] * g] };
+}
+const nearSide = (plot: RabPlot, p: Pt): number => {
+  let [best, bd] = [0, Infinity];
+  plotSides(plot.pts).forEach((s, i) => {
+    const d = s.len < 0.1 ? Infinity : distToSeg(p, s.a, s.b);
+    if (d < bd - 1e-6) [best, bd] = [i, d];
+  });
+  return best;
+};
+
+/** Ubah beberapa struktur sebuah tanah sekaligus. */
+export function patchLandItems(site: RabSiteModel, plot: RabPlot, list: { key: string; p: LandItemPatch }[]): RabPlotFrame {
+  const f = plot.frame ?? {};
+  const F = landFrame(site);
+  const items = { ...f.items };
+  for (const { key, p } of list) {
+    const cur = [...F.cols, ...F.beams, ...F.stone].find((x) => x.plot.id === plot.id && x.key === key);
+    if (!cur) continue;
+    const ax = axisOf(plot, cur.side);
+    const { p: at0, a, b, rot, ...rest } = p;
+    const next: Record<string, unknown> = { ...items[key], ...rest };
+    if (at0) next.a = toSide(ax, at0);
+    if ('a' in cur && (a || b)) {
+      next.a = toSide(ax, a ?? cur.a);
+      next.b = toSide(ax, b ?? cur.b);
+    }
+    if (rot != null) next.rot = r2((((rot - angOf(ax)) % 360) + 360) % 360);
+    for (const k of Object.keys(next)) if (next[k] == null) delete next[k];
+    if (Object.keys(next).length) items[key] = next as RabLandItem;
+    else delete items[key];
+  }
+  return { ...f, items: orU(items) };
+}
+
+/** Hapus: buatan sistem ditandai supaya bisa dipulihkan, tambahan sendiri dibuang. */
+export function removeLandItems(plot: RabPlot, keys: string[]): RabPlotFrame {
+  const items = { ...plot.frame?.items };
+  for (const k of keys) if (isAdded(k)) delete items[k];
+  else items[k] = { off: true };
+  return { ...plot.frame, items: orU(items) };
+}
+
+/** Kembalikan ke buatan sistem; tanpa `keys` = semua (tambahan sendiri tetap ada). */
+export function resetLandItems(plot: RabPlot, keys?: string[]): RabPlotFrame {
+  return { ...plot.frame, items: orU(Object.fromEntries(Object.entries(plot.frame?.items || {}).filter(([k]) => isAdded(k) || (!!keys && !keys.includes(k))))) };
+}
+
+/** Tambah satu kolom (a) atau ruas balok / sloof / pondasi (a → b), menempel ke sisi tanah terdekat. */
+export function addLandItem(plot: RabPlot, id: string, kind: RabLandKind, a: Pt, b?: Pt): RabPlotFrame {
+  const side = nearSide(plot, b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] : a);
+  const ax = axisOf(plot, side);
+  return { ...plot.frame, items: { ...plot.frame?.items, [`+${id}`]: { kind, side, a: toSide(ax, a), ...(b ? { b: toSide(ax, b) } : {}) } } };
+}
+
+/**
+ * Titik tanah ditambah / dihapus: `from(i)` = sisi lama untuk sisi baru i, `cut` = sisi lama yang bentuknya berubah. Tambahan
+ * sendiri tetap di tempatnya; perubahan pada struktur buatan sistem ikut sisinya, kecuali di sisi yang berubah bentuk.
+ */
+export function carryLandItems(old: RabPlot, pts: Pt[], from: (i: number) => number, cut: number[], corner: (c: number) => number | null): RabPlotFrame['items'] {
+  const src = old.frame?.items;
+  if (!src) return undefined;
+  const next: RabPlot = { ...old, pts };
+  const to = new Map(pts.map((_, i) => [from(i), i] as const).filter(([o]) => !cut.includes(o)));
+  const out: Record<string, RabLandItem> = {};
+  const move = (it: RabLandItem, o: number, n: number): RabLandItem => {
+    const [ax, bx] = [axisOf(old, o), axisOf(next, n)];
+    const mv = (q: Pt | undefined) => q && toSide(bx, fromSide(ax, q));
+    return { ...it, ...(it.side != null ? { side: n } : {}), ...(it.a ? { a: mv(it.a) } : {}), ...(it.b ? { b: mv(it.b) } : {}), ...(it.rot != null ? { rot: r2((((it.rot + angOf(ax) - angOf(bx)) % 360) + 360) % 360) } : {}) };
+  };
+  for (const [key, it] of Object.entries(src)) {
+    if (isAdded(key) && it.a) {
+      const o = it.side ?? 0;
+      const [a, b] = [fromSide(axisOf(old, o), it.a), it.b && fromSide(axisOf(old, o), it.b)];
+      out[key] = move(it, o, nearSide(next, b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] : a));
+      continue;
+    }
+    let ok = true;
+    const cOf = (c: string) => {
+      const n = corner(Number(c));
+      if (n == null) ok = false;
+      return `K:C${n}`;
+    };
+    const sOf = (o: string) => {
+      const n = to.get(Number(o));
+      if (n == null) ok = false;
+      return String(n);
+    };
+    const m = /^([A-Z]+):(\d+)(\|?)(.*)$/.exec(key);
+    const nk = !m ? key.replace(/^K:C(\d+)$/, (_, c) => cOf(c)) : `${m[1]}:${sOf(m[2])}${m[3]}${m[4].replace(/^K:C(\d+)$/, (_, c) => cOf(c)).replace(/^K:(\d+):/, (_, o) => `K:${sOf(o)}:`)}`;
+    if (ok) out[nk] = it;
+  }
+  return orU(out);
+}

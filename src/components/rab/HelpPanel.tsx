@@ -82,7 +82,7 @@ const plan = (stepCm: number): Group[] => [
       { icon: <LandPlot />, title: 'Tanah di atas atau di bawah denah', text: 'Klik ruangan atau tanah, lalu tekan tombol melayang Bring to Top atau Bring Backward di sampingnya. Ada juga di tab Luas Tanah, Tampilan.' },
       { icon: <Magnet />, title: 'Tempelkan ruangan ke tanah', text: 'Seret ruangan atau titik sudutnya mendekati sisi tanah. Bisa dimatikan per bidang tanah.', pc: ['Seret'], hp: ['Seret'] },
       { icon: <Magnet />, title: 'Tempelkan taman dan kolam', text: 'Seret rumput, paving, pot, atau kolam ke dekat dinding, Area, atau elemen taman lain. Sisi dan sudutnya menempel, ditandai garis kuning. Tahan Shift untuk menggeser bebas.', pc: ['Seret', 'Shift = bebas'], hp: ['Seret'] },
-      { icon: <LandPlot />, title: 'Dinding dan struktur tanah', text: 'Tab Luas Tanah: Penempatan dan tinggi dinding tanah, Struktur tanah, Hubungkan ke ruangan, dan Cat dinding tanah.', pc: ['Tab Luas Tanah'], hp: ['Tab Luas Tanah'] },
+      { icon: <LandPlot />, title: 'Dinding dan struktur tanah', text: 'Tab Luas Tanah: Penempatan dan tinggi dinding tanah, Struktur tanah, Hubungkan ke ruangan, dan Cat dinding tanah. Tombol Edit struktur di denah untuk menggeser, menambah, mengubah ukuran, atau menghapus satu kolom, sloof, balok, atau pondasi.', pc: ['Tab Luas Tanah'], hp: ['Tab Luas Tanah'] },
     ],
   },
   {
