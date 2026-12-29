@@ -112,7 +112,7 @@ export const PUSTAKA: Pustaka[] = [
     }],
     ['cek-denah', 'Cek Denah', 'Daftar peringatan otomatis, supaya kesalahan ketahuan sebelum dibangun.', {
       how: ['Buka tab *Cek Denah*. Angka di ikonnya adalah jumlah peringatan.', 'Klik satu peringatan untuk menuju lokasinya.', 'Bila memang disengaja, abaikan. Peringatan yang diabaikan bisa ditampilkan lagi.'],
-      logic: ['Ruangan tanpa pintu, jendela, atau lampu.', 'Daun pintu yang bertabrakan, bukaan yang bertumpuk, dan pintu yang terhalang perabot.', 'Balok kurang tinggi: di bawah bentang ÷ 16, atau di bawah bentang ÷ 8 untuk ujung yang menggantung.', 'Balok tanpa kolom dan jarak kolom yang melebihi batas.', 'Pipa menembus struktur, dan ruangan basah tanpa floor drain.', 'Ukuran anak tangga di luar batas nyaman.', 'Lampu tanpa saklar, lantai tanpa Rumah MCB, dan meteran yang belum dipasang.'],
+      logic: ['Ruangan tanpa pintu, jendela, atau lampu.', 'Dinding yang tidak sampai ke balok.', 'Daun pintu yang bertabrakan, bukaan yang bertumpuk, dan pintu yang terhalang perabot.', 'Balok kurang tinggi: di bawah bentang ÷ 16, atau di bawah bentang ÷ 8 untuk ujung yang menggantung.', 'Balok tanpa kolom dan jarak kolom yang melebihi batas.', 'Pipa menembus struktur, dan ruangan basah tanpa floor drain.', 'Ukuran anak tangga di luar batas nyaman.', 'Lampu tanpa saklar, lantai tanpa Rumah MCB, dan meteran yang belum dipasang.'],
       note: ['Cek ini hanya mengingatkan dan tidak mengubah denah. Hitungan struktur tetap perlu ahli struktur.'],
       go: { tab: 'check' }, kw: 'peringatan warning error salah periksa', rel: ['balok', 'kenyamanan-tangga'],
     }],
@@ -233,17 +233,17 @@ export const PUSTAKA: Pustaka[] = [
     }],
     ['elevasi', 'Elevasi ruangan dan beda peil', 'Menaikkan atau menurunkan lantai sebuah ruangan, misalnya garasi atau kamar mandi.', {
       how: ['Buka Edit Ruangan dan isi elevasinya dalam cm.', 'Untuk beberapa ruangan, Shift + klik ruangannya lalu isi di bar elevasi.'],
-      logic: ['±0,00 adalah acuan. Lantai lebih rendah ditulis minus.', 'Dinding dan kolom otomatis memanjang mengikuti peil yang turun.', 'Lantai di atasnya ikut naik atau turun.'],
+      logic: ['±0,00 adalah acuan. Lantai lebih rendah ditulis minus.', 'Dinding dan kolom otomatis memanjang mengikuti peil yang turun.', 'Lantai di atasnya ikut naik atau turun.', 'Dinding yang lebih rendah dari tinggi lantainya diberi peringatan, karena tidak sampai ke balok. Tekan *Samakan* untuk memperbaikinya.'],
       rab: 'Tambahan dinding, kolom, penahan tanah, dan urugan ikut dihitung.',
       go: ROOMS, kw: 'peil level tinggi lantai turun naik 0,00', rel: ['landai', 'penahan'],
     }],
     ['landai', 'Lantai miring dan anchor kelandaian', 'Membuat lantai landai, misalnya untuk ramp garasi.', {
       how: ['Di Edit Ruangan lantai terbawah, buka pengaturan peil dan nyalakan lantai miring.', 'Tentukan arah dan turunnya. Geser jangkar di denah untuk menentukan di mana kemiringan mulai.'],
-      logic: ['Luas lantai dikalikan faktor miring, jadi sedikit lebih besar dari luas datarnya.', 'Elevasi pagar mengikuti kelandaian lantai atau tanah di bawahnya.'],
-      note: ['Hanya untuk lantai terbawah.'], go: ROOMS, kw: 'ramp miring garasi carport anchor jangkar', rel: ['elevasi'],
+      logic: ['Luas lantai dikalikan faktor miring, jadi sedikit lebih besar dari luas datarnya.', 'Area seperti carport juga bisa landai.', 'Pagar dan pintu garasi turun mengikuti lantai di bawahnya.', 'Bila sisi atas dan bibirnya sama tinggi, lantai masih datar dan muncul peringatan.'],
+      note: ['Hanya untuk lantai terbawah.'], go: ROOMS, kw: 'ramp miring garasi carport anchor jangkar', rel: ['elevasi', 'garasi'],
     }],
     ['penahan', 'Penahan tanah', 'Menahan tanah di sisi ruangan yang lebih rendah.', {
-      logic: ['Dipilih per sisi: sloof tambahan, pondasi beton, atau batu kali.', 'Sloof di perbatasan bisa ikut turun ke ruangan yang rendah.'],
+      logic: ['Dipilih per sisi: sloof tambahan, pondasi beton, atau batu kali.', 'Sloof di perbatasan bisa ikut turun ke ruangan yang rendah.', 'Di Area, sisi Tanpa Dinding juga bisa diberi penahan.'],
       rab: 'Masuk Tanah & Pondasi.', go: ROOMS, kw: 'retaining wall turap batu kali', rel: ['elevasi'],
     }],
     ['tanah-jalan', 'Kelandaian tanah dan jalan', 'Mengatur kemiringan tanah di sekitar rumah dan jalan di depannya.', {
@@ -323,8 +323,9 @@ export const PUSTAKA: Pustaka[] = [
       go: { tab: 'types', find: 'Pintu' }, kw: 'swing sliding lipat barn bifold', rel: ['pisah-daun', 'gagang', 'warna-daun'],
     }],
     ['garasi', 'Pintu Garasi Indoor', 'Pintu besar dengan rel dan animasi sendiri.', {
-      logic: ['Jenis: sectional ke plafon, sectional samping, rolling door, tilt-up, double swing, double bifold, dan geser.', 'Tidak mengubah tinggi ambang atas jendela.', 'Tidak ikut Gagang/Handle Pintu universal.'],
-      note: ['Rolling door tidak bisa memakai Desain panel.'], rab: 'Punya baris sendiri: kusen, daun, dan rel garasi.', go: { tab: 'types' }, kw: 'rolling door sectional tilt up carport', rel: ['desain-panel'],
+      logic: ['Jenis: sectional ke plafon, sectional samping, rolling door, tilt-up, double swing, double bifold, dan geser.', 'Tidak mengubah tinggi ambang atas jendela.', 'Tidak ikut Gagang/Handle Pintu universal.', 'Di lantai yang turun atau landai, kakinya turun ke titik terendah sepanjang pintu. Ambang atasnya tetap, jadi pintunya bertambah tinggi.', 'Elevasinya bisa diisi sendiri: klik pintunya di denah.'],
+      calc: ['Tinggi pintu = tinggi tipe + turunnya lantai'],
+      note: ['Rolling door tidak bisa memakai Desain panel.'], rab: 'Punya baris sendiri: kusen, daun, dan rel garasi. Pintu yang bertambah tinggi mendapat baris sendiri, juga di Tabel Pintu & Jendela.', go: { tab: 'types' }, kw: 'rolling door sectional tilt up carport landai turun ambang', rel: ['desain-panel', 'landai'],
     }],
     ['jendela', 'Jenis jendela dan elevasi ambang', 'Model jendela serta tinggi pemasangannya.', {
       logic: ['Standar, swing horizontal 1 sampai 6 daun, top-hung, double swing, dan kustom.', 'Ambang atas jendela mengikuti lubang pintu tertinggi, atau 2,15 m bila tidak ada pintu.', 'Elevasi per unit mengalahkan elevasi per tipe, jadi jendela bisa ditumpuk ke atas.'],
@@ -375,7 +376,7 @@ export const PUSTAKA: Pustaka[] = [
       rab: 'Menghitung panjang rangka miring, luas plat, dan lembar cutting laser per tebal.', go: { tab: 'types', find: 'Pagar' }, kw: 'laser cutting motif besi frame lengkung', rel: ['desain-panel'],
     }],
     ['pagar', 'Pagar dan gerbang', 'Pagar di dinding ruangan atau berdiri sendiri.', {
-      logic: ['Bisa dipasang di sisi Tanpa Dinding, misalnya muka garasi. Kolom, balok, dan sloofnya tetap dihitung.', 'Elevasinya mengikuti kelandaian lantai atau tanah, atau diisi sendiri.', 'Pagar berdiri sendiri punya elevasi ujung awal dan ujung akhir.'],
+      logic: ['Bisa dipasang di sisi Tanpa Dinding, misalnya muka garasi. Kolom, balok, dan sloofnya tetap dihitung.', 'Elevasinya mengikuti kelandaian lantai atau tanah, atau diisi sendiri.', 'Di dalam ruangan yang lantainya turun, tingginya bertambah. Di Area, pagar hanya ikut turun dengan tinggi tetap.', 'Pagar berdiri sendiri punya elevasi ujung awal dan ujung akhir.'],
       go: { tab: 'types', find: 'Pagar' }, kw: 'gate gerbang besi', rel: ['desain-panel', 'dinding-tanah'],
     }],
     ['tabel-kusen', 'Tabel Pintu & Jendela', 'Daftar kusen untuk tukang: kode, ukuran, bahan, arah buka, jumlah, dan letaknya.', {
@@ -512,8 +513,9 @@ export const PUSTAKA: Pustaka[] = [
       num: [['Tinggi tanjakan nyaman', '15 sampai 19 cm'], ['Lebar pijakan', '22 sampai 32 cm']], go: { tab: 'stairs' }, kw: 'optrede antrede riser tread', rel: ['tangga'],
     }],
     ['trap', 'Trap tangga', 'Undakan pendek 1 sampai 3 anak tangga, misalnya di teras.', {
-      logic: ['Menonjol atau terbenam ke lantai, berisi beton atau bata.'], num: [['Tinggi', '20 sampai 50 cm'], ['Anak tangga', 'Paling banyak 3'], ['Tinggi satu anak', 'Paling tinggi 20 cm']],
-      rab: 'Isi dan keramiknya dihitung.', go: { tab: 'stairs' }, kw: 'undakan step teras', rel: ['tangga'],
+      how: ['Buka trapnya di tab *Tangga*, lalu isi elevasi kakinya.', 'Matikan *Menempel ke Ruangan* supaya trap berdiri bebas.'],
+      logic: ['Menonjol atau terbenam ke lantai, berisi beton atau bata.', 'Selama menempel, kakinya mengikuti lantai ruangan atau Area di bawahnya, termasuk peil dan kelandaiannya.', 'Trap bebas dihitung dari ±0,00 lantainya, dan tidak ikut bila ruangan pindah.'], num: [['Tinggi', '20 sampai 50 cm'], ['Anak tangga', 'Paling banyak 3'], ['Tinggi satu anak', 'Paling tinggi 20 cm']],
+      rab: 'Isi dan keramiknya dihitung.', go: { tab: 'stairs' }, kw: 'undakan step teras elevasi bebas lepas', rel: ['tangga'],
     }],
     ['railing-tangga', 'Railing tangga', 'Tiang dan pegangan di sepanjang tangga.', {
       how: ['Pilih tangganya, lalu taruh tiang di kanvas. Pegangan tersambung sendiri.'], num: [['Tinggi pegangan', '0,9 m']], go: { tab: 'stairs' }, kw: 'handrail tiang pegangan', rel: ['railing'],
@@ -553,10 +555,16 @@ export const PUSTAKA: Pustaka[] = [
       num: [['Cat alkali', '1 lapis'], ['Cat dinding', '3 lapis'], ['Cat plafon', '3 lapis'], ['Paling banyak', '5 lapis']],
       rab: 'Urutannya: plester, aci, pengamplasan, cat alkali, lalu cat. Warna tidak mengubah volume.', go: { tab: 'finish', fin: 'paint' }, kw: 'warna hex alkali amplas lapis', rel: ['universal', 'hitung-dinding'],
     }],
-    ['keramik', 'Keramik lantai', 'Jenis dan ukuran keramik untuk seluruh rumah atau per ruangan.', {
-      logic: ['Ruangan mengikuti keramik rumah sampai diatur sendiri.', 'Jumlah keping dihitung dari susunannya di lantai, termasuk potongan, lalu ditambah cadangan.', 'Di 3D digambar dengan nat 5 mm.'],
-      num: [['Bila belum dipilih', '60 × 60 cm, isi 4'], ['Cadangan pecah', '3%']], note: ['Isi per dus adalah perkiraan. Cek kemasan aslinya.'], rab: 'Satu baris per jenis dan ukuran, lengkap dengan keping dan dus.',
-      go: ROOMS, kw: 'granit lantai tile ubin dus', rel: ['luas'],
+    ['keramik', 'Keramik lantai', 'Bahan dan ukuran keramik untuk seluruh rumah, per ruangan, atau per Area.', {
+      how: ['Buka Edit Ruangan, bagian Lantai & Plafon, lalu pilih keramiknya.', 'Untuk ukuran atau bahan lain, pilih Custom.', 'Tekan *Pakai untuk semua ruangan yang belum diatur* untuk menjadikannya keramik rumah.'],
+      logic: ['Ruangan mengikuti keramik rumah sampai diatur sendiri.', 'Area tidak ikut keramik rumah. Tanpa pilihan sendiri, Area dihitung tanpa keramik.', 'Bahan: keramik, granit, marmer, teraso, tegel, batu alam, vinyl, dan parket.', 'Jumlah keping dihitung dari susunannya di lantai, termasuk potongan, lalu ditambah cadangan.', 'Di 3D digambar dengan nat 5 mm.'],
+      num: [['Ukuran', '30, 40, 60, 80, 100 cm, 60 × 120, atau Custom'], ['Ukuran Custom', '5 sampai 300 cm per sisi'], ['Bila belum dipilih', '60 × 60 cm, isi 4'], ['Cadangan pecah', '3%']], note: ['Isi per dus adalah perkiraan. Cek kemasan aslinya.'], rab: 'Satu baris per jenis dan ukuran, lengkap dengan keping dan dus.',
+      go: ROOMS, kw: 'granit lantai tile ubin dus marmer teraso tegel vinyl parket', rel: ['desain-lantai', 'luas'],
+    }],
+    ['desain-lantai', 'Input Design lantai', 'Memakai gambar keramik asli di lantai 3D.', {
+      how: ['Di Edit Ruangan, bagian Lantai & Plafon, tekan *Input Design*.', 'Pilih gambar JPG atau PNG satu keping, lalu isi nama, tipe, dan ukurannya.', 'Tekan *Simpan desain*. Desainnya langsung dipakai di ruangan itu dan bisa dipilih di ruangan lain.'],
+      logic: ['Satu gambar sama dengan satu keping. Bila perbandingan sisinya berbeda, gambar dipotong di tengah.', 'Warna mengikuti gambar.', 'Mengubah ukuran di Master Data berlaku untuk pemakaian berikutnya. Ruangan yang sudah memakainya tetap.'],
+      note: ['Semua desain tersimpan di Settings, Master Data, Desain Lantai.'], go: ROOMS, kw: 'gambar foto motif tekstur jpg png upload keramik marmer', rel: ['keramik'],
     }],
     ['plafon', 'Plafon dan Ceiling Clearance', 'Jarak plafon dari bawah balok induk.', {
       logic: ['Clearance 0 berarti tepat di bawah balok induk.', 'Universalnya berlaku untuk semua ruangan dalam. Area dan Rooftop tidak ikut.', 'Ruangan terbuka tanpa dak di atasnya tidak digambar plafonnya.', 'Pipa dan kabel mendatar disembunyikan di ruang ini.'],
@@ -653,7 +661,7 @@ export const PUSTAKA: Pustaka[] = [
 
   ...list('taman', [
     ['area', 'Area: carport, teras, balkon', 'Ruang luar yang memakai alat yang sama dengan ruangan.', {
-      logic: ['Luas Area tidak masuk Luas Bangunan.', 'Kolom, sloof, balok, ring, dak, dan dinding Area dinyalakan satu per satu.', 'Atap garasi: terbuka, beton, kaca, atau kaca sunlight.', 'Balok Area bisa dihapus dan dipulihkan.'], go: { tab: 'rooms', area: 'area' }, kw: 'parkir teras garasi balkon', rel: ['kolom-area', 'luas'],
+      logic: ['Luas Area tidak masuk Luas Bangunan.', 'Kolom, sloof, balok, ring, dak, dan dinding Area dinyalakan satu per satu.', 'Atap garasi: terbuka, beton, kaca, atau kaca sunlight.', 'Balok Area bisa dihapus dan dipulihkan.', 'Keramik, tebal pasangan lantai, dan kemiringan Area diatur sendiri. Tanpa pengaturan, lantainya rata dengan peil.'], go: { tab: 'rooms', area: 'area' }, kw: 'parkir teras garasi balkon', rel: ['kolom-area', 'luas'],
     }],
     ['taman', 'Taman, paving, dan pot', 'Rumput, paving, pohon, serta pot bata, hebel, atau beton.', {
       how: ['Buka tab *Taman & Kolam*, lalu seret elemennya ke denah atau 3D.'], logic: ['Luas rumput dan paving dihitung bersih, dikurangi kolam, pot, dan rumah.', 'Pot di atas dak mendapat alas beton, waterproofing, dan peringatan beban.'],
