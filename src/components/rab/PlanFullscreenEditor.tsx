@@ -5325,9 +5325,19 @@ export function PlanFullscreenEditor({
                       ({names.get(selectedOp.room_id)} · {(() => { const ro = rooms.find((r) => r.id === selectedOp.room_id); return (ro ? roomSideLabels(ro, site)[selectedOp.side] : SIDE_NAMES[selectedOp.side]) ?? ''; })()})
                     </span>
                   </div>
-                  <button type="button" aria-label="Tutup inspektor bukaan" className="grid h-7 w-7 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={() => setSelectedOpKey(null)}>
-                    <X className="h-4 w-4" />
-                  </button>
+                  <div className={`flex shrink-0 items-center ${mobile ? 'gap-2' : 'gap-0.5'}`}>
+                    {!readOnly && selectedOp.opening_idx >= 0 && (() => {
+                      const what = pickedOps.length > 1 ? `Hapus ${pickedOps.length} jendela` : `Hapus ${opNoun(selectedOp)}`;
+                      return (
+                        <button type="button" aria-label={what} title={what} className={`grid ${mobile ? 'h-9 w-9' : 'h-7 w-7'} place-items-center rounded text-red-500 hover:bg-red-50 hover:text-red-700`} onClick={() => deleteOps(pickedOps.length > 1 ? pickedOps : [selectedOp])} data-testid="opening-delete">
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      );
+                    })()}
+                    <button type="button" aria-label="Tutup inspektor bukaan" className={`grid ${mobile ? 'h-9 w-9' : 'h-7 w-7'} place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700`} onClick={() => setSelectedOpKey(null)}>
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
                 {!readOnly && selectedOp.type.kind === 'JENDELA' && selectedOp.opening_idx >= 0 && (
                   <WindowGroupCard
@@ -5472,11 +5482,6 @@ export function PlanFullscreenEditor({
                     </>
                   );
                 })()}
-                {!readOnly && selectedOp.opening_idx >= 0 && (
-                  <button type="button" className={`${btnGhostSm} self-start border border-red-200 !text-red-600 hover:!bg-red-50`} onClick={() => deleteOps(pickedOps.length > 1 ? pickedOps : [selectedOp])} data-testid="opening-delete">
-                    <Trash2 /> {pickedOps.length > 1 ? `Hapus ${pickedOps.length} jendela` : `Hapus ${opNoun(selectedOp)}`}
-                  </button>
-                )}
                 <OpeningSizeNote t={selectedOp.type} />
                 {isPlainDoor(selectedOp.type) && selectedOp.opening_idx >= 0 && <DoorHandleCard key={opKey(selectedOp)} site={site} op={selectedOp} readOnly={readOnly} onSave={onChange} />}
                 {/* Revisi 17 Des: elevasi & ambang atas per jendela (bukan per tipe) — jendela bisa ditumpuk vertikal. */}

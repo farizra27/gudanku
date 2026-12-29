@@ -558,3 +558,12 @@ export function carryLandItems(old: RabPlot, pts: Pt[], from: (i: number) => num
   }
   return orU(out);
 }
+
+/** Tanah berdinding yang belum punya kolom, balok, sloof, maupun pondasi sendiri. */
+export const landBare = (site: RabSiteModel): RabPlot[] =>
+  (site.plots || []).filter((p) => !p.view_hidden && p.frame && !(p.frame.kolom || p.frame.induk || p.frame.sloof || p.frame.pondasi) && !Object.keys(p.frame.items || {}).length && Object.values(p.frame.sides || {}).some((s) => s.wall && !s.off));
+/** Kolom induk, balok induk, sloof & pondasi untuk tanah-tanah itu (masuk RAB). */
+export const withLandFrame = (site: RabSiteModel): RabSiteModel => {
+  const ids = new Set(landBare(site).map((p) => p.id));
+  return { ...site, plots: site.plots?.map((p) => (ids.has(p.id) ? { ...p, frame: { ...p.frame, kolom: true, induk: true, sloof: true, pondasi: true } } : p)) };
+};

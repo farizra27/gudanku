@@ -39,6 +39,7 @@ import { dotName } from '@/lib/rab/rabRoomShape';
 import { PIPE_FURN } from '@/lib/rab/rabPipeSnap';
 import type { NetPath } from '@/lib/rab/rabPipeNet';
 import { Pipe3D } from './Pipe3D';
+import { landBare, withLandFrame } from '@/lib/rab/rabPlotFrame';
 import { designTexture, floorStyleOf, floorTileTexture, onTileImage, planeUV, tileUV, RealKit, sunDirection, worldUV, type SunOpts } from './dwg3dReal';
 import { WALL_FINISHES, type WallFinish } from './dwg3dWall';
 import { allElec, gangOf, lampsOfKey, twoWayOf, unitOf, type PlacedElec } from '@/lib/rab/rabElec';
@@ -464,6 +465,8 @@ export function Dwg3DView({
   clearRef.current = clear;
   const frame = frameSet === 'ON' && !showSet?.besi;
   const mep = frameSet === 'MEP' && !showSet?.besi;
+  /** Tanah berdinding tanpa struktur: di Mode Struktur ditawarkan untuk ditambahkan. */
+  const bareLand = useMemo(() => (frame ? landBare(site) : []), [frame, site]);
   /** Mode Struktur / MEP: seluruh rumah dengan gaya gambarnya sendiri. */
   const only = frame || mep;
   const show = frame ? FRAME_SHOW : mep ? MEP_SHOW : showSet;
@@ -629,8 +632,8 @@ export function Dwg3DView({
   const step = stepPart(site, stepPop?.key);
   /** Furniture yang diklik di 3D: bisa langsung diputar. */
   const turnF = stepPop?.key.startsWith('furn:') ? site.furniture?.find((f) => f.id === stepPop.key.slice(5)) : undefined;
-  const live = useRef({ site, model, render, wallMode, floor, level, selectedRoomId, onPickRoom, lockRooms, onPickOpening, placing, doorMode, setShot, show, setRoomPop, setStepPop, onMoveFurn, paint: paintMode === 'ON', locked, switches, swPop, setSwPop, toggleMain });
-  live.current = { site, model, render, wallMode, floor, level, selectedRoomId, onPickRoom, lockRooms, onPickOpening, placing, doorMode, setShot, show, setRoomPop, setStepPop, onMoveFurn, paint: paintMode === 'ON', locked, switches, swPop, setSwPop, toggleMain };
+  const live = useRef({ site, model, render, wallMode, roofMode, floor, level, selectedRoomId, onPickRoom, lockRooms, onPickOpening, placing, doorMode, setShot, show, setRoomPop, setStepPop, onMoveFurn, paint: paintMode === 'ON', locked, switches, swPop, setSwPop, toggleMain });
+  live.current = { site, model, render, wallMode, roofMode, floor, level, selectedRoomId, onPickRoom, lockRooms, onPickOpening, placing, doorMode, setShot, show, setRoomPop, setStepPop, onMoveFurn, paint: paintMode === 'ON', locked, switches, swPop, setSwPop, toggleMain };
   /** Progres buka tiap pintu (0..1), bertahan saat model dibangun ulang. */
   const doorP = useRef(new Map<string, number>());
   /** Kran & ball valve yang tuasnya diputar dari keadaan awal (kran tertutup, ball valve terbuka). */
@@ -1342,7 +1345,7 @@ export function Dwg3DView({
       }
       // Revisi 22 Des #2: lampu yang disaklar redup/menyala bertahap.
       if (c.kit?.stepLamps(dt)) c.dirty = true;
-      if (c.kit && !c.photo && (live.current.render === 'REAL' || live.current.render === 'SUPER') && c.kit.stepIndoor(dt, camera.position)) c.dirty = true;
+      if (c.kit && !c.photo && (live.current.render === 'REAL' || live.current.render === 'SUPER') && c.kit.stepIndoor(dt, camera.position, live.current.level !== 'ALL' || live.current.wallMode !== 'UP' || live.current.roofMode === 'FRAME', live.current.level === 'FLOOR' ? (live.current.model.base.get(live.current.floor) ?? 0) + (live.current.model.height.get(live.current.floor) ?? 3) : Infinity)) c.dirty = true;
       if (c.dirty) {
         c.dirty = false;
         camera.updateMatrixWorld();
@@ -1538,7 +1541,7 @@ export function Dwg3DView({
     const superMode = render === 'SUPER';
     const real = render === 'REAL' || superMode;
     if (real && !c.kit) {
-      c.kit = new RealKit(c.renderer, mobile);
+      c.kit = new RealKit(c.renderer, mobile, () => (c.dirty = true));
       const box = boxRef.current;
       if (box) c.kit.setSize(Math.max(1, box.clientWidth), Math.max(1, box.clientHeight));
     }
@@ -1900,6 +1903,10 @@ export function Dwg3DView({
       c.scene.add(c.lawn.group);
       if (sup && kit?.fx) kit.fx.skip = [...sup.grass, ...c.lawn.meshes];
     }
+    if (kit) {
+      kit.day.dress(c.scene);
+      kit.day.setParts(parts, doorMode);
+    }
     (c as unknown as { apply?: () => void }).apply?.();
     c.dirty = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1910,6 +1917,8 @@ export function Dwg3DView({
     if (!c) return;
     (c as unknown as { apply?: () => void }).apply?.();
     c.dirty = true;
+    if (c.built && isReal) c.kit?.day.setParts(c.built.parts, doorMode);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wallMode, doorMode]);
 
   // Sorotan jalur kabel terpilih (merah muda): kuning = ujung awal, hijau = tujuan.
@@ -2268,6 +2277,16 @@ export function Dwg3DView({
               {t}
             </span>
           ))}
+          {bareLand.length > 0 && (
+            <span className="pointer-events-auto flex w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 border-t border-slate-200 pt-1.5 text-slate-600" data-testid="dwg3d-land-bare">
+              Dinding tanah belum punya struktur.
+              {onSite && !locked && (
+                <button type="button" className={`rounded-control bg-slate-900 px-2.5 font-semibold text-white hover:bg-slate-700 ${mobile ? 'min-h-[36px]' : 'min-h-[28px]'}`} title="Kolom induk, balok induk, sloof, dan pondasi. Ikut masuk RAB." onClick={() => onSite(withLandFrame(site))} data-testid="dwg3d-land-add">
+                  Tambah struktur tanah
+                </button>
+              )}
+            </span>
+          )}
         </div>
       )}
       {besi && (
