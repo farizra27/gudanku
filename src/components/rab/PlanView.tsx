@@ -9,13 +9,12 @@
 import { useLive } from '@/lib/live/hooks';
 import { useFinishAssets } from '@/lib/rab/rabAssets';
 import React, { useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { ChevronDown, Download, FileDown, FileText, Lock, Maximize2, Wand2, ListChecks } from 'lucide-react';
 import { SIDE_LABEL, SIDE_NAMES, floorInfo, fmt } from '@/lib/rab/rabRooms';
 import { buildingDims } from '@/lib/rab/rabStructure';
 import { floorName } from '@/lib/rab/rabFloors';
 import { DIM_MODE_LABEL } from '@/lib/rab/rabPlanExtras';
-import { PdfDownloadModal } from './PdfDownloadModal';
-import { WorkDrawingModal } from './WorkDrawingModal';
 import { downloadPlanDxf, shownBeams } from '@/lib/rab/planDxf';
 import { applySideFixes, drawFloor, floorKey, viewSite, floorsOf, roomPolyOf, sideFixes } from '@/lib/rab/rabPlan';
 import { isFreeRoom } from '@/lib/rab/rabGeom';
@@ -28,8 +27,21 @@ import { EXTERIOR_LAYERS } from '@/lib/rab/rabExterior';
 import { structurePrims } from '@/lib/rab/rabStructure';
 import type { DimMode, RabSiteModel } from '@/types/rab';
 import { useOpenIssues } from './CheckPanel';
-import { PlanFullscreenEditor, renderPrim } from './PlanFullscreenEditor';
+import { renderPrim } from './planPrim';
 import { Toggle, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
+
+const PdfDownloadModal = dynamic(() => import('./PdfDownloadModal').then((m) => m.PdfDownloadModal));
+const WorkDrawingModal = dynamic(() => import('./WorkDrawingModal').then((m) => m.WorkDrawingModal));
+const loadEditor = () => import('./PlanFullscreenEditor');
+/** Editor DWG adalah bagian kode terbesar: baru dimuat saat dibuka, atau diam-diam setelah halaman ini selesai tampil. */
+const PlanFullscreenEditor = dynamic(() => loadEditor().then((m) => m.PlanFullscreenEditor), {
+  ssr: false,
+  loading: () => (
+    <div className="fixed inset-0 z-[65] grid place-items-center bg-slate-100 text-sm font-semibold text-slate-600" role="status" data-testid="dwg-loading">
+      Membuka Editor DWG…
+    </div>
+  ),
+});
 
 /** Seperti useMemo, tetapi selama `hold` nilai terakhir dipertahankan. */
 function useHeld<T>(hold: boolean, make: () => T, deps: unknown[]): T {
@@ -95,6 +107,10 @@ export function PlanView({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fullscreen]);
+  React.useEffect(() => {
+    const t = window.setTimeout(() => void loadEditor().catch(() => undefined), 2500);
+    return () => window.clearTimeout(t);
+  }, []);
   const issues = useOpenIssues(calm);
   const openCheck = () => {
     setStartTab('check');

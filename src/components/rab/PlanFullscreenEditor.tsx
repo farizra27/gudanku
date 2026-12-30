@@ -222,7 +222,6 @@ import { gateElev } from '@/lib/rab/rabFence';
 import { LAMP_META, allLamps, topianLampKey } from '@/lib/rab/rabLamp';
 import { ExtraWallCanvas, type ExtraWallSel } from './ExtraWallCanvas';
 import { ExtraWallCard } from './RoomExtraWallSection';
-import { extraWallPts } from '@/lib/rab/rabExtraWall';
 import { carryCeil } from '@/lib/rab/rabCeilLevels';
 import { carryLeds } from '@/lib/rab/rabLed';
 import { carryElec } from '@/lib/rab/rabElecEdit';
@@ -230,7 +229,9 @@ import { carryDak, carryExtraWalls, moveExtraWall, saveExtraWall } from '@/lib/r
 import { RoomEditPage } from './RoomEditPage';
 import { LiveCanvasLayer, type LiveCam } from '@/components/live/LiveCanvasLayer';
 import { FollowFrame, LiveAvatars, ShareButton } from '@/components/live/LiveBar';
-import { onLiveSite } from '@/lib/live/session';
+import { PLAN_STROKE, renderPrim } from './planPrim';
+import { STICK, extraWallSnap, snap, snapAngle45, snapVertex, stickFree } from './planSnap';
+import { liveSnapshot, onLiveSite } from '@/lib/live/session';
 import { apply as applyDelta } from '@/lib/live/delta';
 import { convertLegacyAreas, legacyAreas } from '@/lib/rab/rabAreaRoom';
 import { floorName } from '@/lib/rab/rabFloors';
@@ -279,55 +280,7 @@ function OrderFloatBtns({ what, other, top, onTop }: { what: string; other: stri
     </>
   );
 }
-const SNAP = 0.05;
-const STICK = 0.25;
-export const PLAN_STROKE: Record<Prim['layer'], string> = {
-  TANAH: '#15803d', // 26 Des: batas bidang tanah
-  LISPLANG: '#9a3412',
-  TOPIAN: '#7c3aed', // Revisi 17 Des: topian / kanopi beton
-  JALAN: '#57534e', // Revisi 17 Des: jalan
-  AS: '#ef4444',
-  DINDING: '#0f172a',
-  PINTU: '#16a34a',
-  JENDELA: '#ca8a04', // Revisi 15 Des: kuning emas (biru = pipa air bersih, coklat = air kotor)
-  TEKS: '#334155',
-  KOLOM: '#c026d3',
-  PONDASI: '#64748b',
-  DIMENSI: '#0284c7',
-  CATATAN: '#64748b',
-  TANGGA: '#b45309',
-  SLOOF: '#0d9488',
-  BALOK: '#7c3aed',
-  RING: '#ea580c',
-  AREA: '#16a34a',
-  VEGETASI: '#15803d',
-  KENDARAAN: '#475569',
-  PAGAR: '#92400e',
-  GANTUNG: '#be185d',
-  PIPA: '#0284c7',
-  SANITASI: '#a21caf',
-  PEIL: '#b45309',
-  FURNITUR: '#57534e',
-  PLINT: '#c2410c',
-  ATAP: '#7c3aed',
-  PLAFON: '#7c3aed',
-  LISTRIK: '#d97706',
-  KABEL: '#c99500', // Update 22 Des: lampu & kelistrikan
-};
-
-const snap = (v: number) => Math.round(v / SNAP) * SNAP;
 const normDeg = (d: number) => Math.round((((d % 360) + 360) % 360) * 10) / 10;
-
-export function planArcPath(p: Extract<Prim, { k: 'A' }>): string {
-  const rad = (d: number) => (d * Math.PI) / 180;
-  const x0 = p.cx + p.r * Math.cos(rad(p.a0));
-  const y0 = p.cy + p.r * Math.sin(rad(p.a0));
-  const x1 = p.cx + p.r * Math.cos(rad(p.a1));
-  const y1 = p.cy + p.r * Math.sin(rad(p.a1));
-  const sweep = (((p.a1 - p.a0) % 360) + 360) % 360;
-  // Revisi 15 Des: busur > 180° (mis. lingkaran penuh 0–359,9°) perlu flag large-arc, kalau tidak hanya tergambar titik kecil.
-  return `M ${x0} ${y0} A ${p.r} ${p.r} 0 ${sweep > 180 ? 1 : 0} 1 ${x1} ${y1}`;
-}
 
 /** Geseran tombol panah: jenis pilihan yang digeser & jaraknya (m). */
 interface KeyMove {
@@ -445,43 +398,6 @@ function PickMenu({ label, items, testId }: { label: string; items: { id: string
   );
 }
 
-/** `textScale`: skala huruf nama & ukuran ruangan di kanvas, dari Settings top bar 2. Teks furnitur, pintu & jendela tidak ikut. */
-export function renderPrim(p: Prim, i: number, textScale = 1) {
-  if (p.k === 'L') {
-    return (
-      <line
-        key={i}
-        x1={p.x1}
-        y1={p.y1}
-        x2={p.x2}
-        y2={p.y2}
-        stroke={p.c ?? PLAN_STROKE[p.layer]}
-        strokeWidth={(p.layer === 'AS' ? 0.012 : p.layer === 'DIMENSI' ? 0.016 : 0.025) * (p.w ?? 1)}
-        strokeDasharray={p.layer === 'AS' ? '0.15 0.06 0.03 0.06' : p.layer === 'PONDASI' ? '0.08 0.05' : undefined}
-      />
-    );
-  }
-  if (p.k === 'A') {
-    return <path key={i} d={planArcPath(p)} fill="none" stroke={PLAN_STROKE[p.layer]} strokeWidth={0.015} />;
-  }
-  return (
-    <text
-      key={i}
-      x={p.x}
-      y={p.y}
-      fontSize={p.nm ? p.h * textScale : p.h}
-      textAnchor="middle"
-      dominantBaseline="middle"
-      fill={p.c ?? PLAN_STROKE[p.layer]}
-      {...(p.nm ? { stroke: '#fffdf2', strokeWidth: 0.05, strokeOpacity: 0.85, paintOrder: 'stroke', strokeLinejoin: 'round' as const } : {})}
-      fontWeight={p.h > 0.2 ? 700 : p.layer === 'DIMENSI' ? 600 : 400}
-      transform={p.rot ? `rotate(${p.rot} ${p.x} ${p.y})` : undefined}
-    >
-      {p.text}
-    </text>
-  );
-}
-
 /** Tempelkan tepi kotak ke tepi ruangan lain bila jaraknya < STICK. */
 function stick(rc: Rect, others: Rect[]): Rect {
   let { x, y } = rc;
@@ -536,171 +452,6 @@ type DragState =
   | { kind: 'rail'; key: string; e: FinishEdge; mode: 'move' | 'a' | 'b'; t0: number; from0: number; len0: number; from: number; len: number; moved: boolean }
   | { kind: 'beamPt'; id: string; end: 1 | 2; x: number; y: number; moved: boolean }
   | { kind: 'beamLine'; id: string; sx: number; sy: number; dx: number; dy: number; moved: boolean };
-
-/** Urutan titik sudut poligon (P0..P3) = keliling: sisi ke-i (traversal) dari P[i] ke P[i+1]. */
-const SNAP_PT = 0.2;
-const SNAP_DEG = 3;
-
-/**
- * Tahap 3: snap titik sudut saat di-drag.
- * Prioritas: titik sudut ruangan lain → sejajar sumbu X/Y dengan titik tetangga → sudut istimewa (kelipatan 15°)
- * atau sejajar sisi berlawanan → grid 5 cm.
- */
-/**
- * Notulen 02 (A.1): tempelkan titik p ke garis bersudut kelipatan 45° dari titik tetangga (toleransi 6°).
- * Bila dua tetangga sama-sama cocok, titik diletakkan di perpotongan kedua garis.
- */
-export function snapAngle45(p: Pt, nbs: Pt[], tol = 6): Pt {
-  const rays: { o: Pt; d: Pt }[] = [];
-  for (const nb of nbs) {
-    const dx = p[0] - nb[0];
-    const dy = p[1] - nb[1];
-    const L = Math.hypot(dx, dy);
-    if (L < 0.15) continue;
-    const ang = (Math.atan2(dy, dx) * 180) / Math.PI;
-    const a45 = Math.round(ang / 45) * 45;
-    if (Math.abs(ang - a45) > tol) continue;
-    const r = (a45 * Math.PI) / 180;
-    rays.push({ o: nb, d: [Math.cos(r), Math.sin(r)] });
-  }
-  const r3 = (v: number) => Math.round(v * 1000) / 1000;
-  if (rays.length >= 2) {
-    const [a, b] = rays;
-    const den = a.d[0] * b.d[1] - a.d[1] * b.d[0];
-    if (Math.abs(den) > 1e-6) {
-      const t = ((b.o[0] - a.o[0]) * b.d[1] - (b.o[1] - a.o[1]) * b.d[0]) / den;
-      return [r3(a.o[0] + a.d[0] * t), r3(a.o[1] + a.d[1] * t)];
-    }
-  }
-  if (rays.length) {
-    const { o, d } = rays[0];
-    const t = (p[0] - o[0]) * d[0] + (p[1] - o[1]) * d[1];
-    return [r3(o[0] + d[0] * t), r3(o[1] + d[1] * t)];
-  }
-  return p;
-}
-
-function snapVertex(p: Pt, idx: number, poly: Pt[], others: Pt[]): { p: Pt; hint: string; gx?: number; gy?: number } {
-  let best: Pt | null = null;
-  let bd = SNAP_PT;
-  for (const q of others) {
-    const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
-    if (d < bd) {
-      bd = d;
-      best = q;
-    }
-  }
-  if (best) return { p: [best[0], best[1]], hint: 'Titik sudut ruangan lain' };
-  const N = poly.length;
-  const prev = poly[(idx + N - 1) % N];
-  const next = poly[(idx + 1) % N];
-  let x = p[0];
-  let y = p[1];
-  const hints: string[] = [];
-  // Revisi 10 Des malam: sejajar mendatar/tegak dengan titik dinding mana pun (ruangan ini, ruangan lain, seberang),
-  // seperti kolom. Titik tetangga diutamakan, lalu titik terdekat sumbunya.
-  const cands = [prev, next, ...poly.filter((_, k) => k !== idx), ...others];
-  let bx = SNAP_PT * 0.6;
-  let by = SNAP_PT * 0.6;
-  let gx: number | undefined;
-  let gy: number | undefined;
-  for (const nb of cands) {
-    if (Math.abs(p[0] - nb[0]) < bx) {
-      bx = Math.abs(p[0] - nb[0]) - 1e-9;
-      x = nb[0];
-      gx = nb[0];
-    }
-    if (Math.abs(p[1] - nb[1]) < by) {
-      by = Math.abs(p[1] - nb[1]) - 1e-9;
-      y = nb[1];
-      gy = nb[1];
-    }
-  }
-  if (gx != null) hints.push('X');
-  if (gy != null) hints.push('Y');
-  if (hints.length) return { p: [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000], hint: `Sejajar sumbu ${hints.join(' & ')}`, gx, gy };
-  // Sudut istimewa / sejajar sisi berlawanan, diukur dari titik tetangga sebelumnya.
-  const dx = p[0] - prev[0];
-  const dy = p[1] - prev[1];
-  const len = Math.hypot(dx, dy);
-  if (len > 0.3) {
-    const ang = (Math.atan2(dy, dx) * 180) / Math.PI;
-    const cands: { a: number; hint: string }[] = [{ a: Math.round(ang / 15) * 15, hint: `Sudut ${(((Math.round(ang / 15) * 15) % 360) + 360) % 360}°` }];
-    if (N === 4) {
-      const opp = poly[(idx + 2) % 4];
-      const oppNext = poly[(idx + 3) % 4];
-      const oppAng = (Math.atan2(oppNext[1] - opp[1], oppNext[0] - opp[0]) * 180) / Math.PI;
-      cands.push({ a: oppAng + 180, hint: 'Sejajar sisi berlawanan' }, { a: oppAng, hint: 'Sejajar sisi berlawanan' });
-    }
-    for (const c of cands) {
-      const diff = Math.abs(((((ang - c.a) % 360) + 540) % 360) - 180);
-      if (diff < SNAP_DEG) {
-        const t = (c.a * Math.PI) / 180;
-        const L = Math.round(len / SNAP) * SNAP;
-        return { p: [Math.round((prev[0] + Math.cos(t) * L) * 1000) / 1000, Math.round((prev[1] + Math.sin(t) * L) * 1000) / 1000], hint: c.hint };
-      }
-    }
-  }
-  return { p: [snap(p[0]), snap(p[1])], hint: 'Grid 5 cm' };
-}
-
-/** Geser ruangan bebas: tempelkan titik sudutnya ke titik sudut ruangan lain bila dekat. */
-function stickFree(moving: Pt[], others: Pt[]): Pt {
-  let best: Pt = [0, 0];
-  let bd = STICK;
-  for (const m of moving) {
-    for (const q of others) {
-      const d = Math.hypot(q[0] - m[0], q[1] - m[1]);
-      if (d < bd) {
-        bd = d;
-        best = [q[0] - m[0], q[1] - m[1]];
-      }
-    }
-  }
-  return best;
-}
-
-/**
- * Update 22 Des: snap dots Dinding Tambahan — sudut ruangan/dinding lain/kolom → menempel dinding → sejajar X/Y → kelipatan
- * 15° → grid 5 cm. Shift = kunci sudut 45°.
- */
-export function extraWallSnap(site: RabSiteModel, floor: number, pos: Map<string, Rect>, columns: Pt[]) {
-  const here = site.rooms.flatMap((r) => {
-    const rc = floorKey(r) === floor ? pos.get(r.id) : undefined;
-    return rc ? [{ r, poly: roomPolyOf(r, rc) }] : [];
-  });
-  const corners = here.flatMap((o) => o.poly);
-  const loose = [...here.flatMap((o) => (o.r.extra_walls || []).flatMap((w) => extraWallPts(w, o.poly))), ...columns];
-  const targets = (own: Pt[]) => [...corners, ...loose.filter((q) => !own.some((v) => Math.hypot(v[0] - q[0], v[1] - q[1]) < 0.05))];
-  return {
-    dot(p: Pt, nb: Pt[], own: Pt[], shift: boolean): { p: Pt; hint: string } {
-      if (shift && nb.length) return { p: snapAngle45(p, nb, 23), hint: 'Kunci sudut 45°' };
-      const prev = nb[0] ?? p;
-      const sn = snapVertex(p, 1, [prev, p, nb[1] ?? prev], targets(own));
-      if (sn.hint.startsWith('Titik')) return { p: sn.p, hint: 'Menempel sudut / kolom' };
-      let best: Pt | null = null;
-      let bd = 0.12;
-      for (const { poly: w } of here)
-        for (let i = 0; i < w.length; i++) {
-          const [a, b] = [w[i], w[(i + 1) % w.length]];
-          const L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1;
-          const t = Math.max(0, Math.min(1, ((sn.p[0] - a[0]) * (b[0] - a[0]) + (sn.p[1] - a[1]) * (b[1] - a[1])) / L2));
-          const q: Pt = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-          const dd = Math.hypot(q[0] - p[0], q[1] - p[1]);
-          if (dd < bd) {
-            bd = dd;
-            best = q;
-          }
-        }
-      return best ? { p: best, hint: 'Menempel dinding' } : { p: sn.p, hint: sn.hint };
-    },
-    move(pts: Pt[], own: Pt[]): { d: Pt; hint: string } {
-      const s = stickFree(pts, targets(own));
-      if (s[0] || s[1]) return { d: s, hint: 'Menempel sudut / kolom' };
-      return { d: [snap(pts[0][0]) - pts[0][0], snap(pts[0][1]) - pts[0][1]], hint: '' };
-    },
-  };
-}
 
 /** Ujung balok dikunci ke kelipatan 45° dari titik awal, panjang kelipatan 5 cm. */
 const snapAngleStepEnd = (from: Pt, p: Pt): Pt => {
@@ -1026,7 +777,47 @@ export function PlanFullscreenEditor({
   // Master Finishing: aset pengganti simbol (registri gambar) + versi untuk menggambar ulang.
   const finishAssets = useFinishAssets();
   const [zoom, setZoom] = useState(1);
+  // Halaman di balik editor tidak ikut digambar (globals.css): dulu ikut memakan memori gambar sampai ubin denah hilang saat digeser.
+  useLayoutEffect(() => {
+    const el = document.documentElement;
+    el.dataset.dwgFull = String(Number(el.dataset.dwgFull || 0) + 1);
+    return () => {
+      const n = Number(el.dataset.dwgFull) - 1;
+      if (n > 0) el.dataset.dwgFull = String(n);
+      else delete el.dataset.dwgFull;
+    };
+  }, []);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  // Selama digeser, letak denah ditulis langsung ke kanvas (sekali per frame); editor baru dirender ulang setelah berhenti.
+  const panLive = useRef(pan);
+  const panBusy = useRef(false);
+  const panRaf = useRef(0);
+  const panRest = useRef(0);
+  const panDraw = useRef<() => void>(() => {});
+  if (!panBusy.current) panLive.current = pan;
+  const movePan = (p: { x: number; y: number }) => {
+    panBusy.current = true;
+    panLive.current = p;
+    if (!panRaf.current)
+      panRaf.current = requestAnimationFrame(() => {
+        panRaf.current = 0;
+        if (panBusy.current) panDraw.current();
+      });
+  };
+  const restPan = () => {
+    window.clearTimeout(panRest.current);
+    panRest.current = 0;
+    if (!panBusy.current) return;
+    panBusy.current = false;
+    setPan(panLive.current);
+  };
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(panRaf.current);
+      window.clearTimeout(panRest.current);
+    },
+    []
+  );
   // Putaran terakhir diingat per perangkat; card di halaman DWG Editor memakai putaran yang sama.
   const [angle, setAngle] = useState(() => savedPlanAngle(rabId));
   useEffect(() => {
@@ -2085,8 +1876,19 @@ export function PlanFullscreenEditor({
     const dxM = dx / (scaleFit * zoom);
     const dyM = dy / (scaleFit * zoom);
     const rad = (-angle * Math.PI) / 180;
-    setPan((p) => ({ x: p.x + dxM * Math.cos(rad) - dyM * Math.sin(rad), y: p.y + dxM * Math.sin(rad) + dyM * Math.cos(rad) }));
+    const p = panLive.current;
+    movePan({ x: p.x + dxM * Math.cos(rad) - dyM * Math.sin(rad), y: p.y + dxM * Math.sin(rad) + dyM * Math.cos(rad) });
+    window.clearTimeout(panRest.current);
+    panRest.current = window.setTimeout(restPan, 140);
   };
+
+  const worldTf = (p: { x: number; y: number }) => `translate(${vb.cx}, ${vb.cy}) scale(${zoom}) rotate(${angle}) translate(${-vb.cx - p.x}, ${-vb.cy - p.y})`;
+  // Popup ruangan & kursor Live menempel di denah: selama ada, setiap geseran tetap dirender penuh.
+  panDraw.current = () => (floatPos || liveSnapshot().peers.length ? setPan(panLive.current) : worldRef.current?.setAttribute('transform', worldTf(panLive.current)));
+  useEffect(() => {
+    if (drag?.kind !== 'pan' && !panRest.current) restPan();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drag?.kind]);
 
   // Ctrl + Scroll untuk zoom in/out kanvas DWG tanpa memicu zoom browser.
   useEffect(() => {
@@ -2873,7 +2675,7 @@ export function PlanFullscreenEditor({
     // Revisi 10 Des malam: klik kiri/kanan mouse tidak lagi menggeser denah (pakai klik roda atau scroll 2 jari).
     if (e.pointerType === 'mouse' && !(editLock && e.button === 0)) return;
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
-    setDrag({ kind: 'pan', startX: e.clientX, startY: e.clientY, panX: pan.x, panY: pan.y });
+    setDrag({ kind: 'pan', startX: e.clientX, startY: e.clientY, panX: panLive.current.x, panY: panLive.current.y });
   };
 
   const beginRoomDown = (e: React.PointerEvent, r: RabRoom) => {
@@ -3325,7 +3127,7 @@ export function PlanFullscreenEditor({
       const rad = (-angle * Math.PI) / 180;
       const wx = dxM * Math.cos(rad) - dyM * Math.sin(rad);
       const wy = dxM * Math.sin(rad) + dyM * Math.cos(rad);
-      setPan({ x: drag.panX - wx, y: drag.panY - wy });
+      movePan({ x: drag.panX - wx, y: drag.panY - wy });
       return;
     }
     if (drag.kind === 'overlay') {
@@ -5954,7 +5756,7 @@ export function PlanFullscreenEditor({
                 } catch {
                   /* abaikan */
                 }
-                setDrag({ kind: 'pan', startX: e.clientX, startY: e.clientY, panX: pan.x, panY: pan.y });
+                setDrag({ kind: 'pan', startX: e.clientX, startY: e.clientY, panX: panLive.current.x, panY: panLive.current.y });
                 return;
               }
               // Mobile 10 Des: sentuhan di objek → geser denah dulu; tahan ±0,4 dtk untuk mengangkat objek.
@@ -5973,7 +5775,7 @@ export function PlanFullscreenEditor({
                   } catch {
                     /* abaikan */
                   }
-                  setDrag({ kind: 'pan', startX: e.clientX, startY: e.clientY, panX: pan.x, panY: pan.y });
+                  setDrag({ kind: 'pan', startX: e.clientX, startY: e.clientY, panX: panLive.current.x, panY: panLive.current.y });
                   const h = { id: e.pointerId, x: e.clientX, y: e.clientY, target: e.target as Element, lifted: false, timer: 0 };
                   h.timer = window.setTimeout(() => {
                     if (holdRef.current !== h) return;
@@ -6034,7 +5836,7 @@ export function PlanFullscreenEditor({
             aria-label={`Editor DWG lantai ${floor}`}
           >
             {lockCss && !canvasMode && <style>{lockCss}</style>}
-            <g ref={worldRef} transform={`translate(${vb.cx}, ${vb.cy}) scale(${zoom}) rotate(${angle}) translate(${-vb.cx - pan.x}, ${-vb.cy - pan.y})`}>
+            <g ref={worldRef} transform={worldTf(panBusy.current ? panLive.current : pan)}>
               {/* 27 Des: tanah paling bawah. Bentuk bangunan dilubangi dari tanah, jadi warna ruangan tetap sama & garis batasnya tidak menimpa bangunan. */}
               {plots2d.length > 0 && (
                 <>

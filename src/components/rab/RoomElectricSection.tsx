@@ -25,7 +25,7 @@ import { cablePrims, cablesOf } from '@/lib/rab/rabCable';
 import { cableItems } from '@/lib/rab/rab3dElec';
 import { LedStripSection } from './LedStripSection';
 import { ledPrims } from '@/lib/rab/rabLed';
-import { renderPrim } from './PlanFullscreenEditor';
+import { renderPrim } from './planPrim';
 
 const Mini3D = dynamic(() => import('./Mini3D').then((m) => m.Mini3D), { ssr: false, loading: () => <div className="grid h-64 place-items-center text-xs text-slate-500">Memuat 3D…</div> });
 

@@ -9,7 +9,7 @@ import { useAppData } from '@/context/AppDataContext';
 import { onRemoteChange } from '@/lib/syncEngine';
 import { useAccessSync } from '@/lib/live/hooks';
 import { onLiveData } from '@/lib/live/session';
-import { ensureDefaultCompanionRules, loadRabData } from '@/lib/rab/rabStore';
+import { ensureDefaultCompanionRules, loadRabData } from '@/lib/rab/rabLoad';
 import { shareRab } from '@/lib/rab/rabSameData';
 import type { RabDataSnapshot } from '@/types/rab';
 

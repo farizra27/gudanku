@@ -84,7 +84,9 @@ export async function loadMyAccount(authUserId: string): Promise<OnlineAccount |
 }
 
 /** Pastikan record users lokal untuk akun ini ada & role/email/status sama dengan server. */
-export async function ensureOwnUserRecord(acc: OnlineAccount, extra: Partial<UserRecord> = {}) {
+/** true bila ada yang ditulis, jadi data di layar perlu dimuat ulang. */
+export async function ensureOwnUserRecord(acc: OnlineAccount, extra: Partial<UserRecord> = {}): Promise<boolean> {
+  let changed = true;
   const existing = await db.users.get(acc.app_user_id);
   if (!existing) {
     await db.users.put({
@@ -105,8 +107,12 @@ export async function ensureOwnUserRecord(acc: OnlineAccount, extra: Partial<Use
     Object.keys(extra).length > 0
   ) {
     await db.users.update(acc.app_user_id, { role: acc.role, email: acc.email, is_active: acc.is_active, ...extra });
+  } else {
+    changed = false;
   }
+  if ((await db.app_meta.get('active_user_id'))?.value === acc.app_user_id) return changed;
   await db.app_meta.put({ key: 'active_user_id', value: acc.app_user_id });
+  return true;
 }
 
 export async function changeMyPassword(newPassword: string) {

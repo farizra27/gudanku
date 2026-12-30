@@ -677,3 +677,11 @@ html[data-ui-scale] .max-h-\[96vh\] { max-height: calc(96vh / var(--gk-ui-zoom, 
 body:has([data-shot]) .gk-feedback-stack {
   display: none !important;
 }
+
+/* Editor DWG layar penuh: halaman di baliknya tidak digambar, jadi tidak pernah tembus ke denah dan tidak memakan memori gambar. */
+html[data-dwg-full] .gk-app {
+  visibility: hidden;
+}
+html[data-dwg-full] .gk-app :is([role='dialog'], [data-over-dwg]) {
+  visibility: visible;
+}

@@ -12,6 +12,7 @@
  * Data Gudangku hanya dibaca dari snapshot; semua tulis lewat rabStore (tabel rab_* saja).
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -63,16 +64,6 @@ import { buildClientOffer, exportClientOfferXlsx, printClientOffer, type ClientO
 import { isItemRow, orderedSheetRows, type PhaseGuessContext } from '@/lib/rab/rabSheet';
 import { MAIN_TAB_ID, fmtDateDmy, isApproved, projectVersions, rabDisplayName, rowTabId, sheetTabs, versionLabel } from '@/lib/rab/rabVersions';
 import { SheetTable, type SheetView } from '@/components/rab/SheetTable';
-import { PhaseToolsBar } from '@/components/rab/PhaseToolsBar';
-import { CopilotPanel } from '@/components/rab/CopilotPanel';
-import { RecapCard } from '@/components/rab/RecapCard';
-import { NegotiationPanel } from '@/components/rab/NegotiationPanel';
-import { GuardrailPanel } from '@/components/rab/GuardrailPanel';
-import { AddendumPanel } from '@/components/rab/AddendumPanel';
-import { RoomsPanel } from '@/components/rab/RoomsPanel';
-import { OfferPdfModal } from '@/components/rab/OfferPdfModal';
-import { VersionCompareModal } from '@/components/rab/VersionCompareModal';
-import { ShoppingPanel } from '@/components/rab/ShoppingPanel';
 import { NotificationBell } from '@/components/TopBarPanels';
 import { OnlineStatusChip } from '@/components/OnlineStatusChip';
 import { RabModal, btnPrimary, btnSecondary, inputCls, rp, selectCls } from '@/components/rab/RabUi';
@@ -81,6 +72,20 @@ import { FollowFrame, LiveAvatars, ShareButton } from '@/components/live/LiveBar
 import { LiveRows } from '@/components/live/LiveRows';
 import { useLive, useLiveSession, useProjectLevel } from '@/lib/live/hooks';
 import { publishMotion } from '@/lib/live/session';
+
+/** Panel tiap halaman dimuat saat dibuka: lembar RAB tidak perlu menunggu mesin denah, dan sebaliknya. */
+const Tunggu = () => <div className="rounded-card border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Memuat…</div>;
+const PhaseToolsBar = dynamic(() => import('@/components/rab/PhaseToolsBar').then((m) => m.PhaseToolsBar), { ssr: false });
+const CopilotPanel = dynamic(() => import('@/components/rab/CopilotPanel').then((m) => m.CopilotPanel), { ssr: false, loading: Tunggu });
+const RecapCard = dynamic(() => import('@/components/rab/RecapCard').then((m) => m.RecapCard), { ssr: false, loading: Tunggu });
+const NegotiationPanel = dynamic(() => import('@/components/rab/NegotiationPanel').then((m) => m.NegotiationPanel), { ssr: false, loading: Tunggu });
+const GuardrailPanel = dynamic(() => import('@/components/rab/GuardrailPanel').then((m) => m.GuardrailPanel), { ssr: false, loading: Tunggu });
+const AddendumPanel = dynamic(() => import('@/components/rab/AddendumPanel').then((m) => m.AddendumPanel), { ssr: false, loading: Tunggu });
+const loadRooms = () => import('@/components/rab/RoomsPanel').then((m) => m.RoomsPanel);
+const RoomsPanel = dynamic(loadRooms, { ssr: false, loading: Tunggu });
+const OfferPdfModal = dynamic(() => import('@/components/rab/OfferPdfModal').then((m) => m.OfferPdfModal), { ssr: false });
+const VersionCompareModal = dynamic(() => import('@/components/rab/VersionCompareModal').then((m) => m.VersionCompareModal), { ssr: false });
+const ShoppingPanel = dynamic(() => import('@/components/rab/ShoppingPanel').then((m) => m.ShoppingPanel), { ssr: false, loading: Tunggu });
 
 type Page = 'LEMBAR' | 'RUANGAN' | 'BELANJA' | 'REKAP' | 'BUDGET' | 'ADDENDUM';
 const shareCls = 'inline-flex h-10 shrink-0 items-center gap-1.5 rounded-control border-[1.5px] border-slate-200 bg-white px-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 [&>svg]:h-4 [&>svg]:w-4 max-lg:[&>span]:hidden';
@@ -102,6 +107,11 @@ export default function RabWorksheetPage() {
   const { railOpen, toggleRail, wideNav } = useShell();
   /** Dari halaman DWG Editor: 1 = langsung editor layar penuh, 0 = Ruangan & Ukuran. */
   const dwg = useSearchParams().get('dwg');
+  // Halaman Ruangan & Ukuran disiapkan setelah lembar tampil, supaya terbuka tanpa menunggu unduhan.
+  useEffect(() => {
+    const t = window.setTimeout(() => void loadRooms().catch(() => undefined), 2500);
+    return () => window.clearTimeout(t);
+  }, []);
   // Tombol Simpan tergulung ke balik top bar: ikon Simpan muncul di bar cari yang menempel.
   const [saveBtn, setSaveBtn] = useState<HTMLButtonElement | null>(null);
   const [saveGone, setSaveGone] = useState(false);

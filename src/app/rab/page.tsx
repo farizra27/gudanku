@@ -1,6 +1,7 @@
 'use client';
 
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { AlertTriangle, ArrowRight, ArrowUpDown, BadgeCheck, FilePlus2, KeyRound, Layers, Library, Pencil, PencilRuler, Search, TrendingDown, TrendingUp, X } from 'lucide-react';
@@ -8,27 +9,29 @@ import { useAppData } from '@/context/AppDataContext';
 import { useRabData } from '@/context/RabDataContext';
 import { computeTotals, normalizeWorkName } from '@/lib/rab/rabCalc';
 import { isItemRow } from '@/lib/rab/rabSheet';
-import { NewRabModal } from '@/components/rab/NewRabModal';
-import { ImportExcelModal } from '@/components/rab/ImportExcelModal';
-import { CompanionRulesModal } from '@/components/rab/CompanionRulesModal';
 import { ActionHub, BudgetHero, RecentActivity } from '@/components/rab/RabHomeTop';
-import { PriceLibraryModal } from '@/components/rab/PriceLibraryModal';
 import { recentActivity } from '@/lib/rab/rabActivity';
 import { btnSecondary, pct, rp } from '@/components/rab/RabUi';
 import { isApproved, primaryVersion, projectVersions, rabDisplayName } from '@/lib/rab/rabVersions';
 import { PatchTeaser } from '@/components/PatchTeaser';
-import { EditProjectModal } from '@/components/ProjectDetailModals';
 import { ORIGIN_LABEL, projectOrigin } from '@/lib/projectShare';
 import { useAccessMap, useAccessVersion } from '@/lib/live/hooks';
 import { effectiveAccess, levelOf, type AccessMap } from '@/lib/live/access';
 import { AccessBadge } from '@/components/live/AccessPicker';
-import { OwnerAccessModal } from '@/components/live/OwnerAccessModal';
-import { ShareModal } from '@/components/live/ShareModal';
 import { isOwnerLike } from '@/lib/roles';
 import { DistrictOptions } from '@/components/DistrictSelect';
 import { districtOf, ownerCategories, ownerKey, storeysOf } from '@/lib/projectFacets';
 import type { ProjectRecord } from '@/types/database';
 import type { RabHeader } from '@/types/rab';
+
+// Jendela pop-up baru dimuat saat dibuka, supaya halaman ini ringan.
+const NewRabModal = dynamic(() => import('@/components/rab/NewRabModal').then((m) => m.NewRabModal));
+const ImportExcelModal = dynamic(() => import('@/components/rab/ImportExcelModal').then((m) => m.ImportExcelModal));
+const CompanionRulesModal = dynamic(() => import('@/components/rab/CompanionRulesModal').then((m) => m.CompanionRulesModal));
+const PriceLibraryModal = dynamic(() => import('@/components/rab/PriceLibraryModal').then((m) => m.PriceLibraryModal));
+const EditProjectModal = dynamic(() => import('@/components/ProjectDetailModals').then((m) => m.EditProjectModal));
+const OwnerAccessModal = dynamic(() => import('@/components/live/OwnerAccessModal').then((m) => m.OwnerAccessModal));
+const ShareModal = dynamic(() => import('@/components/live/ShareModal').then((m) => m.ShareModal));
 
 type RabStatusLabel = 'Belum Ada RAB' | 'Sedang Dikerjakan' | 'Disetujui' | 'Ada Addendum';
 

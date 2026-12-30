@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { KASKU_HOME, isKaskuOnlyRole, isLogoutRequest } from '@/lib/roles';
 import {
   getActiveUser,
@@ -108,19 +108,38 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     }, durationMs);
   }, []);
 
-  const reload = useCallback(async () => {
-    // Update 2 Des 2026: unit di dalam Unit Set ikut lokasi induknya (misal setelah transfer / Cross-Check)
-    try {
-      await syncSetChildrenLocations();
-    } catch {
-      /* jangan blokir pemuatan data */
-    }
-    const data = await loadFullSnapshot();
-    setSnapshot(data);
-    setLoading(false);
+  // Memuat data membaca ±28 MB foto dari penyimpanan HP. Permintaan yang datang saat pemuatan berjalan digabung
+  // menjadi satu pemuatan berikutnya, supaya tetap mendapat data yang baru saja ditulis.
+  const loadRun = useRef<{ now: Promise<void>; next: Promise<void> | null } | null>(null);
+  const reload = useCallback((): Promise<void> => {
+    const load = async () => {
+      let data = await loadFullSnapshot();
+      // Update 2 Des 2026: unit di dalam Unit Set ikut lokasi induknya (misal setelah transfer / Cross-Check)
+      try {
+        if (await syncSetChildrenLocations(data.asset_units)) data = await loadFullSnapshot();
+      } catch {
+        /* jangan blokir pemuatan data */
+      }
+      setSnapshot(data);
+      setLoading(false);
+    };
+    const start = (): Promise<void> => {
+      const run = { now: load(), next: null as Promise<void> | null };
+      loadRun.current = run;
+      const done = () => {
+        if (loadRun.current === run) loadRun.current = null;
+      };
+      run.now.then(done, done);
+      return run.now;
+    };
+    const cur = loadRun.current;
+    if (!cur) return start();
+    cur.next ??= cur.now.then(start, start);
+    return cur.next;
   }, []);
 
-  const refreshAuth = useCallback(async () => {
+  // `loaded`: data baru saja dimuat (saat aplikasi dibuka), jadi cukup dimuat lagi bila akun mengubah sesuatu.
+  const refreshAuth = useCallback(async (loaded?: boolean) => {
     if (!onlineMode) return;
     try {
       const sessionUser = await getSessionUser();
@@ -164,14 +183,14 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       // Notulen 7: HP baru langsung memakai ukuran font akun dari app_accounts bila record lokal belum punya
       const localUser = await (await import('@/lib/dexieDb')).db.users.get(acc.app_user_id);
       // Notulen 8.1: begitu juga tema (theme_mode)
-      await ensureOwnUserRecord(acc, {
+      const changed = await ensureOwnUserRecord(acc, {
         ...(!localUser?.font_scale && acc.font_scale ? { font_scale: acc.font_scale } : {}),
         ...(!localUser?.theme_mode && acc.theme_mode ? { theme_mode: acc.theme_mode } : {}),
       });
       setSyncSession(acc.auth_user_id);
       startSyncLoop();
       setAuthStatus('ready');
-      await reload();
+      if (changed || loaded !== true) await reload();
       void runSyncCycle();
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : String(err));
@@ -190,7 +209,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (onlineMode) installSyncHooks();
-    void reload().then(() => (onlineMode ? refreshAuth() : undefined));
+    void reload().then(() => (onlineMode ? refreshAuth(true) : undefined));
   }, [reload, refreshAuth, onlineMode]);
 
   useEffect(() => {
