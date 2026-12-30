@@ -7,6 +7,7 @@ import { finishFromType, parapetMatOf, railingTypes, resolveFinish } from '@/lib
 import { RoomRailingSection } from './FinishingPanel';
 import { OpeningDragBody, OpeningGrip, type OpeningDrag } from './OpeningDrop';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { RoomThumb, roomShots } from './RoomThumb';
 import { ArrowDown, ArrowLeftRight, ArrowUp, BrickWall, Building2, Check, Copy, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, DraftingCompass, Eye, EyeOff, Fence, Home, Info, Layers, LibraryBig, ShowerHead, Lightbulb, PaintRoller, PanelTopDashed, SquareDashedBottom, Triangle, PencilLine, Plus, Spline, Trash2, TrendingDown, X } from 'lucide-react';
 import { RoomToolTabs } from './RoomToolTabs';
 import { OpeningThumb } from './CardThumbs';
@@ -988,6 +989,9 @@ export function RoomsListSection({
       </label>
     );
 
+  /** Halaman Ruangan & Ukuran saja; di panel Editor DWG denahnya sudah terlihat di sebelahnya. */
+  const shots = useMemo(() => (compact || soloId ? null : roomShots(site)), [compact, soloId, site]);
+
   const collapsedRoom = (r: RabRoom, idx: number, count: number) => {
     const q = roomQty(r, site);
     // Notulen 02 (C): Edit & Hapus di menu hamburger (layar lebar) atau di bawah data (≤ 1920 px); ikon Print dihapus
@@ -1016,6 +1020,7 @@ export function RoomsListSection({
               </button>
             </div>
           )}
+          {shots?.get(r.id) && <RoomThumb shot={shots.get(r.id)!} name={r.name} />}
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm font-semibold text-slate-900">{r.name}</div>
             <div className="text-xs tabular-nums text-slate-500">
