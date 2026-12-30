@@ -705,8 +705,10 @@ export const PUSTAKA: Pustaka[] = [
 
   ...list('berbagi', [
     ['pdf', 'Unduh PDF dan DXF', 'Mencetak denah atau membukanya di AutoCAD.', { logic: ['PDF: A3 mendatar, satu halaman per lantai, dengan pilihan isi yang disembunyikan.', 'DXF: dalam milimeter dan terbagi per layer.'], go: { do: 'pdf' }, kw: 'cetak print autocad', rel: ['gambar-kerja'] }],
-    ['gambar-kerja', 'Gambar Kerja', 'PDF berkop dan berskala: denah, tampak, potongan, listrik, dan detail kusen.', {
-      logic: ['Kertas A3 atau A4 mendatar, skala otomatis atau dipilih.', 'Isi kop tersimpan di RAB.', 'Ruangan yang disembunyikan di layar tetap digambar.'], go: { do: 'work' }, kw: 'shop drawing kop skala', rel: ['tampak', 'tabel-kusen'],
+    ['gambar-kerja', 'Gambar Kerja', 'PDF berkop dan berskala, dari daftar gambar sampai jadwal bahan, semuanya dibaca dari denah yang sama.', {
+      how: ['Buka menu Unduh, pilih *Gambar Kerja*.', 'Centang bagian atau lembar yang diperlukan, lalu isi kop.', 'Tekan *Unduh gambar kerja*.'],
+      logic: ['Kertas A3 atau A4 mendatar, skala otomatis atau dipilih.', 'Lembar hanya dibuat bila isinya ada di denah: tanpa tangga berarti tanpa lembar tangga.', 'Nomor gambar urut per bagian (ARS-01, ARS-02, dan seterusnya) dan bergeser sendiri bila lembarnya bertambah.', 'Status bawaannya DRAF sampai Anda menggantinya.', 'Isi kop dan pilihan lembar tersimpan di RAB.', 'Ruangan yang disembunyikan di layar tetap digambar.'],
+      note: ['Bahan yang belum dipilih di denah ditulis apa adanya di lembarnya.'], go: { do: 'work' }, kw: 'shop drawing kop skala', rel: ['tampak', 'tabel-kusen'],
     }],
     ['unduh-3d', 'Unduh 3D untuk SketchUp dan Blender', 'Seluruh rumah sebagai file 3D dalam meter.', { logic: ['GLB: untuk Blender dan SketchUp 2024 ke atas, dengan tekstur, warna, dan titik lampu.', 'DAE: untuk SketchUp versi lama, warna saja.'], go: { do: 'exp3d' }, kw: 'glb dae export' }],
     ['screenshot', 'Mode Screenshot', 'Menyembunyikan semua menu supaya layar bisa difoto bersih.', { how: ['Buka menu Unduh, pilih *Mode Screenshot*. Di HP ada di menu titik tiga.', 'Geser dan zoom seperlunya, lalu ambil gambar layar.', 'Tekan Esc atau ketuk layar, lalu *Selesai*.'], logic: ['Denah tidak bisa diedit selama mode ini.'], go: { do: 'shot' }, kw: 'tangkapan layar bersih', rel: ['render'] }],

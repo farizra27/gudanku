@@ -98,7 +98,7 @@ const FEATURES: SearchHit[] = [
   F('Ringkasan pipa & aksesoris', 'Pemipaan', { tab: 'pipe', find: 'Ringkasan' }, 'panjang pipa knee tee valve batang'),
   F('Tipe Unit', 'Sidebar', { tab: 'units' }, 'duplikat kos kontrakan multi unit'),
   F('Unduh PDF denah', 'Top bar', { do: 'pdf' }, 'cetak print export download'),
-  F('Gambar kerja berkop', 'Top bar', { do: 'work' }, 'tampak potongan lembar kop skala pdf'),
+  F('Gambar kerja berkop', 'Top bar', { do: 'work' }, 'tampak potongan lembar kop skala pdf daftar gambar denah atap penutup lantai rencana plafon detail tangga tipe dinding jadwal bahan status revisi'),
   F('Ekspor 3D (SketchUp / Blender)', 'Top bar', { do: 'exp3d' }, 'export obj glb dae'),
   F('Tampilan 2D', 'Kanvas', { do: 'view2d' }, 'denah plan'),
   F('Tampilan 3D', 'Kanvas', { do: 'view3d' }, 'realistis render foto dicat matahari'),

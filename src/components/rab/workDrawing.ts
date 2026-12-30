@@ -26,11 +26,11 @@ import { cornerRows } from '@/lib/rab/rabCornerGlass';
 import { cmOf, HAND_NOTE, matLabel, mirrorNote, modelLabel, openingRows, placeSummary, sillSummary, swingSummary } from '@/lib/rab/rabOpeningTable';
 import { makeUnionEdges } from './dwg3dEdges';
 import { geomOf, meshLines } from './dwg3dGeom';
+import { SHEET_KINDS, SHEET_LABEL, SHEETS, GROUP_LABEL, type SheetGroup, type SheetKind } from './workSheetKinds';
+import { buildingData, ceilingFigs, finishTable, floorPlanFigs, roofFig, stairFigs, wallFigs } from './workSheetArs';
+import { beside, cm, dimChain, f2, fitScale, GAP, GREY, hexRgb, INK, kop, lev, levelMark, line, pack, PAPER, primOps, tableFigs, text, usable, wrap, type Fig, type Row, type Sheet } from './workSheetKit';
 
-export type SheetKind = 'DENAH' | 'TAMPAK' | 'POTONGAN' | 'LISTRIK' | 'KUSEN' | 'TABEL';
-export const SHEET_LABEL: Record<SheetKind, string> = { DENAH: 'Denah', TAMPAK: 'Tampak', POTONGAN: 'Potongan', LISTRIK: 'Denah listrik', KUSEN: 'Detail kusen', TABEL: 'Tabel pintu & jendela' };
-export const SHEET_KINDS = Object.keys(SHEET_LABEL) as SheetKind[];
-export const SCALES = [10, 20, 25, 50, 75, 100, 125, 150, 200, 250, 300, 400, 500];
+export { SHEET_KINDS, SHEET_LABEL, type SheetKind };
 /** Tampak Depan = sisi fasad. */
 export const orthoLabel = (site: RabSiteModel, v: OrthoView) => `Tampak ${sideName(facadeOf(site), v)} (${trueName(site, v)})`;
 
@@ -43,17 +43,6 @@ export interface WorkDrawingOpts {
   /** Perabot di denah & potongan. */
   furn: boolean;
 }
-
-const INK: Rgb = [15, 23, 42];
-const GREY: Rgb = [100, 116, 139];
-const BLUE: Rgb = [2, 132, 199];
-const hexRgb = (c: string): Rgb => {
-  const n = parseInt(c.replace('#', ''), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-};
-const f2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const lev = (v: number) => (Math.abs(v) < 0.005 ? '±0,00' : `${v > 0 ? '+' : '-'}${f2(Math.abs(v))}`);
-const cm = (v: number) => String(Math.round(v * 100));
 
 // ---------------------------------------------------------------- model 3D → benda proyeksi
 
@@ -110,53 +99,6 @@ export function sceneOf(m: Model3, furn: boolean, section: boolean): OrthoItem[]
   const union = makeUnionEdges(list);
   const body = new Set<Item3['kind']>(['WALL', 'COLUMN', 'BEAM', 'KUDA', 'FLOOR']);
   return list.map((it) => toOrtho(it, body.has(it.kind) || it.sub === 'PARAPET' ? union : null, section)).filter((x): x is OrthoItem => !!x);
-}
-
-// ---------------------------------------------------------------- satu gambar di lembar
-
-interface Fig {
-  title: string;
-  /** Ukuran di kertas (mm) tanpa judul. */
-  w: number;
-  h: number;
-  scale: number | null;
-  draw: (x: number, y: number) => SheetOp[];
-  note?: string;
-}
-
-const line = (x1: number, y1: number, x2: number, y2: number, w = 0.13, c: Rgb = INK, dash?: number[]): SheetOp => ({ t: 'line', x1, y1, x2, y2, w, c, dash });
-const text = (x: number, y: number, h: number, s: string, o: Partial<Extract<SheetOp, { t: 'text' }>> = {}): SheetOp => ({ t: 'text', x, y, h, s, c: INK, ...o });
-
-/** Garis ukuran mendatar / tegak dengan tanda miring di tiap titik; angka dalam cm. */
-function dimChain(pts: number[], at: number, dir: 'H' | 'V', unit: number, from?: number): SheetOp[] {
-  const out: SheetOp[] = [];
-  const P = [...pts].sort((a, b) => a - b).filter((v, i, a) => !i || v - a[i - 1] > 0.05);
-  if (P.length < 2) return out;
-  const seg = (a: number, b: number, c: number, d: number, w = 0.1) => out.push(dir === 'H' ? line(a, b, c, d, w, BLUE) : line(b, a, d, c, w, BLUE));
-  seg(P[0], at, P[P.length - 1], at);
-  P.forEach((p) => {
-    seg(p - 0.8, at + 0.8, p + 0.8, at - 0.8, 0.2);
-    if (from != null) seg(p, at + (from > at ? 0.8 : -0.8), p, from, 0.06);
-  });
-  for (let i = 0; i + 1 < P.length; i++) {
-    const L = P[i + 1] - P[i];
-    const s = cm(L / unit);
-    const h = Math.min(1.8, L / (s.length * 0.9));
-    if (h < 0.9) continue;
-    const m = (P[i] + P[i + 1]) / 2;
-    out.push(dir === 'H' ? text(m, at - 0.7, h, s, { align: 'C', c: BLUE }) : text(at - 0.7, m, h, s, { align: 'C', c: BLUE, rot: -90 }));
-  }
-  return out;
-}
-
-/** Tanda elevasi: segitiga + tinggi + keterangan, garis putus-putus ke arah gambar. */
-function levelMark(x0: number, x1: number, y: number, v: number, label: string): SheetOp[] {
-  return [
-    line(x0, y, x1, y, 0.08, GREY, [2, 1]),
-    { t: 'poly', pts: [[x1 + 1, y], [x1 + 3, y - 2], [x1 - 1, y - 2]], w: 0.13, c: INK, closed: true },
-    text(x1 + 4, y - 0.4, 2, lev(v), { bold: true }),
-    text(x1 + 4, y + 2.2, 1.5, label, { c: GREY, max: 21 }),
-  ];
 }
 
 /** Elevasi sama dengan label EL di denah: ±0,00 = muka tanah. */
@@ -221,29 +163,10 @@ function orthoFig(title: string, r: OrthoResult, scale: number, lv: Levels, o: {
 
 // ---------------------------------------------------------------- denah
 
-const PLAN_W: Partial<Record<Prim['layer'], number>> = { DINDING: 0.3, PINTU: 0.18, JENDELA: 0.18, DIMENSI: 0.09, AS: 0.09, FURNITUR: 0.09, KABEL: 0.13, LISTRIK: 0.18 };
 const ELEC_ONLY = new Set<Prim['layer']>(['LISTRIK', 'KABEL']);
 /** Lapisan yang bukan bagian denah arsitektur. */
 const PLAN_OFF = new Set<Prim['layer']>(['LISTRIK', 'KABEL', 'PIPA', 'SANITASI', 'PLINT', 'PLAFON', 'AS', 'KOLOM', 'PONDASI', 'SLOOF', 'BALOK', 'RING', 'GANTUNG', 'VEGETASI', 'KENDARAAN', 'JALAN', 'CATATAN']);
 const ELEC_BASE = new Set<Prim['layer']>(['DINDING', 'PINTU', 'JENDELA', 'TEKS', 'TANGGA']);
-
-function primOps(prims: Prim[], X: (x: number) => number, Y: (y: number) => number, k: number, color: (p: Prim) => Rgb): SheetOp[] {
-  const out: SheetOp[] = [];
-  for (const p of prims) {
-    const c = color(p);
-    const w = (PLAN_W[p.layer] ?? 0.13) * (p.k === 'L' && p.w ? Math.max(0.6, p.w) : 1);
-    if (p.k === 'L') out.push(line(X(p.x1), Y(p.y1), X(p.x2), Y(p.y2), w, c));
-    else if (p.k === 'A') {
-      const n = Math.max(8, Math.ceil(Math.abs(p.a1 - p.a0) / 10));
-      out.push({ t: 'poly', pts: Array.from({ length: n + 1 }, (_, i): [number, number] => { const a = ((p.a0 + ((p.a1 - p.a0) * i) / n) * Math.PI) / 180; return [X(p.cx + p.r * Math.cos(a)), Y(p.cy + p.r * Math.sin(a))]; }), w, c });
-    } else {
-      const h = Math.max(1.1, Math.min(3, p.h * k * 0.72));
-      const a = ((p.rot || 0) * Math.PI) / 180;
-      out.push(text(X(p.x) - Math.sin(a) * h * 0.45, Y(p.y) + Math.cos(a) * h * 0.45, h, p.text, { align: 'C', rot: p.rot, c }));
-    }
-  }
-  return out;
-}
 
 /** Rantai ukuran di luar bangunan saja, supaya isi ruangan tetap terbaca. */
 const PLAN_DIMS: DimMode[] = ['INTERSECTION', 'BUILDING'];
@@ -520,20 +443,6 @@ function openingTableFigs(site: RabSiteModel, paper: keyof typeof PAPER): Fig[] 
   return out;
 }
 
-function wrap(s: string, w: number, h: number): string[] {
-  const out: string[] = [];
-  let cur = '';
-  for (const p of s.split(' ')) {
-    const n = cur ? `${cur} ${p}` : p;
-    if (cur && textWidth(n, h) > w) {
-      out.push(cur);
-      cur = p;
-    } else cur = n;
-  }
-  if (cur) out.push(cur);
-  return out;
-}
-
 // ---------------------------------------------------------------- legenda listrik
 
 function elecLegend(site: RabSiteModel, floor: number): Fig | null {
@@ -582,184 +491,108 @@ function elecLegend(site: RabSiteModel, floor: number): Fig | null {
   };
 }
 
-// ---------------------------------------------------------------- susunan lembar
-
-const PAPER = { A3: { w: 420, h: 297, kop: 62 }, A4: { w: 297, h: 210, kop: 50 } } as const;
-const EDGE = 8;
-const GAP = 10;
-const TITLE_H = 11;
-
-const usable = (p: keyof typeof PAPER) => ({ w: PAPER[p].w - EDGE * 2 - PAPER[p].kop - 8, h: PAPER[p].h - EDGE * 2 - 8 });
-
-/** Skala terbesar (gambar paling besar) yang tiap gambarnya masih muat di satu lembar. */
-function fitScale(make: (s: number) => Fig[], paper: keyof typeof PAPER, from: number, fixed?: number): { figs: Fig[]; scale: number } {
-  const U = usable(paper);
-  let last: { figs: Fig[]; scale: number } | null = null;
-  for (const s of SCALES.filter((v) => v >= (fixed ?? from))) {
-    const figs = make(s);
-    last = { figs, scale: s };
-    if (figs.every((g) => g.w <= U.w && g.h + (g.title ? TITLE_H : 0) <= U.h)) return last;
-  }
-  return last ?? { figs: [], scale: from };
-}
-
-interface Sheet {
-  title: string;
-  scales: number[];
-  ops: SheetOp[];
-}
-/** Susun gambar dari kiri ke kanan, lalu baris berikutnya, lalu lembar berikutnya. */
-function pack(title: string, figs: Fig[], paper: keyof typeof PAPER): Sheet[] {
-  const U = usable(paper);
-  const pages: { f: Fig; x: number; y: number }[][] = [];
-  let cur: { f: Fig; x: number; y: number }[] = [];
-  let [x, y, row] = [0, 0, 0];
-  const H = (g: Fig) => g.h + (g.title ? TITLE_H : 0);
-  for (const g of figs) {
-    if (x > 0 && x + g.w > U.w + 0.01) [x, y, row] = [0, y + row + GAP * 0.6, 0];
-    if (cur.length && y + H(g) > U.h + 0.01) {
-      pages.push(cur);
-      cur = [];
-      [x, y, row] = [0, 0, 0];
-    }
-    cur.push({ f: g, x, y });
-    x += g.w + GAP;
-    row = Math.max(row, H(g));
-  }
-  if (cur.length) pages.push(cur);
-  return pages.map((p, i) => {
-    const [w, h] = [Math.max(...p.map((q) => q.x + q.f.w)), Math.max(...p.map((q) => q.y + H(q.f)))];
-    const [ox, oy] = [EDGE + 4 + Math.max(0, (U.w - w) / 2), EDGE + 4 + Math.max(0, (U.h - h) / 2)];
-    const ops: SheetOp[] = [];
-    for (const q of p) {
-      ops.push(...q.f.draw(ox + q.x, oy + q.y));
-      if (!q.f.title) continue;
-      const [cx, ty] = [ox + q.x + q.f.w / 2, oy + q.y + q.f.h + 5];
-      const tw = Math.max(textWidth(q.f.title, 3, true), 26);
-      ops.push(text(cx, ty, 3, q.f.title, { bold: true, align: 'C' }), line(cx - tw / 2 - 2, ty + 1.4, cx + tw / 2 + 2, ty + 1.4, 0.35));
-      if (q.f.scale) ops.push(text(cx, ty + 4.6, 1.9, `Skala 1 : ${q.f.scale}`, { align: 'C' }));
-    }
-    return { title: pages.length > 1 ? `${title} (${i + 1}/${pages.length})` : title, scales: [...new Set(p.map((q) => q.f.scale).filter((s): s is number => !!s))], ops };
-  });
-}
-
-/** Bingkai & kop di sisi kanan lembar. */
-function kop(paper: keyof typeof PAPER, s: Sheet, no: number, total: number, name: string, ws: RabWorkSheet, date: string): SheetOp[] {
-  const P = PAPER[paper];
-  const [x0, y0, x1, y1] = [EDGE, EDGE, P.w - EDGE, P.h - EDGE];
-  const kx = x1 - P.kop;
-  const ops: SheetOp[] = [
-    { t: 'poly', pts: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], w: 0.6, c: INK, closed: true },
-    line(kx, y0, kx, y1, 0.6),
-  ];
-  const W = P.kop - 6;
-  let y = y0;
-  const cell = (label: string, val: string, h: number, big = 2.4, bold = true, lines = 2) => {
-    ops.push(text(kx + 3, y + 4, 1.5, label, { c: GREY }));
-    wrap(val || '-', W, big).slice(0, lines).forEach((t, i) => ops.push(text(kx + 3, y + 6.4 + big + i * big * 1.55, big, t, { bold, max: W })));
-    y += h;
-    ops.push(line(kx, y, x1, y, 0.25));
-  };
-  ops.push(text(kx + P.kop / 2, y + 9, 3.6, ws.company || 'GAMBAR KERJA', { bold: true, align: 'C', max: W }));
-  if (ws.company) ops.push(text(kx + P.kop / 2, y + 14, 1.8, 'GAMBAR KERJA', { align: 'C', c: GREY }));
-  y += 18;
-  ops.push(line(kx, y, x1, y, 0.25));
-  const small = paper === 'A4';
-  cell('NAMA PROYEK', name, small ? 20 : 24, small ? 2.4 : 3, true, 3);
-  cell('PEMILIK', ws.owner || '', small ? 13 : 16);
-  cell('LOKASI', ws.location || '', small ? 16 : 20, 2, false, 3);
-  // Ruang kosong untuk catatan / revisi.
-  const foot = small ? 92 : 112;
-  ops.push(text(kx + 3, y + 4, 1.5, 'CATATAN', { c: GREY }));
-  ['Semua ukuran dalam cm, elevasi dalam m.', 'Ukuran di lapangan diperiksa ulang', 'sebelum pekerjaan dimulai.'].forEach((t, i) => ops.push(text(kx + 3, y + 8.4 + i * 3, 1.6, t, { max: W })));
-  y = y1 - foot;
-  ops.push(line(kx, y, x1, y, 0.25));
-  cell('JUDUL GAMBAR', s.title, small ? 20 : 24, small ? 2.6 : 3.2, true, 3);
-  cell('SKALA', s.scales.length ? s.scales.map((v) => `1 : ${v}`).join(', ') : '-', small ? 13 : 15);
-  cell('TANGGAL', date, small ? 13 : 15, 2.2, false);
-  const half = P.kop / 2;
-  const h2 = small ? 22 : 28;
-  ops.push(text(kx + 3, y + 4, 1.5, 'DIGAMBAR', { c: GREY }), text(kx + half + 3, y + 4, 1.5, 'DIPERIKSA', { c: GREY }));
-  ops.push(text(kx + 3, y + h2 - 3, 1.9, ws.drawn || '', { max: half - 6 }), text(kx + half + 3, y + h2 - 3, 1.9, ws.checked || '', { max: half - 6 }));
-  ops.push(line(kx + half, y, kx + half, y + h2, 0.25));
-  y += h2;
-  ops.push(line(kx, y, x1, y, 0.25));
-  ops.push(text(kx + 3, y + 4, 1.5, 'NO. LEMBAR', { c: GREY }), text(kx + P.kop / 2, y1 - (small ? 7 : 9), small ? 6 : 7.5, `${String(no).padStart(2, '0')} / ${String(total).padStart(2, '0')}`, { bold: true, align: 'C' }));
-  return ops;
-}
-
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
-export async function workDrawingPdf(full: RabSiteModel, name: string, o: WorkDrawingOpts, onStep?: (s: string) => void): Promise<{ bytes: Uint8Array; sheets: string[] }> {
+export interface WorkDrawingOut {
+  bytes: Uint8Array;
+  /** Nomor gambar + judul tiap lembar, urut. */
+  sheets: string[];
+}
+
+export async function workDrawingPdf(full: RabSiteModel, name: string, o: WorkDrawingOpts, onStep?: (s: string) => void): Promise<WorkDrawingOut> {
   // Gambar kerja selalu lengkap: ruangan yang disembunyikan di layar atau dari ekspor tetap digambar.
   const site: RabSiteModel = { ...full, rooms: full.rooms.map((q) => ({ ...q, view_hidden: undefined, export_hidden: undefined })) };
   const paper = o.ws.paper ?? 'A3';
+  const U = usable(paper);
+  const th = paper === 'A4' ? 1.75 : 2.1;
   const fixed = o.ws.scale;
-  const sheets: Sheet[] = [];
   const floors = floorsOf(site);
   const has = (k: SheetKind) => o.kinds.includes(k);
-  const step = async (s: string) => {
-    onStep?.(s);
-    await tick();
-  };
   const cuts = cutsOf(site, o.ws);
-  if (has('DENAH')) {
-    await step('Denah');
-    const r = fitScale((s) => floors.map((f) => planFig(site, f, s, o, false, has('POTONGAN') ? cuts : null)), paper, 50, fixed);
-    sheets.push(...pack('Denah', r.figs, paper));
-  }
   const model = has('TAMPAK') || has('POTONGAN') || has('KUSEN') ? buildModel3(site, { plaster: true, show: { kolom: true, balok: true, ring: true, gantung: true, cakar: true, sloof: true } }) : null;
   const lv = model ? levelsOf(site, model) : null;
-  if (has('TAMPAK') && model && lv) {
-    await step('Tampak');
-    const scene = sceneOf(model, false, false);
-    const res: [OrthoView, OrthoResult][] = [];
-    for (const v of ['S', 'U', 'T', 'B'] as OrthoView[]) {
-      res.push([v, orthoDraw(scene, v, { zMin: lv.ground - 0.01 })]);
-      await tick();
-    }
-    // Lebar bangunan = tepi luar ruangan lantai terbawah.
-    const pos = layoutSite(site);
-    const pts = site.rooms.filter((q) => pos.get(q.id)).flatMap((q) => roomPolyOf(q, pos.get(q.id)!));
-    const outer = (v: OrthoView) => {
-      const h = pts.map((p) => p[0] * VIEW_AXES[v].u[0] + p[1] * VIEW_AXES[v].u[1]);
-      return [Math.min(...h), Math.max(...h)];
+  const fit = (title: string, make: (s: number) => Fig[], from: number, fx?: number): Sheet[] => {
+    const r = fitScale(make, paper, from, fx);
+    return r.figs.length ? pack(title, r.figs, paper) : [];
+  };
+
+  /** Pembuat tiap jenis lembar; hasil kosong = isinya tidak ada di denah, jadi lembarnya tidak dibuat. */
+  const MAKE: Record<Exclude<SheetKind, 'DAFTAR'>, () => Sheet[] | Promise<Sheet[]>> = {
+    DENAH: () => fit('Denah', (s) => floors.map((f) => planFig(site, f, s, o, false, has('POTONGAN') ? cuts : null)), 50, fixed),
+    ATAP: () => fit('Denah Atap', (s) => roofFig(site, s), 50, fixed),
+    TAMPAK: async () => {
+      const scene = sceneOf(model!, false, false);
+      const res: [OrthoView, OrthoResult][] = [];
+      for (const v of ['S', 'U', 'T', 'B'] as OrthoView[]) {
+        res.push([v, orthoDraw(scene, v, { zMin: lv!.ground - 0.01 })]);
+        await tick();
+      }
+      // Lebar bangunan = tepi luar ruangan lantai terbawah.
+      const pos = layoutSite(site);
+      const pts = site.rooms.filter((q) => pos.get(q.id)).flatMap((q) => roomPolyOf(q, pos.get(q.id)!));
+      const outer = (v: OrthoView) => {
+        const h = pts.map((p) => p[0] * VIEW_AXES[v].u[0] + p[1] * VIEW_AXES[v].u[1]);
+        return [Math.min(...h), Math.max(...h)];
+      };
+      return fit('Tampak', (s) => res.map(([v, q]) => orthoFig(orthoLabel(site, v), q, s, lv!, { shade: o.shade, section: false, grids: outer(v) })), 50, fixed);
+    },
+    POTONGAN: () => {
+      const scene = sceneOf(model!, o.furn, true);
+      const mk = (v: 'T' | 'S', at: number) => ({ r: orthoDraw(scene, v, { cut: at }), a: alongCut(site, model!, v, at) });
+      const [A, B] = [mk('T', cuts.x), mk('S', cuts.y)];
+      return fit('Potongan', (s) => [orthoFig('Potongan A - A', A.r, s, lv!, { shade: o.shade, section: true, ...A.a }), orthoFig('Potongan B - B', B.r, s, lv!, { shade: o.shade, section: true, ...B.a })], 50, fixed);
+    },
+    LANTAI: () => fit('Penutup Lantai', (s) => floorPlanFigs(site, s), 50, fixed),
+    PLAFON: () => fit('Rencana Plafon', (s) => ceilingFigs(site, s), 50, fixed),
+    KUSEN: () => fit('Detail Kusen', (s) => kusenFigs(site, model!, s, o), 25),
+    TABEL: () => pack('Tabel Pintu & Jendela', openingTableFigs(site, paper), paper),
+    TANGGA: () => fit('Detail Tangga', (s) => stairFigs(site, s), 25),
+    DINDING: () => fit('Tipe Dinding', (s) => wallFigs(site, s), 100, fixed),
+    BAHAN: () => pack('Jadwal Bahan', finishTable(site, U, th), paper),
+    LISTRIK: () => {
+      const fl = floors.filter((f) => allLamps(site, f).length || allElec(site, f).length);
+      // Denah + keterangannya selalu berpasangan di lembar yang sama.
+      return fit('Denah Listrik', (s) => fl.map((f): Fig => beside(planFig(site, f, s, o, true, null), elecLegend(site, f))), 50, fixed);
+    },
+  };
+
+  const done: { g: SheetGroup; s: Sheet }[] = [];
+  for (const d of SHEETS) {
+    if (d.k === 'DAFTAR' || !has(d.k)) continue;
+    onStep?.(d.label);
+    await tick();
+    for (const s of await MAKE[d.k]()) done.push({ g: d.g, s });
+  }
+  if (!done.length && !has('DAFTAR')) throw new Error('Tidak ada gambar yang bisa dibuat dari pilihan ini.');
+  onStep?.('Menyusun PDF');
+  await tick();
+  // Nomor gambar urut per bagian; otomatis bergeser bila lembarnya bertambah.
+  const count = new Map<SheetGroup, number>();
+  const list = done.map(({ g, s }) => {
+    count.set(g, (count.get(g) || 0) + 1);
+    return { s, code: `${g}-${String(count.get(g)).padStart(2, '0')}` };
+  });
+  const dateText = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+  if (has('DAFTAR')) {
+    const make = (n: number) => {
+      const head = Array.from({ length: n }, (_, i) => ({ code: n > 1 ? `ARS-00${String.fromCharCode(97 + i)}` : 'ARS-00', title: 'Daftar Gambar & Data Bangunan', scales: [] as number[] }));
+      const all = [...head, ...list.map((l) => ({ code: l.code, title: l.s.title, scales: l.s.scales }))];
+      let last = '';
+      const rows = all.flatMap((l, i): Row[] => {
+        const g = l.code.slice(0, 3) as SheetGroup;
+        const h: Row[] = g !== last ? [{ head: GROUP_LABEL[g] }] : [];
+        last = g;
+        return [...h, [String(i + 1), l.code, l.title, l.scales.length ? l.scales.map((s) => `1 : ${s}`).join(', ') : '-']];
+      });
+      const left = tableFigs([{ s: 'NO', w: 8, a: 'C' }, { s: 'NO. GAMBAR', w: 17, a: 'C', bold: true }, { s: 'JUDUL GAMBAR', w: 52 }, { s: 'SKALA', w: 23, a: 'C' }], rows, { w: U.w * 0.58, maxH: U.h, th, title: 'Daftar Gambar', fill: true });
+      const data: Row[] = [['Nama proyek', name], ['Pemilik', o.ws.owner || '-'], ['Lokasi', o.ws.location || '-'], ['Status', o.ws.status || 'DRAF'], ['Tanggal', dateText], ...buildingData(site)];
+      const right = tableFigs([{ s: 'DATA', w: 40 }, { s: 'ISI', w: 60 }], data, { w: U.w * 0.42 - GAP, maxH: U.h, th, title: 'Data Bangunan', foot: ['Semua gambar dan angka dibaca dari Editor DWG proyek ini. Bila denahnya berubah, unduh ulang supaya semua lembar tetap cocok.'] });
+      return pack('Daftar Gambar & Data Bangunan', [left[0], ...right, ...left.slice(1)], paper);
     };
-    const r = fitScale((s) => res.map(([v, q]) => orthoFig(orthoLabel(site, v), q, s, lv, { shade: o.shade, section: false, grids: outer(v) })), paper, 50, fixed);
-    sheets.push(...pack('Tampak', r.figs, paper));
+    let front = make(1);
+    if (front.length > 1) front = make(front.length);
+    list.unshift(...front.map((s, i) => ({ s, code: front.length > 1 ? `ARS-00${String.fromCharCode(97 + i)}` : 'ARS-00' })));
   }
-  if (has('POTONGAN') && model && lv) {
-    await step('Potongan');
-    const scene = sceneOf(model, o.furn, true);
-    const mk = (v: 'T' | 'S', at: number) => ({ r: orthoDraw(scene, v, { cut: at }), a: alongCut(site, model, v, at) });
-    const [A, B] = [mk('T', cuts.x), mk('S', cuts.y)];
-    const r = fitScale((s) => [orthoFig('Potongan A - A', A.r, s, lv, { shade: o.shade, section: true, ...A.a }), orthoFig('Potongan B - B', B.r, s, lv, { shade: o.shade, section: true, ...B.a })], paper, 50, fixed);
-    sheets.push(...pack('Potongan', r.figs, paper));
-  }
-  if (has('LISTRIK')) {
-    await step('Denah listrik');
-    const fl = floors.filter((f) => allLamps(site, f).length || allElec(site, f).length);
-    // Denah + keterangannya selalu berpasangan di lembar yang sama.
-    const r = fitScale((s) => fl.map((f): Fig => {
-      const p = planFig(site, f, s, o, true, null);
-      const l = elecLegend(site, f);
-      return l ? { ...p, w: p.w + 8 + l.w, h: Math.max(p.h, l.h), draw: (x, y) => [...p.draw(x, y), ...l.draw(x + p.w + 8, y)] } : p;
-    }), paper, 50, fixed);
-    if (r.figs.length) sheets.push(...pack('Denah Listrik', r.figs, paper));
-  }
-  if (has('KUSEN') && model) {
-    await step('Detail kusen');
-    const r = fitScale((s) => kusenFigs(site, model, s, o), paper, 25);
-    if (r.figs.length) sheets.push(...pack('Detail Kusen', r.figs, paper));
-  }
-  if (has('TABEL')) {
-    await step('Tabel pintu & jendela');
-    const figs = openingTableFigs(site, paper);
-    if (figs.length) sheets.push(...pack('Tabel Pintu & Jendela', figs, paper));
-  }
-  await step('Menyusun PDF');
-  if (!sheets.length) throw new Error('Tidak ada gambar yang bisa dibuat dari pilihan ini.');
-  const date = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
-  const pages: SheetPage[] = sheets.map((s, i) => ({ w: PAPER[paper].w, h: PAPER[paper].h, ops: [...s.ops, ...kop(paper, s, i + 1, sheets.length, name, o.ws, date)] }));
-  return { bytes: await buildSheetPdf(pages, `Gambar Kerja ${name}`, !!o.mono), sheets: sheets.map((s) => s.title) };
+  const pages: SheetPage[] = list.map((l, i) => ({ w: PAPER[paper].w, h: PAPER[paper].h, ops: [...l.s.ops, ...kop(paper, l.s, i + 1, list.length, name, o.ws, dateText, l.code)] }));
+  return { bytes: await buildSheetPdf(pages, `Gambar Kerja ${name}`, !!o.mono), sheets: list.map((l) => `${l.code} ${l.s.title}`) };
 }
