@@ -673,6 +673,25 @@ export async function setShoppingChecked(
   await T.headers().update(rabId, { shopping_checked: next, updated_at: nowIso() });
 }
 
+/** Menu Belanja: harga dan jumlah isian. null = kembali ke hitungan. Seperti centang belanja, boleh diubah setelah RAB disetujui. */
+export async function setBuySheet(
+  user: UserRecord | null,
+  rabId: string,
+  patch: { price?: Record<string, { price: number; unit: string; src?: string } | null>; qty?: Record<string, number | null> }
+) {
+  assertOwner(user);
+  await db.transaction('rw', [T.headers()], async () => {
+    const h = await getHeaderOrThrow(rabId);
+    assertMayEdit(h);
+    const at = nowIso();
+    const price = { ...h.buy_sheet?.price };
+    const qty = { ...h.buy_sheet?.qty };
+    for (const [k, v] of Object.entries(patch.price || {})) if (v) price[k] = { ...v, at }; else delete price[k];
+    for (const [k, v] of Object.entries(patch.qty || {})) if (v != null) qty[k] = v; else delete qty[k];
+    await T.headers().update(rabId, { buy_sheet: { price, qty }, updated_at: at });
+  });
+}
+
 /** Antrean tulis denah: simpan beruntun diproses berurutan. */
 let siteQueue: Promise<unknown> = Promise.resolve();
 /** Nomor simpanan denah terbaru per RAB. */

@@ -57,6 +57,8 @@ export interface RabHeader {
    * aplikasi keuangan nanti.
    */
   shopping_checked?: Record<string, { at: string; by: string | null; qty: number; unit: string; cost: number }>;
+  /** Menu Belanja (lokal): harga & jumlah yang diisi pengguna, kunci = `${nama}|${satuan}`. Bukan angka RAB. */
+  buy_sheet?: RabBuySheet;
   /**
    * QA 11 Des 2026 (lokal): versi/draft. Semua header satu proyek = versi yang bisa diedit (Kunci RAB &
    * Simpan Revisi Baru dihapus). `revision_label` = nama versi inputan user. `approved_at` = versi
@@ -69,6 +71,18 @@ export interface RabHeader {
   tabs?: RabSheetTab[];
   /** Batch 26 (lokal): isian surat penawaran klien (kop, termin, syarat). Bukan angka RAB, jadi boleh diubah di versi Disetujui. */
   offer?: RabOffer;
+}
+
+/** `unit` = satuan beli harga itu; `src` = asal harga, mis. "WhatsApp toko". */
+export interface RabBuyPrice {
+  price: number;
+  unit: string;
+  src?: string;
+  at: string;
+}
+export interface RabBuySheet {
+  price?: Record<string, RabBuyPrice>;
+  qty?: Record<string, number>;
 }
 
 /** Batch 26: isian PDF penawaran klien. Kosong = memakai bawaan. */
