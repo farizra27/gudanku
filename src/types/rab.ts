@@ -1263,6 +1263,10 @@ export interface RabLand {
   bench?: boolean;
   ladder?: boolean;
   lights?: number;
+  /** Kolam renang: tebal pelat dasar (m), jumlah lapis waterproofing, ukuran keramik / lembar mosaik (cm) & isi per dus. */
+  base?: number;
+  wp_n?: number;
+  tile?: { p: number; l: number; pack?: number };
   unit_k?: number;
 }
 

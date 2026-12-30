@@ -57,7 +57,7 @@ const FEATURES: SearchHit[] = [
   F('Taman & Kolam: rumput, paving, pohon, pot, kolam ikan', 'Sidebar', { tab: 'land' }, 'lanskap landscape batu pijak kanstin pot bata hebel beton koi'),
   F('Rumput di Area & tinggi rumput', 'Edit Ruangan, Lantai & Plafon', { tab: 'rooms', area: 'area' }, 'rumput gajah mini jepang sintetis tinggi helai 3d carport taman lantai'),
   F('Tempelkan sisi & sudut taman, kolam', 'Taman & Kolam', { tab: 'land' }, 'attach snap nempel dinding ruangan sudut sisi kolam paving rumput pot'),
-  F('Kolam renang & infinity pool', 'Taman & Kolam', { tab: 'land', find: 'Kolam renang' }, 'swimming pool berenang'),
+  F('Kolam renang & infinity pool', 'Taman & Kolam', { tab: 'land', find: 'Kolam renang' }, 'swimming pool berenang waterproofing keramik mosaik struktur beton besi'),
   F('Template ruangan & rumah', 'Sidebar', { tab: 'tpl' }, 'simpan pakai contoh'),
   F('Tangga', 'Sidebar', { tab: 'stairs' }, 'anak tangga bordes railing tangga'),
   F('Elevasi trap & trap bebas', 'Tangga', { tab: 'stairs', find: 'Trap' }, 'trap tangga elevasi tidak menempel ruangan lepas attach undakan teras'),

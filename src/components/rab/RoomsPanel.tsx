@@ -3,7 +3,7 @@
 /**
  * RaB.Ku: halaman "Ruangan & Ukuran".
  * Ringkasan Bangunan, lalu 4 tab: Informasi Bangunan (kuantitas, waterproofing, cat, finishing), Denah (pratinjau, import, versi, Saran RAB),
- * Struktur (denah struktur 2D & tabelnya), dan Data Denah (ruangan, bukaan, area, tipe unit, vegetasi, dinding tambahan).
+ * Struktur (denah struktur 2D & tabelnya), dan Data Denah (ruangan, bukaan, area, kolam renang, tipe unit, vegetasi, dinding tambahan).
  * Setiap perubahan disimpan ke header RAB lalu volume baris ⚡ dihitung ulang.
  */
 import React, { useMemo } from 'react';
@@ -30,6 +30,9 @@ import { BuildingSummaryCard } from './BuildingSummaryCard';
 import { QuantitySection } from './QuantitySection';
 import { RoomsListSection } from './SiteFormSections';
 import { BukaanPagarSection } from './BukaanPagarSection';
+import { PoolDataSection } from './PoolDataSection';
+import { addLandBeside } from '@/lib/rab/rabLandSpot';
+import { poolsOf } from '@/lib/rab/rabPoolData';
 import type { RabFreeWall, RabHeader, RabSiteModel, RabWorkItem, WallSide } from '@/types/rab';
 import { DraftNumber, DraftText, btnSecondary } from './RabUi';
 
@@ -81,7 +84,7 @@ export function RoomsPanel({ header, rows: liveRows, readOnly, projectName, chec
   const addUnit = () => save({ ...base(), unit_types: [...base().unit_types, { id: rabUid(), name: `Tipe ${String.fromCharCode(65 + base().unit_types.length)}`, count: 1 }] });
 
   // QA 11 Des 2026: bagian bawah jadi tab
-  type TabKey = 'RUANGAN' | 'BUKAAN' | 'AREA' | 'UNIT' | 'OBJEK' | 'DINDING';
+  type TabKey = 'RUANGAN' | 'BUKAAN' | 'AREA' | 'KOLAM' | 'UNIT' | 'OBJEK' | 'DINDING';
   const [tab, setTab] = React.useState<TabKey>('RUANGAN');
   // Tanpa ruangan belum ada yang bisa dihitung: langsung ke tempat mengisi ruangan.
   const [main, setMain] = React.useState<MainTab>(live.rooms.length ? 'INFO' : 'DATA');
@@ -92,6 +95,7 @@ export function RoomsPanel({ header, rows: liveRows, readOnly, projectName, chec
     { key: 'RUANGAN', label: 'Ruangan', n: site.rooms.filter((r) => !r.area).length },
     { key: 'BUKAAN', label: 'Bukaan & Pagar' },
     { key: 'AREA', label: 'Area', n: areaRooms },
+    { key: 'KOLAM', label: 'Kolam Renang', n: poolsOf(site).length },
     { key: 'UNIT', label: 'Tipe Unit' },
     { key: 'OBJEK', label: 'Vegetasi & Objek', n: (site.objects || []).length },
     { key: 'DINDING', label: 'Dinding Tambahan', n: site.walls.length },
@@ -242,6 +246,8 @@ export function RoomsPanel({ header, rows: liveRows, readOnly, projectName, chec
           )}
         </>
       )}
+
+      {main === 'DATA' && tab === 'KOLAM' && <PoolDataSection site={site} readOnly={readOnly} onSave={save} onAdd={() => save(addLandBeside(base(), { kind: 'RENANG' }, rabUid()).site)} />}
 
       {main === 'DATA' && tab === 'UNIT' && (
         <>

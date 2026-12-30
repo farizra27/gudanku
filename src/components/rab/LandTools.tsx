@@ -10,6 +10,7 @@ import { deepLand, deepPool, dropLand, HEIGHT_OF, LAND_INK, LAND_KINDS, LAND_LAB
 import { addDot, dotLand, landTouch, dropDot, LAND_SIDES, landLimits, landPoly, landWorld, moveLand, outwardOf, resize, setShape, sideMid, sizeLand, type LandSide } from '@/lib/rab/rabLandGeom';
 import { infToggles, POOL_D, POOL_H, poolDims, poolGripU, toggleInf } from '@/lib/rab/rabPool';
 import { PLANTS } from '@/lib/rab/rabLandPlants';
+import { PoolSheet } from './PoolDataSection';
 import { PaletteItem, type ToPlan } from './PaletteDrag';
 import { useWindowDrag } from './RosterTools';
 import type { WallCam, WallShapeHandle } from './WallShape3D';
@@ -207,6 +208,14 @@ function LandFields({ site, e, readOnly, onSite, onSelect }: { site: RabSiteMode
         </label>
       )}
       {(e.kind === 'RUMPUT' || e.kind === 'PAVING') && <span className="text-[11px] text-slate-500" data-testid="land-net">Luas bersih {f2(netArea(site, e))} m².</span>}
+      {e.kind === 'RENANG' && (
+        <details className="text-[11px] text-slate-600" data-testid="land-pool-data">
+          <summary className="cursor-pointer font-semibold">Data struktur, waterproofing & keramik</summary>
+          <div className="mt-2">
+            <PoolSheet site={site} e={e} readOnly={readOnly} compact onSite={onSite} />
+          </div>
+        </details>
+      )}
       <details className="text-[11px] text-slate-600" data-testid="land-rows">
         <summary className="cursor-pointer font-semibold">Masuk RAB: {rows.length} pekerjaan</summary>
         <ul className="mt-1 flex flex-col gap-0.5">
