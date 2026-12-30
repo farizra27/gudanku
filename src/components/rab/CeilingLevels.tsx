@@ -14,7 +14,7 @@ import { PAINT_CEIL } from '@/lib/rab/rabPaint';
 import { roomSideLabels } from '@/lib/rab/rabRoomShape';
 import { ColorField } from './RoomPaintSection';
 import { DraftNumber } from './RabUi';
-import { renderPrim } from './PlanFullscreenEditor';
+import { renderPrim } from './planPrim';
 
 const Mini3D = dynamic(() => import('./Mini3D').then((m) => m.Mini3D), { ssr: false, loading: () => <div className="grid h-64 place-items-center text-xs text-slate-500">Memuat 3D…</div> });
 

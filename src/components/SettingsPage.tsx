@@ -1,33 +1,18 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import { ALL_ROLES, UPAHKU_HOME, canUseAllKasku, canUseRabApp, canUseUpahku, isAdminRole, isKaskuPath, isRabOnlyRole, roleLabel } from '@/lib/roles';
 import Link from 'next/link';
 import { APP_SWITCH_EVENT, getLastApp, setLastApp, type AppKind } from '@/lib/appSwitch';
 import { PricePermissionToggle } from '@/components/PricePermissionToggle';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { UserCog, Users, Plus, Trash2, RefreshCw, Database, Tags, FlaskConical, MapPin, Archive, SlidersHorizontal, Boxes, ChevronLeft, ChevronRight, Package, Ruler, Image as ImageIcon, DoorOpen,
   ScrollText,
 } from 'lucide-react';
-import { MasterItemsPanel } from '@/components/MasterItemsPanel';
-import { MasterPhotoPanel } from '@/components/Notulen11Shared';
-import { MasterUnitScalePanel } from '@/components/MasterUnitScalePanel';
-import { MasterStructureSizePanel } from '@/components/MasterStructureSizePanel';
 import { DOOR_DESIGN_TARGET, TILE_DESIGN_TARGET, useFinishAssets } from '@/lib/rab/rabAssets';
-import { MasterFinishingPanel } from '@/components/MasterFinishingPanel';
-import { MasterDoorDesignPanel } from '@/components/MasterDoorDesignPanel';
-import { MasterTileDesignPanel } from '@/components/MasterTileDesignPanel';
-import { MasterMaterialSpecPanel } from '@/components/MasterMaterialSpecPanel';
 import { useMaterialSpecs } from '@/lib/rab/materialSpecs';
 import { useStructureTemplates } from '@/lib/rab/structureTemplates';
-import { SkuArchivePanel } from '@/components/SkuArchivePanel';
-import { AppSettingsPanel } from '@/components/AppSettingsPanel';
-import { MasterCategoryPanel } from '@/components/MasterCategoryPanel';
-import { MasterPositionPanel } from '@/components/MasterPositionPanel';
-import { WarehousePanel } from '@/components/WarehousePanel';
-import { DummyQaPanel } from '@/components/DummyQaPanel';
-import { AccountSecurityPanel } from '@/components/AccountSecurityPanel';
-import { OnlineSyncPanel, OnlineUserManagement } from '@/components/OnlineSettingsPanels';
 import { useAppData } from '@/context/AppDataContext';
 import {
   deleteUserByOwner,
@@ -38,10 +23,32 @@ import {
   saveUserByOwner,
   updateOwnProfile,
 } from '@/lib/inventoryEngine';
-import { RoomMasterPanel } from '@/components/RoomTools';
-import { ArsipTukangPanel, MasterKeahlianPanel } from '@/components/upahku/PanelSettings';
 import type { UserRole } from '@/types/database';
 import { SETTINGS_HOME_EVENT, setSettingsSectionCrumb } from '@/components/Breadcrumbs';
+
+/** Isi tiap menu baru dimuat saat menunya dibuka; daftar Settings sendiri jadi ringan di HP. */
+const lazy = (load: () => Promise<React.ComponentType>) =>
+  dynamic(load, { loading: () => <p className="rounded-card border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">Memuat…</p> });
+const MasterItemsPanel = lazy(() => import('@/components/MasterItemsPanel').then((m) => m.MasterItemsPanel));
+const MasterPhotoPanel = lazy(() => import('@/components/Notulen11Shared').then((m) => m.MasterPhotoPanel));
+const MasterUnitScalePanel = lazy(() => import('@/components/MasterUnitScalePanel').then((m) => m.MasterUnitScalePanel));
+const MasterStructureSizePanel = lazy(() => import('@/components/MasterStructureSizePanel').then((m) => m.MasterStructureSizePanel));
+const MasterFinishingPanel = lazy(() => import('@/components/MasterFinishingPanel').then((m) => m.MasterFinishingPanel));
+const MasterDoorDesignPanel = lazy(() => import('@/components/MasterDoorDesignPanel').then((m) => m.MasterDoorDesignPanel));
+const MasterTileDesignPanel = lazy(() => import('@/components/MasterTileDesignPanel').then((m) => m.MasterTileDesignPanel));
+const MasterMaterialSpecPanel = lazy(() => import('@/components/MasterMaterialSpecPanel').then((m) => m.MasterMaterialSpecPanel));
+const SkuArchivePanel = lazy(() => import('@/components/SkuArchivePanel').then((m) => m.SkuArchivePanel));
+const AppSettingsPanel = lazy(() => import('@/components/AppSettingsPanel').then((m) => m.AppSettingsPanel));
+const MasterCategoryPanel = lazy(() => import('@/components/MasterCategoryPanel').then((m) => m.MasterCategoryPanel));
+const MasterPositionPanel = lazy(() => import('@/components/MasterPositionPanel').then((m) => m.MasterPositionPanel));
+const WarehousePanel = lazy(() => import('@/components/WarehousePanel').then((m) => m.WarehousePanel));
+const DummyQaPanel = lazy(() => import('@/components/DummyQaPanel').then((m) => m.DummyQaPanel));
+const AccountSecurityPanel = lazy(() => import('@/components/AccountSecurityPanel').then((m) => m.AccountSecurityPanel));
+const RoomMasterPanel = lazy(() => import('@/components/RoomTools').then((m) => m.RoomMasterPanel));
+const OnlineSyncPanel = lazy(() => import('@/components/OnlineSettingsPanels').then((m) => m.OnlineSyncPanel));
+const OnlineUserManagement = lazy(() => import('@/components/OnlineSettingsPanels').then((m) => m.OnlineUserManagement));
+const ArsipTukangPanel = lazy(() => import('@/components/upahku/PanelSettings').then((m) => m.ArsipTukangPanel));
+const MasterKeahlianPanel = lazy(() => import('@/components/upahku/PanelSettings').then((m) => m.MasterKeahlianPanel));
 
 type SettingsSection = 'account' | 'users' | 'masterdata' | 'archive' | 'dummy' | 'app';
 
@@ -62,6 +69,35 @@ export function SettingsPage() {
   const { snapshot, activeUser, reload, notify, triggerSyncNow, onlineMode } = useAppData();
   // Notulen 9: null = tampilan daftar menu (HP)
   const [tab, setTab] = useState<SettingsSection | null>(null);
+  // Menu yang dibuka tercatat di alamat (?menu=…): tombol Kembali HP menutup menu itu dulu, bukan keluar dari Settings,
+  // dan memuat ulang halaman tetap di menu yang sama.
+  const pushed = useRef(false);
+  const openMenu = (id: SettingsSection) => {
+    const url = `${window.location.pathname}?menu=${id}`;
+    if (tab) window.history.replaceState(window.history.state, '', url);
+    else {
+      window.history.pushState(null, '', url);
+      pushed.current = true;
+    }
+    setTab(id);
+  };
+  const closeMenu = useCallback(() => {
+    setTab(null);
+    if (!new URLSearchParams(window.location.search).has('menu')) return;
+    if (pushed.current) window.history.back();
+    else window.history.replaceState(window.history.state, '', window.location.pathname);
+    pushed.current = false;
+  }, []);
+  useEffect(() => {
+    const read = () => {
+      const m = new URLSearchParams(window.location.search).get('menu');
+      setTab(m && m in SETTINGS_SECTION_TITLE ? (m as SettingsSection) : null);
+      if (!m) pushed.current = false;
+    };
+    read();
+    window.addEventListener('popstate', read);
+    return () => window.removeEventListener('popstate', read);
+  }, []);
   // Update 5 Des 2026: aplikasi aktif (GudanKu / RaB.Ku) untuk switch di Settings
   const [lastApp, setLastAppState] = useState<AppKind>('gudanku');
   const diKasku = isKaskuPath(usePathname());
@@ -118,13 +154,17 @@ export function SettingsPage() {
   useEffect(() => {
     // Update 3 Des 2026: Daftar Pengguna, Master Data, Arsip SKU & Data Dummy QA khusus ADMIN
     if (activeUser && !isAdminRole(activeUser.role) && (tab === 'users' || tab === 'dummy' || tab === 'archive' || (tab === 'masterdata' && !(activeUser.role === 'OWNER' && masterRabUntukOwner)))) {
-      setTab(null);
+      closeMenu();
     }
-  }, [activeUser, tab, masterRabUntukOwner]);
+  }, [activeUser, tab, masterRabUntukOwner, closeMenu]);
 
   // Update 3 Des 2026 12:03: breadcrumb "Dashboard › Settings › <menu>" + klik "Settings" di breadcrumb = kembali ke daftar
   useEffect(() => {
-    const home = () => setTab(null);
+    // Tautan "Settings" di breadcrumb sudah berpindah ke alamat tanpa ?menu=
+    const home = () => {
+      pushed.current = false;
+      setTab(null);
+    };
     window.addEventListener(SETTINGS_HOME_EVENT, home);
     return () => {
       window.removeEventListener(SETTINGS_HOME_EVENT, home);
@@ -190,7 +230,7 @@ export function SettingsPage() {
         {tab && (
           <button
             type="button"
-            onClick={() => setTab(null)}
+            onClick={closeMenu}
             aria-label="Kembali ke daftar Settings"
             className="mb-1 inline-flex min-h-[36px] items-center gap-1 border-0 bg-transparent px-0 text-xs font-bold text-slate-600 shadow-none hover:text-slate-900 lg:hidden"
           >
@@ -284,7 +324,7 @@ export function SettingsPage() {
                 <button
                   key={m.id}
                   type="button"
-                  onClick={() => setTab(m.id)}
+                  onClick={() => openMenu(m.id)}
                   aria-current={active ? 'page' : undefined}
                   className={`flex min-h-[64px] w-full items-center gap-3 px-4 py-3 text-left transition ${
                     tab

@@ -42,6 +42,7 @@ import { OnlineStatusChip } from '@/components/OnlineStatusChip';
 import { ShellProvider } from '@/context/ShellContext';
 import { useTheme } from '@/context/ThemeContext';
 import { runMediaRetentionCleanup } from '@/lib/mediaRetention';
+import { pageToRestore, rememberPage } from '@/lib/lastPage';
 import { ULTRAWIDE_QUERY } from '@/lib/uiScale';
 import { useLencanaUpahku } from '@/components/upahku/useLencana';
 import { UPAHKU_BAR_BAWAH, UPAHKU_MENU, pakaiDesainBaru } from '@/lib/upahku/menu';
@@ -140,6 +141,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     reload,
   } = useAppData();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // HP menutup aplikasi di latar belakang lalu mulai lagi dari Dashboard: kembalikan ke halaman terakhir.
+  useEffect(() => {
+    const path = pageToRestore();
+    if (path) router.replace(path);
+    const save = () => {
+      if (document.visibilityState === 'hidden') rememberPage();
+    };
+    document.addEventListener('visibilitychange', save);
+    return () => document.removeEventListener('visibilitychange', save);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const { resolved: resolvedTheme, themeMode, toggleQuick } = useTheme();
   const isDark = resolvedTheme === 'DARK';
   const headerRef = useRef<HTMLElement | null>(null);
@@ -623,7 +635,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <ShellProvider value={{ railOpen: wide ? wideNavOpen : railShown, toggleRail, wideNav: ownTopBar && wide && wideNavOpen ? renderWideNav() : null }}>
-    <div className={`min-h-screen bg-app md:flex ${isUpahku && pakaiDesainBaru(pathname) ? 'upk' : ''}`}>
+    <div className={`gk-app min-h-screen bg-app md:flex ${isUpahku && pakaiDesainBaru(pathname) ? 'upk' : ''}`}>
       {/* Desktop / Tablet Fixed Sidebar (GudanKu) */}
       {!isRab && (
         <aside

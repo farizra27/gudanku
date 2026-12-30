@@ -77,41 +77,7 @@ export function assertOwner(user: UserRecord | null | undefined) {
   actorRole = user.role;
 }
 
-export async function loadRabData(): Promise<RabDataSnapshot> {
-  const [rab_headers, rab_work_items, rab_rap_breakdowns, rab_historical_imports, rab_work_masters, rab_companion_rules, rab_addendums, rab_addendum_items] =
-    await Promise.all(ALL_RAB_TABLES().map((t) => t.toArray()));
-  return {
-    rab_headers: rab_headers as RabHeader[],
-    rab_work_items: rab_work_items as RabWorkItem[],
-    rab_rap_breakdowns: rab_rap_breakdowns as RabRapBreakdown[],
-    rab_historical_imports: rab_historical_imports as RabHistoricalImport[],
-    rab_work_masters: rab_work_masters as RabWorkMaster[],
-    rab_companion_rules: rab_companion_rules as RabCompanionRule[],
-    rab_addendums: rab_addendums as RabAddendum[],
-    rab_addendum_items: rab_addendum_items as RabAddendumItem[],
-  };
-}
-
-/** Seed aturan saran bawaan (ID tetap, idempoten). Dipanggil dari HP Owner/Admin. */
-export async function ensureDefaultCompanionRules(user: UserRecord | null) {
-  if (!canUseRabApp(user)) return;
-  // Hanya saat pustaka aturan masih kosong (aturan yang dihapus Owner tidak dibuat ulang),
-  // dan sekali per perangkat (penanda lokal di localStorage, bukan tabel Gudangku).
-  const FLAG = 'rab_default_rules_seeded';
-  try {
-    if (typeof localStorage !== 'undefined' && localStorage.getItem(FLAG)) return;
-  } catch {
-    /* localStorage tidak tersedia: lanjut cek isi tabel */
-  }
-  if ((await T.rules().count()) === 0) {
-    await T.rules().bulkPut(DEFAULT_COMPANION_RULES.map((r) => ({ ...r, is_system_default: true, created_at: nowIso() })));
-  }
-  try {
-    localStorage.setItem(FLAG, '1');
-  } catch {
-    /* abaikan */
-  }
-}
+export { ensureDefaultCompanionRules, loadRabData } from './rabLoad';
 
 async function getHeaderOrThrow(id: string): Promise<RabHeader> {
   const h = await T.headers().get(id);

@@ -465,10 +465,10 @@ export async function moveUnitToParent(snapshot: AppDatabaseSnapshot, unitId: st
 
 /**
  * Unit di dalam Unit Set ikut lokasi induknya (termasuk status Dalam Perjalanan saat induk dikirim).
- * Dipanggil setiap data dimuat ulang; hanya menulis bila ada yang berbeda.
+ * Dipanggil setiap data dimuat ulang dengan baris yang sudah dibaca (foto unit ±10 MB, jangan dibaca dua kali);
+ * hanya menulis bila ada yang berbeda.
  */
-export async function syncSetChildrenLocations(): Promise<number> {
-  const all = await db.asset_units.toArray();
+export async function syncSetChildrenLocations(all: AssetUnit[]): Promise<number> {
   const byId = new Map(all.map((u) => [u.unit_id, u]));
   const fields = ['current_location', 'warehouse_id', 'transit_batch_id', 'transit_destination', 'transit_position'] as const;
   let changed = 0;

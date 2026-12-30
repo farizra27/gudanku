@@ -11,7 +11,7 @@ import { roomMaterials, roomWallNeed } from '@/lib/rab/rabMaterialNeeds';
 import { WALL_MAT } from '@/lib/rab/rabWallMat';
 import { floorName } from '@/lib/rab/rabFloors';
 import { drawFloor, floorKey, type Prim } from '@/lib/rab/rabPlan';
-import { renderPrim } from './PlanFullscreenEditor';
+import { renderPrim } from './planPrim';
 import { btnSecondary } from './RabUi';
 
 const f2 = (v: number) => v.toLocaleString('id-ID', { maximumFractionDigits: 2, minimumFractionDigits: 2 });

@@ -2,7 +2,7 @@
 // - File build Next.js (/_next/...) TIDAK pernah di-cache oleh SW: nama file berubah setiap build,
 //   sehingga cache lama bisa menyebabkan ChunkLoadError setelah build ulang.
 // - Halaman (navigasi) memakai network-first; cache hanya dipakai saat benar-benar offline.
-const CACHE_NAME = 'gudanku-next-pwa-v49';
+const CACHE_NAME = 'gudanku-next-pwa-v50';
 
 const CORE_ROUTES = [
   '/',
@@ -21,6 +21,7 @@ const CORE_ROUTES = [
   '/progres-kerja',
   '/settings',
   '/rab',
+  '/rab/dwg',
   '/upahku',
   '/upahku/absen',
   '/upahku/absen/rekap',
@@ -51,6 +52,23 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+/** Sinyal lemah: satu permintaan halaman yang gagal dicoba sekali lagi sebelum memakai simpanan. */
+const fetchPage = (request) =>
+  fetch(request).catch((err) => {
+    if (self.navigator && self.navigator.onLine === false) throw err;
+    return new Promise((r) => setTimeout(r, 700)).then(() => fetch(request));
+  });
+
+/**
+ * Halaman yang tidak punya simpanan diganti beranda aplikasinya sendiri (Settings tetap Settings, RaB.Ku tetap RaB.Ku),
+ * bukan Dashboard GudanKu. Dialihkan, bukan diisi langsung, supaya alamat dan isi halamannya sama.
+ */
+const sectionFallback = async (url) => {
+  const home = ['/settings', '/rab', '/upahku'].find((h) => url.pathname === h || url.pathname.startsWith(h + '/'));
+  if (home && url.pathname !== home && (await caches.match(home))) return Response.redirect(home, 302);
+  return caches.match('/');
+};
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
@@ -67,7 +85,7 @@ self.addEventListener('fetch', (event) => {
   const isNavigation = request.mode === 'navigate';
 
   event.respondWith(
-    fetch(request)
+    (isNavigation ? fetchPage(request) : fetch(request))
       .then((res) => {
         if (res && res.status === 200 && (isNavigation || CORE_ROUTES.includes(url.pathname))) {
           const copy = res.clone();
@@ -77,8 +95,8 @@ self.addEventListener('fetch', (event) => {
       })
       .catch(() =>
         caches
-          .match(request)
-          .then((cached) => cached || (isNavigation ? caches.match('/') : undefined))
+          .match(request, isNavigation ? { ignoreSearch: true } : undefined)
+          .then((cached) => cached || (isNavigation ? sectionFallback(url) : undefined))
           .then((res) => res || Response.error())
       )
   );
