@@ -3,7 +3,7 @@
 import React from 'react';
 import { Droplets, Grid3x3, Plus, Waves, Wrench } from 'lucide-react';
 import type { RabLand, RabSiteModel } from '@/types/rab';
-import { LAND_MATS, landMat, saveLand, setMat } from '@/lib/rab/rabLand';
+import { LAND_MATS, landMat, landNames, saveLand, setMat } from '@/lib/rab/rabLand';
 import { landShape, maxInset } from '@/lib/rab/rabLandGeom';
 import { poolDepth, poolDims, poolTile, POOL_BASE_R, POOL_TILE_CM, POOL_WP_N } from '@/lib/rab/rabPool';
 import { poolData, poolsOf, type PoolLine } from '@/lib/rab/rabPoolData';
@@ -144,6 +144,7 @@ export function PoolSheet({ site, e, readOnly, compact, onSite }: { site: RabSit
 
 export function PoolDataSection({ site, readOnly, onSave, onAdd }: { site: RabSiteModel; readOnly?: boolean; onSave: (s: RabSiteModel) => void; onAdd: () => void }) {
   const pools = poolsOf(site);
+  const names = landNames(site);
   return (
     <section className="flex flex-col gap-3" data-testid="pool-data">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -154,15 +155,15 @@ export function PoolDataSection({ site, readOnly, onSave, onAdd }: { site: RabSi
           </button>
         )}
       </div>
-      {!pools.length && <p className="rounded-card border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">Belum ada kolam renang. Tambahkan di sini, atau seret dari tab Taman &amp; Kolam di Editor DWG.</p>}
-      {pools.map((e, i) => {
+      {!pools.length && <p className="rounded-card border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">Belum ada kolam renang. Tambahkan di sini atau di tab Area, atau seret dari tab Taman &amp; Kolam di Editor DWG.</p>}
+      {pools.map((e) => {
         const D = poolDims(e);
         const X = poolData(site, e);
         return (
           <article key={e.id} className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm" data-testid="pool-card">
             <div>
               <h4 className="text-sm font-bold text-slate-900">
-                {D.inf.length ? 'Infinity pool' : 'Kolam renang'} {pools.length > 1 ? i + 1 : ''}
+                {names.get(e.id)}
               </h4>
               <p className="text-sm tabular-nums text-slate-600">
                 {floorName(site, e.floor)} · {f2(e.w)} × {f2(e.l)} m · dalam {f2(D.d)}
