@@ -1,8 +1,8 @@
 /**
  * Mode 3D Super Realistis: di atas mode Realistis ditambah lingkungan & isi rumah dari model 3D foto-scan
  * (Poly Haven CC0, public/rab3d/models — disederhanakan & dikompres meshopt + webp):
- * pohon, semak di sekeliling rumah, rumput 3D (instanced), dan perabot sungguhan menggantikan massa sederhana
- * (meja; kasur & sofa memakai massa berkain sejak Update 22 Des). Penempatan pohon/semak/rumput acak tetapi tetap (berbiji) sehingga sama setiap dibuka.
+ * semak di sekeliling rumah, rumput 3D (instanced), pohon taman yang dipasang sendiri, dan perabot sungguhan menggantikan massa sederhana
+ * (meja; kasur & sofa memakai massa berkain sejak Update 22 Des). Penempatan semak/rumput acak tetapi tetap (berbiji) sehingga sama setiap dibuka.
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -187,7 +187,7 @@ export class SuperKit {
   }
 
   /**
-   * Bangun ulang isi: pohon & semak di sekeliling bangunan, rumput 3D, perabot model.
+   * Bangun ulang isi: semak di sekeliling bangunan (tanpa pohon otomatis sejak 30 Des; pohon hanya dari `trees`, yang dipasang sendiri), rumput 3D, perabot model.
    * built = garis luar Ruangan, Area, & bidang tanah berdinding: tidak ada bagian tanaman yang boleh masuk ke sana.
    * groundY = tinggi muka tanah three; blocked = kotak (denah x0,y0,x1,y1) yang tidak boleh ditanami (jalan dll.).
    */
@@ -220,24 +220,6 @@ export class SuperKit {
 
     if (showEnv) {
       const r = rng(7);
-      // Pohon: 5–7 batang di cincin 3–10 m dari bangunan.
-      const trees: [number, number][] = [];
-      const want = this.mobile ? 4 : 7;
-      for (let i = 0; i < 200 && trees.length < want; i++) {
-        const side = Math.floor(r() * 4);
-        const d = 3 + r() * 7;
-        const tpos = r();
-        const x = side === 0 ? b.x0 - d : side === 1 ? b.x1 + d : b.x0 - 4 + tpos * (b.x1 - b.x0 + 8);
-        const y = side === 2 ? b.y0 - d : side === 3 ? b.y1 + d : b.y0 - 4 + tpos * (b.y1 - b.y0 + 8);
-        if (inBlocked(x, y, 2.5) || trees.some(([tx, ty]) => Math.hypot(tx - x, ty - y) < 4.5)) continue;
-        const big = trees.length % 2 === 0;
-        const n: ModelName = big ? 'tree1' : 'tree2';
-        const h = big ? 6 + r() * 2 : 3.5 + r() * 1.2;
-        const spin = r() * Math.PI * 2;
-        if (intrudes(n, x, y, scaleTo(n, h), spin)) continue;
-        trees.push([x, y]);
-        this.place(n, x, y, groundY, { h, spin });
-      }
       // Semak di sepanjang keliling bangunan (tidak di depan pintu / jalan).
       const off = 0.6;
       const edges: [number, number, number, number][] = [

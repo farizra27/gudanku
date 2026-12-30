@@ -54,7 +54,7 @@ import { makePaint3 } from './dwg3dPaint';
 import { makeSeams, makeUnionEdges } from './dwg3dEdges';
 
 /** REAL = Realistis: material PBR bertekstur, matahari + bayangan, langit & tanah rumput. */
-/** SUPER = Super Realistis: Realistis + pohon, semak & rumput 3D, perabot model sungguhan, lantai per jenis ruangan, Render Foto kualitas tinggi. */
+/** SUPER = Super Realistis: Realistis + semak & rumput 3D, perabot model sungguhan, lantai per jenis ruangan, Render Foto kualitas tinggi. */
 export type Render3 = 'WIRE' | 'HIDDEN' | 'REAL' | 'SUPER';
 export type WallMode3 = 'UP' | 'CUT' | 'DOWN';
 export type Level3 = 'FLOOR' | 'ALL' | 'GROUND';
@@ -1872,7 +1872,7 @@ export function Dwg3DView({
       if (kit.ground) kit.ground.visible = level !== 'GROUND';
     }
     if (sup?.ready) {
-      // Jalan/akses tidak ditanami pohon & semak.
+      // Jalan/akses tidak ditanami semak.
       const blocked: [number, number, number, number][] = [];
       for (const it of model.items)
         if (it.kind === 'ROAD' && it.solid.type === 'hexa') {
@@ -2301,7 +2301,7 @@ export function Dwg3DView({
       )}
       {isReal && (photoOk === false || (render === 'SUPER' && superOk === false)) && (
         <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-slate-600 shadow" data-testid="dwg3d-real-loading">
-          {photoOk === false ? 'Memuat tekstur foto…' : 'Memuat pohon & perabot 3D…'}
+          {photoOk === false ? 'Memuat tekstur foto…' : 'Memuat tanaman & perabot 3D…'}
         </div>
       )}
       {shot && (
@@ -2367,7 +2367,7 @@ export function Dwg3DView({
           const cats: Cat[] = [
             { k: 'frame', name: 'Struktur', icon: <Columns3 />, cur: frameSet === 'ON' ? 'ON' : 'OFF', set: (v) => { setFrame(v as 'OFF' | 'ON'); setStepPop(null); setRoomPop(null); }, opts: [['OFF', 'Seluruh bangunan', 'Dinding, atap, dan isinya tampil'], ['ON', 'Struktur saja', 'Cakar ayam, sloof, kolom, balok, dak, tangga, sampai rangka atap']] },
             { k: 'mep', name: 'MEP', icon: <PlugZap />, cur: frameSet === 'MEP' ? 'ON' : 'OFF', set: (v) => { setFrame(v === 'ON' ? 'MEP' : 'OFF'); setStepPop(null); setRoomPop(null); }, opts: [['OFF', 'Seluruh bangunan', 'Dinding, atap, dan isinya tampil'], ['ON', 'Mode MEP', 'Lampu, kabel, saklar, stopkontak, dan pipa berwarna per jenis; ruangannya transparan']] },
-            { k: 'render', name: 'Tampilan', icon: <Box />, cur: renderSet, set: (v) => setRender(v as Render3), opts: [['WIRE', 'Wireframe', 'Garis saja'], ['HIDDEN', 'Hidden Line', 'Garis + muka tertutup'], ['REAL', 'Realistis', 'Material bertekstur, cahaya matahari & bayangan'], ['SUPER', 'Super Realistis', 'Realistis + pohon, semak & rumput 3D, perabot sungguhan, lantai per jenis ruangan, Render Foto kualitas tinggi']] },
+            { k: 'render', name: 'Tampilan', icon: <Box />, cur: renderSet, set: (v) => setRender(v as Render3), opts: [['WIRE', 'Wireframe', 'Garis saja'], ['HIDDEN', 'Hidden Line', 'Garis + muka tertutup'], ['REAL', 'Realistis', 'Material bertekstur, cahaya matahari & bayangan'], ['SUPER', 'Super Realistis', 'Realistis + semak & rumput 3D, perabot sungguhan, lantai per jenis ruangan, Render Foto kualitas tinggi']] },
             { k: 'wall', name: 'Dinding', icon: <BrickWall />, cur: wallSet, set: (v) => setWallMode(v as WallMode3), opts: [['UP', 'Tegak', 'Semua dinding setinggi aslinya'], ['CUT', 'Potong', 'Dinding yang menghalangi pandangan dipendekkan'], ['DOWN', 'Rendah', 'Semua dinding dipendekkan']] },
             { k: 'door', name: 'Bukaan', icon: <DoorOpen />, cur: doorMode, set: (v) => setDoorMode(v as DoorMode3), opts: [['AUTO', 'Otomatis', 'Pintu, jendela & pagar terbuka saat kamera mendekat'], ['OPEN', 'Buka', 'Semua pintu, jendela swing & pagar terbuka'], ['CLOSED', 'Tutup', 'Semua tertutup']] },
             ...(model.items.some((it) => it.kind === 'TRUSS')
