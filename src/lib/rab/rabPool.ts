@@ -12,8 +12,10 @@ export const POOL_D: [number, number] = [0.4, 4];
 export const POOL_H: [number, number] = [-0.2, 3];
 export const POOL_MATS: [string, string][] = [['MOSAIK', 'Mosaik'], ['KERAMIK', 'Keramik'], ['BATU', 'Batu hijau'], ['PEBBLE', 'Pebble']];
 const LOOK: Record<string, [string, LandTex]> = { MOSAIK: ['#8adcec', 'MOSAIC'], KERAMIK: ['#a9dcec', 'MOSAIC'], BATU: ['#5f8f7f', 'STONE'], PEBBLE: ['#9fb7ad', 'PEBBLE'] };
-/** Pelat dasar, jarak air dari bibir (kolam biasa / infinity), dan bibir kolam (m). */
-const BASE = 0.2;
+/** Tebal pelat dasar bawaan & batasnya, jarak air dari bibir (kolam biasa / infinity), dan bibir kolam (m). */
+export const POOL_BASE = 0.2;
+export const POOL_BASE_R: [number, number] = [0.1, 0.6];
+export const POOL_WP_N: [number, number] = [1, 5];
 const FREE = 0.12;
 const FREE_INF = 0.06;
 const COPING = 0.04;
@@ -33,7 +35,7 @@ export function poolDims(e: RabLand) {
   const n = e.shape === 'OVAL' ? 0 : landShape(e).length;
   const inf = [...new Set(e.inf || [])].filter((i) => i >= 0 && i < n).sort((a, b) => a - b);
   const wz = h - (inf.length ? FREE_INF : FREE);
-  return { mat: POOL_MATS.some(([k]) => k === e.mat) ? e.mat! : 'MOSAIK', t: Math.min(e.t ?? 0.2, Math.max(0.05, maxInset(e))), d, d2, avg: (d + d2) / 2, max: Math.max(d, d2), h, inf, wz, lights: e.lights ?? 0 };
+  return { mat: POOL_MATS.some(([k]) => k === e.mat) ? e.mat! : 'MOSAIK', t: Math.min(e.t ?? 0.2, Math.max(0.05, maxInset(e))), d, d2, avg: (d + d2) / 2, max: Math.max(d, d2), h, inf, wz, lights: e.lights ?? 0, base: clamp(e.base ?? POOL_BASE, ...POOL_BASE_R), wpN: clamp(Math.round(e.wp_n ?? 2), ...POOL_WP_N) };
 }
 /** Kedalaman dari bibir di titik lokal `u` (lurus dari sisi dangkal ke sisi dalam). */
 export function poolDepth(e: RabLand, u: number): number {
@@ -149,7 +151,7 @@ export function poolParts(e: RabLand, z: number, outZ = 0): LandPart[] {
   const tilt: [number, number, number] = [-(g * ax[0] * e.x + g * ax[1] * e.y), g * ax[0], g * ax[1]];
   const mid = z + D.h - D.avg;
   const bed = (p: Pt) => D.h - poolDepth(e, p[0]);
-  push({ type: 'prism', poly: W(S), z0: r3(mid - BASE), z1: r3(mid), tilt }, '#8a8f93', 'CONCRETE');
+  push({ type: 'prism', poly: W(S), z0: r3(mid - D.base), z1: r3(mid), tilt }, '#8a8f93', 'CONCRETE');
   push({ type: 'prism', poly: W(offsetLoop(I, 0.004)), z0: r3(mid - 0.002), z1: r3(mid + 0.012), tilt }, tc, tx);
   const isInf = (i: number) => D.inf.includes(i);
   const smooth = e.shape === 'OVAL';
@@ -243,6 +245,54 @@ function stepVol(e: RabLand): number {
   return v;
 }
 
+/** Semua ukuran hitungan kolam renang; dipakai bersama oleh baris RAB dan tab Kolam Renang di Data Denah. `kg` = besi per m² satu lapis. */
+export function poolQty(e: RabLand, kg: number, dak: boolean) {
+  const D = poolDims(e);
+  const S = landShape(e);
+  const I = innerOf(e);
+  const [area, per, ia, ip] = [polyArea(S), polyLen(S), polyArea(I), polyLen(I)];
+  const mid = polyLen(offsetLoop(S, -D.t / 2));
+  const baks = bakOf(e);
+  const bl = baks.reduce((a, b) => a + b.len, 0);
+  /** Panjang dinding bak limpahan. */
+  const bw = bl + 2 * BAK.w * baks.length;
+  const deep = dak ? 0 : Math.max(0, D.avg + D.base - D.h);
+  const pit = polyArea(offsetLoop(S, 0.3));
+  const bakDeep = dak || !bl ? 0 : Math.max(0, BAK.d + 0.15 - bakTop(e));
+  const dig = (deep > 0.01 ? pit * (deep + 0.1) : 0) + (bakDeep > 0.01 ? bl * (BAK.w + BAK.t + 0.3) * bakDeep : 0);
+  const fill = (deep > 0.01 ? (pit - area) * deep : 0) + (bakDeep > 0.01 ? bl * 0.3 * bakDeep : 0);
+  /** Panjang sisi infinity (tanpa terusan bak di sudut). */
+  const il = D.inf.reduce((a, i) => a + Math.hypot(S[(i + 1) % S.length][0] - S[i][0], S[(i + 1) % S.length][1] - S[i][1]), 0);
+  // Dasar (panjang miringnya), dinding, dan sisi tegak anak tangga; pijakan = dasar yang tertutup.
+  const floor = ia * Math.hypot(1, (D.d2 - D.d) / Math.max(0.1, e.w));
+  const wall = ip * D.avg;
+  const rise = poolSteps(e) ? (polyArea(shallow(e, TREAD)) / TREAD) * D.d : 0;
+  const bakIn = bl * (BAK.w + 2 * BAK.d) + 2 * BAK.w * BAK.d * baks.length;
+  const outer = il * (D.wz - bakTop(e) + D.t);
+  return {
+    area, per, ia, ip, mid, bl, il, deep, pit, bakDeep, dig, fill, floor, wall, rise, bakIn, outer,
+    concBase: area * D.base,
+    concWall: mid * D.t * D.avg - il * (D.h - D.wz) * D.t,
+    concBak: bl * (BAK.w + BAK.t) * 0.15 + bw * BAK.t * BAK.d,
+    steel: 2 * kg * (area + mid * D.avg) + kg * (bl * (BAK.w + BAK.t) + bw * BAK.d),
+    form: (per + ip) * D.avg + per * D.base + 2 * bw * BAK.d,
+    steps: stepVol(e),
+    wp: floor + wall + bakIn,
+    tile: floor + wall + rise + bakIn + outer,
+    water: poolWater(e) + bl * (BAK.w - BAK.t) * (BAK.d - 0.14),
+  };
+}
+
+/** Ukuran keramik bawaan tiap bahan: lembar mosaik 30 × 30, keramik 20 × 20, batu 10 × 20 (cm). Pebble tidak memakai keping. */
+const TILE0: Record<string, { p: number; l: number; pcs: string } | undefined> = { MOSAIK: { p: 30, l: 30, pcs: 'lembar' }, KERAMIK: { p: 20, l: 20, pcs: 'keping' }, BATU: { p: 10, l: 20, pcs: 'keping' } };
+export const POOL_TILE_CM: [number, number] = [2, 120];
+/** Cadangan pecah & potongan keramik kolam (%). */
+export const POOL_SPARE = 5;
+export function poolTile(e: RabLand): { p: number; l: number; pcs: string; pack: number } | null {
+  const t = TILE0[poolDims(e).mat];
+  return t ? { p: clamp(e.tile?.p || t.p, ...POOL_TILE_CM), l: clamp(e.tile?.l || t.l, ...POOL_TILE_CM), pcs: t.pcs, pack: Math.max(0, Math.round(e.tile?.pack || 0)) } : null;
+}
+
 /** Baris RAB kolam renang; `kg` = berat besi per m² satu lapis (tipe Dak Lantai proyek). */
 export function poolRows(e: RabLand, kg: number, dak: boolean): LandRow[] {
   const rows: LandRow[] = [];
@@ -250,61 +300,39 @@ export function poolRows(e: RabLand, kg: number, dak: boolean): LandRow[] {
     if (volume > 0.0005) rows.push({ name, unit, volume, explain });
   };
   const D = poolDims(e);
-  const S = landShape(e);
-  const I = innerOf(e);
-  const [area, per, ia, ip] = [polyArea(S), polyLen(S), polyArea(I), polyLen(I)];
-  const mid = polyLen(offsetLoop(S, -D.t / 2));
-  const size = e.shape === 'BEBAS' ? `${f(area)} m²` : `${f(e.w)} × ${f(e.l)} m${e.shape === 'OVAL' ? ' oval' : ''}`;
+  const q = poolQty(e, kg, dak);
+  const { bl, il, deep, bakDeep } = q;
+  const size = e.shape === 'BEBAS' ? `${f(q.area)} m²` : `${f(e.w)} × ${f(e.l)} m${e.shape === 'OVAL' ? ' oval' : ''}`;
   const dep = D.d === D.d2 ? `dalam ${f(D.d)} m` : `dalam ${f(D.d)}–${f(D.d2)} m`;
-  const baks = bakOf(e);
-  const bl = baks.reduce((a, b) => a + b.len, 0);
-  const deep = dak ? 0 : Math.max(0, D.avg + BASE - D.h);
-  const pit = polyArea(offsetLoop(S, 0.3));
-  const bakDeep = dak || !bl ? 0 : Math.max(0, BAK.d + 0.15 - bakTop(e));
-  const bakPit = bl * (BAK.w + BAK.t + 0.3);
-  const dig = (deep > 0.01 ? pit * (deep + 0.1) : 0) + (bakDeep > 0.01 ? bakPit * bakDeep : 0);
-  add('Galian tanah kolam renang', 'm3', dig, `${size} + ruang kerja 30 cm tiap sisi × rata-rata ${f(deep + 0.1)} m${bakDeep > 0.01 ? ' + bak limpahan' : ''}`);
-  const fill = (deep > 0.01 ? (pit - area) * deep : 0) + (bakDeep > 0.01 ? bl * 0.3 * bakDeep : 0);
-  add('Urugan tanah kembali kolam renang', 'm3', fill, 'ruang kerja di sekeliling badan kolam');
-  add('Buang tanah sisa galian kolam renang', 'm3', Math.max(0, dig - fill), 'galian dikurangi urugan kembali');
+  add('Galian tanah kolam renang', 'm3', q.dig, `${size} + ruang kerja 30 cm tiap sisi × rata-rata ${f(deep + 0.1)} m${bakDeep > 0.01 ? ' + bak limpahan' : ''}`);
+  add('Urugan tanah kembali kolam renang', 'm3', q.fill, 'ruang kerja di sekeliling badan kolam');
+  add('Buang tanah sisa galian kolam renang', 'm3', Math.max(0, q.dig - q.fill), 'galian dikurangi urugan kembali');
   if (deep > 0.01) {
-    add('Urugan pasir bawah kolam renang t=5cm', 'm3', pit * 0.05, 'dasar galian × 5 cm');
-    add('Lantai kerja kolam renang t=5cm', 'm3', pit * 0.05, 'dasar galian × 5 cm');
+    add('Urugan pasir bawah kolam renang t=5cm', 'm3', q.pit * 0.05, 'dasar galian × 5 cm');
+    add('Lantai kerja kolam renang t=5cm', 'm3', q.pit * 0.05, 'dasar galian × 5 cm');
   }
-  const sv = stepVol(e);
-  /** Panjang sisi infinity (tanpa terusan bak di sudut). */
-  const il = D.inf.reduce((a, i) => a + Math.hypot(S[(i + 1) % S.length][0] - S[i][0], S[(i + 1) % S.length][1] - S[i][1]), 0);
-  const infL = il * (D.h - D.wz) * D.t;
-  const wallV = mid * D.t * D.avg - infL;
-  const bakV = bl * (BAK.w + BAK.t) * 0.15 + (bl + 2 * BAK.w * baks.length) * BAK.t * BAK.d;
-  add('Beton kedap air K-300 kolam renang', 'm3', area * BASE + wallV + bakV, `dasar ${f(BASE * 100)} cm + dinding ${f(D.t * 100)} cm, ${dep}${bl ? ' + bak limpahan' : ''}`);
-  add('Pembesian kolam renang', 'kg', 2 * kg * (area + mid * D.avg) + kg * (bl * (BAK.w + BAK.t) + (bl + 2 * BAK.w * baks.length) * BAK.d), 'dua lapis tipe besi Dak Lantai proyek di dasar & dinding, +10% sambungan (perkiraan)');
-  add('Bekisting kolam renang', 'm2', (per + ip) * D.avg + per * BASE + 2 * (bl + 2 * BAK.w * baks.length) * BAK.d, 'muka dalam & luar dinding, tepi pelat dasar');
-  add('Waterstop sambungan dinding kolam renang', "m'", mid, `keliling ${f(mid)} m`);
-  add('Pasangan bata tangga & bangku kolam renang', 'm3', sv, `${poolSteps(e)} anak tangga${e.bench ? ' + bangku' : ''}`);
-  const slope = Math.hypot(1, (D.d2 - D.d) / Math.max(0.1, e.w));
-  // Dasar (panjang miringnya), dinding, dan sisi tegak anak tangga; pijakan = dasar yang tertutup.
-  const wet = ia * slope + ip * D.avg;
-  const rise = poolSteps(e) ? (polyArea(shallow(e, TREAD)) / TREAD) * D.d : 0;
-  const bakIn = bl * (BAK.w + 2 * BAK.d) + 2 * BAK.w * BAK.d * baks.length;
-  const outer = il * (D.wz - bakTop(e) + D.t);
-  add('Waterproofing kolam renang (2 lapis)', 'm2', wet + bakIn, 'dasar + dinding + bak limpahan, muka dalam');
-  add('Plester & acian kolam renang', 'm2', wet + rise + bakIn + outer, 'muka dalam, tangga, bak limpahan');
-  add({ MOSAIK: 'Pasang mosaik kolam renang', KERAMIK: 'Pasang keramik kolam renang', BATU: 'Pasang batu alam hijau kolam renang', PEBBLE: 'Pasang pebble wash kolam renang' }[D.mat]!, 'm2', wet + rise + bakIn + outer, `dasar, dinding, tangga${bl ? ', bak limpahan & muka sisi infinity' : ''}`);
-  if (D.h > 0.1) add('Pasang batu alam luar kolam renang', 'm2', (per - il) * D.h, `keliling ${f(per - il)} m × ${f(D.h)} m di atas tanah`);
-  add('Pasang bibir kolam (coping) anti selip', "m'", per - il, `keliling ${size}${bl ? ' tanpa sisi infinity' : ''}`);
-  const water = poolWater(e) + bl * (BAK.w - BAK.t) * (BAK.d - 0.14);
+  add('Beton kedap air K-300 kolam renang', 'm3', q.concBase + q.concWall + q.concBak, `dasar ${f(D.base * 100)} cm + dinding ${f(D.t * 100)} cm, ${dep}${bl ? ' + bak limpahan' : ''}`);
+  add('Pembesian kolam renang', 'kg', q.steel, 'dua lapis tipe besi Dak Lantai proyek di dasar & dinding, +10% sambungan (perkiraan)');
+  add('Bekisting kolam renang', 'm2', q.form, 'muka dalam & luar dinding, tepi pelat dasar');
+  add('Waterstop sambungan dinding kolam renang', "m'", q.mid, `keliling ${f(q.mid)} m`);
+  add('Pasangan bata tangga & bangku kolam renang', 'm3', q.steps, `${poolSteps(e)} anak tangga${e.bench ? ' + bangku' : ''}`);
+  add(`Waterproofing kolam renang (${D.wpN} lapis)`, 'm2', q.wp, 'dasar + dinding + bak limpahan, muka dalam');
+  add('Plester & acian kolam renang', 'm2', q.tile, 'muka dalam, tangga, bak limpahan');
+  const tl = e.tile && poolTile(e);
+  add({ MOSAIK: 'Pasang mosaik kolam renang', KERAMIK: 'Pasang keramik kolam renang', BATU: 'Pasang batu alam hijau kolam renang', PEBBLE: 'Pasang pebble wash kolam renang' }[D.mat]!, 'm2', q.tile, `dasar, dinding, tangga${bl ? ', bak limpahan & muka sisi infinity' : ''}${tl ? `, ${tl.pcs} ${f(tl.p)} × ${f(tl.l)} cm` : ''}`);
+  if (D.h > 0.1) add('Pasang batu alam luar kolam renang', 'm2', (q.per - il) * D.h, `keliling ${f(q.per - il)} m × ${f(D.h)} m di atas tanah`);
+  add('Pasang bibir kolam (coping) anti selip', "m'", q.per - il, `keliling ${size}${bl ? ' tanpa sisi infinity' : ''}`);
   if (e.pump !== false) {
-    add('Pompa sirkulasi & filter pasir kolam renang', 'set', 1, `air ± ${f(Math.round(water * 10) / 10)} m³, berputar tiap 6 jam = ${f(Math.ceil((water / 6) * 2) / 2)} m³/jam`);
-    if (!bl) add('Skimmer kolam renang', 'bh', Math.max(1, Math.ceil(ia / 30)), '1 per 30 m² muka air');
-    add('Inlet kolam renang', 'bh', Math.max(2, Math.ceil(ia / 12)), '1 per 12 m² muka air, minimal 2');
+    add('Pompa sirkulasi & filter pasir kolam renang', 'set', 1, `air ± ${f(Math.round(q.water * 10) / 10)} m³, berputar tiap 6 jam = ${f(Math.ceil((q.water / 6) * 2) / 2)} m³/jam`);
+    if (!bl) add('Skimmer kolam renang', 'bh', Math.max(1, Math.ceil(q.ia / 30)), '1 per 30 m² muka air');
+    add('Inlet kolam renang', 'bh', Math.max(2, Math.ceil(q.ia / 12)), '1 per 12 m² muka air, minimal 2');
     add('Main drain kolam renang', 'bh', 2, 'dua titik supaya tidak menyedot orang');
-    add('Pipa PVC sirkulasi kolam renang', "m'", ip + 20, 'keliling kolam + 20 m ke ruang pompa (perkiraan)');
+    add('Pipa PVC sirkulasi kolam renang', "m'", q.ip + 20, 'keliling kolam + 20 m ke ruang pompa (perkiraan)');
     if (bl) add('Pompa bak limpahan infinity', 'set', 1, `sisi infinity ${f(il)} m`);
   }
   if (D.lights) add('Lampu kolam renang LED 12V', 'bh', D.lights, `${D.lights} titik, termasuk trafo`);
   if (e.ladder) add('Tangga stainless kolam renang', 'bh', 1, '1 bh');
-  add('Uji rendam & isi air pertama kolam renang', 'm3', water, `air ± ${f(water)} m³`);
+  add('Uji rendam & isi air pertama kolam renang', 'm3', q.water, `air ± ${f(q.water)} m³`);
   return rows;
 }
 

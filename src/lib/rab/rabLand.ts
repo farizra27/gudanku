@@ -94,6 +94,7 @@ export function setMat(e: RabLand, mat: string): RabLand {
     return { ...e, mat, ...(own ? {} : { h: b.h, w: b.w, l: b.w }) };
   }
   if (e.kind === 'POT' && mat === 'JADI') return { ...e, mat, t: undefined, shape: 'OVAL', pts: undefined, w: Math.min(e.w, e.l, 1), l: Math.min(e.w, e.l, 1) };
+  if (e.kind === 'RENANG') return { ...e, mat, tile: undefined };
   return { ...e, mat, ...(e.kind === 'POT' || e.kind === 'IKAN' ? { t: undefined } : {}) };
 }
 
@@ -203,8 +204,8 @@ export function landWarnings(site: RabSiteModel, e: RabLand): string[] {
   if (e.kind === 'RENANG') {
     const p = poolDims(e);
     if (U.dak) out.push('Kolam renang di atas dak wajib dihitung perencana struktur');
-    if (U.dak && p.h < p.max + 0.19) out.push('Kolamnya menembus dak, tinggikan bibirnya atau dangkalkan');
-    if (!U.dak && p.max + 0.2 - p.h > 0.6 && hitsWall(site, e, offsetLoop(P, 1))) out.push('Galiannya kurang dari 1 m dari dinding rumah, minta dicek supaya pondasi tidak longsor');
+    if (U.dak && p.h < p.max + p.base - 0.01) out.push('Kolamnya menembus dak, tinggikan bibirnya atau dangkalkan');
+    if (!U.dak && p.max + p.base - p.h > 0.6 && hitsWall(site, e, offsetLoop(P, 1))) out.push('Galiannya kurang dari 1 m dari dinding rumah, minta dicek supaya pondasi tidak longsor');
     if (p.inf.length && bakTop(e) < 0.02 && !U.tilt) out.push('Bak limpahannya di bawah tanah, tinggikan bibir kolam supaya air infinity terlihat jatuh');
     if (Math.min(e.w, e.l) - 2 * p.t < 1.2) out.push('Ruang airnya sangat sempit untuk berenang');
     if (Math.abs(p.d2 - p.d) / Math.max(0.1, e.w) > 1 / 7) out.push('Dasarnya terlalu miring (lebih dari 1:7), panjangkan kolam atau samakan dalamnya');
@@ -218,7 +219,7 @@ export function landWarnings(site: RabSiteModel, e: RabLand): string[] {
 /** Berat penuh per m² tapak (kg/m²): tanah basah 1.700, air 1.000, beton 2.400 kg/m³. */
 export function landLoad(e: RabLand): number {
   const D = landDims(e);
-  if (e.kind === 'RENANG') return poolDims(e).avg * 1000 + 0.2 * 2400;
+  if (e.kind === 'RENANG') return poolDims(e).avg * 1000 + poolDims(e).base * 2400;
   return e.kind === 'IKAN' ? D.d * 1000 + POND_BASE * 2400 : (D.h - SOIL_GAP - POT_BASE) * 1700 + POT_BASE * 2400;
 }
 
@@ -451,6 +452,11 @@ export interface LandRow {
   volume: number;
   explain: string;
 }
+/** Besi per m² satu lapis (dua arah) menurut tipe Dak Lantai proyek, +10% sambungan. */
+export const dakLayerKg = (site: RabSiteModel) => {
+  const s = rebarSpec(site, 'DAK');
+  return (1.1 * (barKg(s.d) + barKg(s.begel_d))) / s.begel_s;
+};
 /** Bongkahan volume satu elemen; kunci sama dengan baris RAB-nya. */
 export function landRows1(site: RabSiteModel, e: RabLand): LandRow[] {
   const D = landDims(e);
@@ -485,11 +491,8 @@ export function landRows1(site: RabSiteModel, e: RabLand): LandRow[] {
   const inner = offsetLoop(S, -D.t);
   const [ia, ip] = [polyArea(inner), polyLen(inner)];
   const mid = polyLen(offsetLoop(S, -D.t / 2));
-  const steel = (() => {
-    const s = rebarSpec(site, 'DAK');
-    return (1.1 * s.n * (barKg(s.d) + barKg(s.begel_d))) / s.begel_s;
-  })();
-  if (e.kind === 'RENANG') return poolRows(e, steel, U.dak);
+  if (e.kind === 'RENANG') return poolRows(e, dakLayerKg(site), U.dak);
+  const steel = rebarSpec(site, 'DAK').n * dakLayerKg(site);
   if (e.kind === 'IKAN') {
     const deep = Math.max(0, D.d + POND_BASE - D.h);
     const pit = polyArea(offsetLoop(S, 0.2));
