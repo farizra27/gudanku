@@ -67,6 +67,7 @@ import { SheetTable, type SheetView } from '@/components/rab/SheetTable';
 import { NotificationBell } from '@/components/TopBarPanels';
 import { OnlineStatusChip } from '@/components/OnlineStatusChip';
 import { RabModal, btnPrimary, btnSecondary, inputCls, rp, selectCls } from '@/components/rab/RabUi';
+import { recordVisit } from '@/lib/rab/rabVisits';
 import { toCssPx } from '@/lib/uiScale';
 import { FollowFrame, LiveAvatars, ShareButton } from '@/components/live/LiveBar';
 import { LiveRows } from '@/components/live/LiveRows';
@@ -176,6 +177,10 @@ export default function RabWorksheetPage() {
     if (followPage && followPage in PAGE_LABEL) setPage(followPage as Page);
   }, [followPage]);
   useEffect(() => publishMotion({ view: { page } }), [page, liveStatus]);
+  const visited = header?.project_id;
+  useEffect(() => {
+    if (visited) recordVisit(visited);
+  }, [visited]);
   const project = useMemo(() => (snapshot && header ? getProject(snapshot, header.project_id) : undefined), [snapshot, header]);
   const phases = useMemo(() => (snapshot ? getPhases(snapshot) : []), [snapshot]);
   const allRows = useMemo(() => (rab ? rab.rab_work_items.filter((i) => i.rab_id === rabId) : []), [rab, rabId]);

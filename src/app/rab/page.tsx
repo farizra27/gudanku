@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { AlertTriangle, ArrowRight, ArrowUpDown, BadgeCheck, FilePlus2, KeyRound, Layers, Library, Pencil, PencilRuler, Search, TrendingDown, TrendingUp, X } from 'lucide-react';
+import { visitCounts } from '@/lib/rab/rabVisits';
 import { useAppData } from '@/context/AppDataContext';
 import { useRabData } from '@/context/RabDataContext';
 import { computeTotals, normalizeWorkName } from '@/lib/rab/rabCalc';
@@ -52,8 +53,9 @@ interface Row {
 const NO_VALUE = '-';
 const facetCls = 'h-11 w-full min-w-0 rounded-control border-[1.5px] bg-white px-3 text-sm font-medium text-slate-900 focus:border-primary focus:outline-none';
 
-type SortKey = 'STATUS' | 'NAMA_AZ' | 'NAMA_ZA' | 'TERBARU' | 'RAB_BESAR' | 'RAB_KECIL' | 'MULAI';
+type SortKey = 'SERING' | 'STATUS' | 'NAMA_AZ' | 'NAMA_ZA' | 'TERBARU' | 'RAB_BESAR' | 'RAB_KECIL' | 'MULAI';
 const SORT_LABEL: Record<SortKey, string> = {
+  SERING: 'Sering dikunjungi (3 hari terakhir)',
   STATUS: 'Status proyek (berjalan dulu)',
   NAMA_AZ: 'Nama proyek A–Z',
   NAMA_ZA: 'Nama proyek Z–A',
@@ -100,7 +102,9 @@ function RabHome() {
   const [owner, setOwner] = useState('');
   const [district, setDistrict] = useState('');
   const [storeys, setStoreys] = useState('');
-  const [sortBy, setSortBy] = useState<SortKey>('STATUS');
+  const [sortBy, setSortBy] = useState<SortKey>('SERING');
+  const [visits, setVisits] = useState<ReturnType<typeof visitCounts>>(() => new Map());
+  useEffect(() => setVisits(visitCounts()), []);
   // QA 11 Des 2026: proyek dipakai bersama GudanKu; 'NEW' = buat proyek baru dari RaB.Ku
   const [projectModal, setProjectModal] = useState<ProjectRecord | 'NEW' | null>(null);
 
@@ -162,6 +166,11 @@ function RabHome() {
   const byName = (a: Row, b: Row) => a.project.project_name.localeCompare(b.project.project_name, 'id');
   const rank = (s: string) => (s === 'BERJALAN' ? 0 : s === 'TERJADWAL' ? 1 : 2);
   const sorters: Record<SortKey, (a: Row, b: Row) => number> = {
+    // Proyek yang belum dikunjungi mengikuti urutan status seperti biasa.
+    SERING: (a, b) => {
+      const [x, y] = [visits.get(a.project.project_id), visits.get(b.project.project_id)];
+      return (y?.n ?? 0) - (x?.n ?? 0) || (y?.last ?? 0) - (x?.last ?? 0) || rank(a.project.status) - rank(b.project.status) || byName(a, b);
+    },
     STATUS: (a, b) => rank(a.project.status) - rank(b.project.status) || byName(a, b),
     NAMA_AZ: byName,
     NAMA_ZA: (a, b) => byName(b, a),
