@@ -267,6 +267,14 @@ export function keyplanFigs(site: RabSiteModel, scale: number, U: SheetSize, th:
   });
 }
 
+/** Nomor barang → judul lembar denah letaknya di Gambar Kerja. */
+export function buyPlaces(site: RabSiteModel): Map<number, string> {
+  const l = buyList(site);
+  const out = new Map<number, string>();
+  for (const j of jobs(site)) for (const i of used(l, j)) if (!out.has(i.no)) out.set(i.no, `Letak ${j.title}`);
+  return out;
+}
+
 export function buyFigs(site: RabSiteModel, U: SheetSize, th: number): Fig[] {
   const l = buyList(site);
   if (!l.items.length) return [];

@@ -9,7 +9,7 @@ import { useAppData } from '@/context/AppDataContext';
 import { createPortal } from 'react-dom';
 import { ShareModal } from './ShareModal';
 
-const PAGE: Record<string, string> = { LEMBAR: 'Lembar RAB', RUANGAN: 'Ruangan & Ukuran', BELANJA: 'Daftar Belanja', REKAP: 'Rekap', BUDGET: 'Kontrol Budget', ADDENDUM: 'Addendum' };
+const PAGE: Record<string, string> = { LEMBAR: 'Lembar RAB', RUANGAN: 'Ruangan & Ukuran', BELANJA: 'Menu Belanja', REKAP: 'Rekap', BUDGET: 'Kontrol Budget', ADDENDUM: 'Addendum' };
 export const initials = (n: string) =>
   n
     .trim()

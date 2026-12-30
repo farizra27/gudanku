@@ -737,6 +737,13 @@ export const PUSTAKA: Pustaka[] = [
       calc: ['Jumlah bahan = volume pekerjaan × koefisien', 'Besi beton = panjang tiap diameter dipotong dari batang 12 m, dihitung per batang utuh'],
       note: ['Pekerjaan tanpa barang, misalnya galian dan pembersihan, tidak masuk daftar. Namanya ditulis di bawah daftar.'], go: { do: 'work' }, kw: 'belanja bahan material nomor keyplan letak excel cek cocok periksa tahap harga', rel: ['gambar-kerja'],
     }],
+    ['menu-belanja', 'Menu Belanja', 'Semua bahan dari denah dalam kemasan toko, dengan harga, asal harga, dan lima tahap belanja.', {
+      how: ['Buka RAB proyeknya, lalu pilih *Menu Belanja* di menu halaman.', 'Isi *Harga satuan*, atau tekan *Masukkan daftar harga* untuk menempel chat toko atau memilih file Excel, CSV, dan PDF.', 'Periksa kecocokannya, lalu tekan *Simpan*. Harga yang ragu tidak dipilih otomatis.'],
+      logic: ['Nomor barang sama dengan nomor di denah letak Gambar Kerja.', 'Harga dipakai menurut urutan: isian Anda, master GudanKu yang nama dan satuannya cocok, lalu rincian modal RAB.', 'Barang tanpa harga dan harga yang lebih tua dari 6 bulan ditandai merah.', 'Pekerjaan yang dibeli borongan ditulis di bagian Biaya menurut harga pekerjaan dan tidak ditambahkan ke total bahan.', 'Stok gudang, batas beli, dan centang sudah dibeli tetap ada di tab Jadwal & Stok.'],
+      calc: ['Jumlah beli = kebutuhan semua tahap × (1 + cadangan) ÷ isi kemasan, dibulatkan ke atas', 'Total bahan = jumlah semua kelompok = jumlah lima tahap'],
+      num: [['Cadangan kabel dan pipa', '10%'], ['Cadangan dos dan keramik dinding', '5%'], ['Semen', 'Sak 50 kg'], ['Kabel NYM', 'Rol 50 m']],
+      note: ['Total belum termasuk upah, alat, dan ongkos kirim.'], kw: 'belanja harga toko whatsapp tempel excel pdf semen besi kemasan sak dus tahap', rel: ['gambar-kerja-belanja'],
+    }],
     ['gambar-kerja-tapak', 'Analisa tapak: matahari, bayangan, KDB, hujan', 'Jam sinar matahari tiap jendela, bayangan rumah di halaman, KDB, KLB, KDH, dan air hujan.', {
       how: ['Gambar Luas Tanah dulu dan atur arah utaranya.', 'Buka *Gambar Kerja*, centang bagian *Analisa Tapak*.', 'Buka *Lintang, hujan & batas KDB* untuk mengisi lintang lokasi, curah hujan, dan batas dari pemerintah daerah.'],
       logic: ['Jam sinar dihitung tiap setengah jam pada tanggal 21 tiap bulan, untuk jendela yang menghadap luar.', 'Dinding, lantai atas, atap, topian, dan dinding tanah ikut menghalangi matahari.', 'Tanpa Luas Tanah, hanya lembar matahari dan bayangan yang dibuat.', 'Halaman yang belum diberi Area dihitung sebagai tanah terbuka.'],
