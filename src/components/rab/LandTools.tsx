@@ -102,7 +102,7 @@ export function LandSection({ site, floor, readOnly, locked, toPlan, pick, selec
   );
 }
 
-function LandFields({ site, e, readOnly, onSite, onSelect }: { site: RabSiteModel; e: RabLand; readOnly?: boolean; onSite: (s: RabSiteModel) => void; onSelect: (id: string | null) => void }) {
+export function LandFields({ site, e, readOnly, onSite, onSelect }: { site: RabSiteModel; e: RabLand; readOnly?: boolean; onSite: (s: RabSiteModel) => void; onSelect: (id: string | null) => void }) {
   const D = landDims(e);
   const warn = landWarnings(site, e);
   const rows = landRows1(site, e);

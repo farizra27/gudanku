@@ -30,6 +30,7 @@ import { BuildingSummaryCard } from './BuildingSummaryCard';
 import { QuantitySection } from './QuantitySection';
 import { RoomsListSection } from './SiteFormSections';
 import { BukaanPagarSection } from './BukaanPagarSection';
+import { LandAreaSection } from './LandAreaSection';
 import { PoolDataSection } from './PoolDataSection';
 import { addLandBeside } from '@/lib/rab/rabLandSpot';
 import { poolsOf } from '@/lib/rab/rabPoolData';
@@ -90,7 +91,7 @@ export function RoomsPanel({ header, rows: liveRows, readOnly, projectName, chec
   const [main, setMain] = React.useState<MainTab>(live.rooms.length ? 'INFO' : 'DATA');
   /** Berubah = buka editor layar penuh dari Ringkasan Bangunan. */
   const [openSig, setOpenSig] = React.useState(0);
-  const areaRooms = site.rooms.filter((r) => !!r.area).length + (site.areas || []).length;
+  const areaRooms = site.rooms.filter((r) => !!r.area).length + (site.areas || []).length + (site.land || []).length;
   const TABS: { key: TabKey; label: string; n?: number }[] = [
     { key: 'RUANGAN', label: 'Ruangan', n: site.rooms.filter((r) => !r.area).length },
     { key: 'BUKAAN', label: 'Bukaan & Pagar' },
@@ -244,6 +245,7 @@ export function RoomsPanel({ header, rows: liveRows, readOnly, projectName, chec
               <AreasSection site={site} readOnly={readOnly} onSave={save} />
             </section>
           )}
+          <LandAreaSection site={site} readOnly={readOnly} onSave={save} onAdd={(k) => { const n = addLandBeside(base(), k, rabUid()); save(n.site); return n.id; }} />
         </>
       )}
 

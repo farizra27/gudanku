@@ -351,6 +351,17 @@ export function landText(e: RabLand): string {
   if (e.kind === 'IKAN') return `Kolam ikan dalam ${f(D.d * 100)} cm`;
   return `${e.kind === 'RUMPUT' ? `Rumput ${landMatLabel(e).toLowerCase()}` : landMatLabel(e)} ${f(polyArea(landShape(e)))} m²`;
 }
+/** Nama elemen untuk daftar: "Kolam renang", atau bernomor bila jenisnya lebih dari satu. */
+export function landNames(site: RabSiteModel): Map<string, string> {
+  const label = (e: RabLand) => (e.kind === 'RENANG' && poolDims(e).inf.length ? 'Infinity pool' : e.kind === 'PAVING' && landMat(e) === 'PIJAK' ? 'Batu pijak' : LAND_LABEL[e.kind]);
+  const all = landOf(site);
+  const n = new Map<string, number>();
+  return new Map(all.map((e) => {
+    const t = label(e);
+    n.set(t, (n.get(t) ?? 0) + 1);
+    return [e.id, all.filter((o) => label(o) === t).length > 1 ? `${t} ${n.get(t)}` : t];
+  }));
+}
 export const LAND_INK: Record<LandKind, string> = { RUMPUT: '#4d7c0f', PAVING: '#78716c', IKAN: '#0284c7', RENANG: '#0e7490', POT: '#9a5b3a', POHON: '#15803d' };
 export function landPrims(site: RabSiteModel, floor: number): { prims: Prim[]; pts: Pt[] } {
   const prims: Prim[] = [];
