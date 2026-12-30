@@ -101,6 +101,7 @@ const FEATURES: SearchHit[] = [
   F('Lembar struktur & hitungan balok, kolom, pondasi', 'Gambar Kerja', { do: 'work' }, 'gambar kerja struktur denah pondasi sloof kolom balok pelat ring detail pembesian begel daya dukung tanah gempa sds sni kurang aman rangka atap'),
   F('Saran PK AC & daya listrik', 'Gambar Kerja', { do: 'work' }, 'gambar kerja pk ac btu daya pln va panel mcb rencana lampu saklar stop kontak terang lux tegangan turun jumlah orang'),
   F('Rencana & isometri pipa', 'Gambar Kerja', { do: 'work' }, 'gambar kerja isometri air bersih kotor hujan hitungan air tekanan septictank kemiringan'),
+  F('Daftar belanja & denah letak bahan', 'Gambar Kerja', { do: 'work' }, 'gambar kerja belanja bahan material nomor letak keyplan excel cek harga tahap semen besi jumlah'),
   F('Gambar kerja berkop', 'Top bar', { do: 'work' }, 'tampak potongan lembar kop skala pdf daftar gambar denah atap penutup lantai rencana plafon detail tangga tipe dinding jadwal bahan status revisi'),
   F('Ekspor 3D (SketchUp / Blender)', 'Top bar', { do: 'exp3d' }, 'export obj glb dae'),
   F('Tampilan 2D', 'Kanvas', { do: 'view2d' }, 'denah plan'),

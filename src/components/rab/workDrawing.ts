@@ -28,6 +28,7 @@ import { makeUnionEdges } from './dwg3dEdges';
 import { geomOf, meshLines } from './dwg3dGeom';
 import { SHEET_KINDS, SHEET_LABEL, SHEETS, GROUP_LABEL, type SheetGroup, type SheetKind } from './workSheetKinds';
 import { buildingData, ceilingFigs, finishTable, floorPlanFigs, roofFig, stairFigs, wallFigs } from './workSheetArs';
+import { buyFigs, keyplanFigs } from './workSheetBuy';
 import { isoFigs, lampFigs, panelFigs, pipeFigs, powerFigs, socketFigs, waterFigs } from './workSheetMep';
 import { beamFigs, calcFigs, columnFigs, detailFigs, elementFigs, foundationFigs, rebarFigs, trussFigs } from './workSheetStr';
 import { beside, cm, dimChain, f2, fitScale, GAP, GREY, hexRgb, INK, kop, lev, levelMark, line, pack, PAPER, primOps, tableFigs, text, usable, wrap, type Fig, type Row, type Sheet } from './workSheetKit';
@@ -571,6 +572,8 @@ export async function workDrawingPdf(full: RabSiteModel, name: string, o: WorkDr
     M_BUANG: () => fit('Rencana Air Kotor & Hujan', (s) => pipeFigs(site, s, 'BUANG'), 50, fixed),
     M_ISO: () => fit('Isometri Pipa', (s) => isoFigs(site, s, [{ title: 'Isometri Air Bersih', kinds: ['BERSIH'] }, { title: 'Isometri Air Kotor & Bekas', kinds: ['KOTOR'] }, { title: 'Isometri Air Hujan', kinds: ['HUJAN'] }]), 50),
     M_AIR: () => pack('Hitungan Air & Pipa', waterFigs(site, o.ws, U, th), paper),
+    B_DAFTAR: () => pack('Daftar Belanja', buyFigs(site, U, th), paper),
+    B_LETAK: () => keyplanFigs(site, 50, U, th).flatMap((j, i) => fit(j.title, (s) => keyplanFigs(site, s, U, th)[i].figs, 50, fixed)),
     LISTRIK: () => {
       const fl = floors.filter((f) => allLamps(site, f).length || allElec(site, f).length);
       // Denah + keterangannya selalu berpasangan di lembar yang sama.
