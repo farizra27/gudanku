@@ -2,11 +2,12 @@
 
 /**
  * RaB.Ku: halaman "Ruangan & Ukuran".
- * Urutan: Ringkasan bangunan (+ preview denah & akses Fullscreen DWG) → Struktur → Tipe pintu & jendela → Tipe unit → Ruangan (per lantai) → Dinding tambahan.
+ * Ringkasan Bangunan, lalu 4 tab: Informasi Bangunan (kuantitas, waterproofing, cat, finishing), Denah (pratinjau, import, versi, Saran RAB),
+ * Struktur (denah struktur 2D & tabelnya), dan Data Denah (ruangan, bukaan, area, tipe unit, vegetasi, dinding tambahan).
  * Setiap perubahan disimpan ke header RAB lalu volume baris ⚡ dihitung ulang.
  */
 import React, { useMemo } from 'react';
-import { BrickWall, Home, PencilLine, Plus, Ruler, Trash2, Zap } from 'lucide-react';
+import { BrickWall, ClipboardList, Columns3, Home, LayoutPanelLeft, ListTree, PencilLine, Plus, Ruler, Trash2, Zap } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { RabFrozen, useRabData } from '@/context/RabDataContext';
 import { updateSite, rabUid } from '@/lib/rab/rabStore';
@@ -36,6 +37,14 @@ const field =
   'h-10 w-full rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-sm tabular-nums text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:bg-slate-50 disabled:text-slate-500';
 const lbl = 'flex min-w-0 flex-col gap-1 text-xs font-semibold text-slate-600';
 const iconBtn = 'grid h-9 w-9 shrink-0 place-items-center rounded-control text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-30';
+
+type MainTab = 'INFO' | 'DENAH' | 'STRUKTUR' | 'DATA';
+const MAIN_TABS: { key: MainTab; label: string; icon: React.ReactNode }[] = [
+  { key: 'INFO', label: 'Informasi Bangunan', icon: <ClipboardList /> },
+  { key: 'DENAH', label: 'Denah', icon: <LayoutPanelLeft /> },
+  { key: 'STRUKTUR', label: 'Struktur', icon: <Columns3 /> },
+  { key: 'DATA', label: 'Data Denah', icon: <ListTree /> },
+];
 
 export function RoomsPanel({ header, rows: liveRows, readOnly, projectName, checkOpen, onCheckOpened, dwgOpen, onDwgExit }: { dwgOpen?: boolean; onDwgExit?: () => void; header: RabHeader; rows: RabWorkItem[]; readOnly: boolean; projectName?: string; checkOpen?: boolean; onCheckOpened?: () => void }) {
   const { activeUser } = useAppData();
@@ -72,11 +81,14 @@ export function RoomsPanel({ header, rows: liveRows, readOnly, projectName, chec
   const addUnit = () => save({ ...base(), unit_types: [...base().unit_types, { id: rabUid(), name: `Tipe ${String.fromCharCode(65 + base().unit_types.length)}`, count: 1 }] });
 
   // QA 11 Des 2026: bagian bawah jadi tab
-  type TabKey = 'STRUKTUR' | 'RUANGAN' | 'BUKAAN' | 'AREA' | 'UNIT' | 'OBJEK' | 'DINDING';
-  const [tab, setTab] = React.useState<TabKey>('STRUKTUR');
+  type TabKey = 'RUANGAN' | 'BUKAAN' | 'AREA' | 'UNIT' | 'OBJEK' | 'DINDING';
+  const [tab, setTab] = React.useState<TabKey>('RUANGAN');
+  // Tanpa ruangan belum ada yang bisa dihitung: langsung ke tempat mengisi ruangan.
+  const [main, setMain] = React.useState<MainTab>(live.rooms.length ? 'INFO' : 'DATA');
+  /** Berubah = buka editor layar penuh dari Ringkasan Bangunan. */
+  const [openSig, setOpenSig] = React.useState(0);
   const areaRooms = site.rooms.filter((r) => !!r.area).length + (site.areas || []).length;
   const TABS: { key: TabKey; label: string; n?: number }[] = [
-    { key: 'STRUKTUR', label: 'Struktur' },
     { key: 'RUANGAN', label: 'Ruangan', n: site.rooms.filter((r) => !r.area).length },
     { key: 'BUKAAN', label: 'Bukaan & Pagar' },
     { key: 'AREA', label: 'Area', n: areaRooms },
@@ -101,14 +113,49 @@ export function RoomsPanel({ header, rows: liveRows, readOnly, projectName, chec
       </div>
 
       <RabFrozen on={!!full}>
-        <BuildingSummaryCard site={site} readOnly={readOnly} onChange={save} />
-        <QuantitySection site={site} />
-        <FinishTabs site={site} readOnly={readOnly} save={save} />
+        <BuildingSummaryCard site={site} readOnly={readOnly} onChange={save} onOpenDwg={() => setOpenSig((n) => n + 1)} />
       </RabFrozen>
 
-      <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
-        <PlanView site={full === 'IMPORT' ? site : live} onFullscreen={onFull('MAIN')} readOnly={readOnly} onChange={save} title={header.rab_code || 'RAB'} projectName={projectName} rabId={header.id} live={{ projectId: header.project_id, projectName: projectName || header.rab_code, rabId: header.id }} checkOpen={checkOpen} onCheckOpened={onCheckOpened} startOpen={dwgOpen} onExit={onDwgExit} />
+      {/* Baris tab lengket tepat di bawah top bar Lembar Kerja saat digulir (seperti tab lembar). */}
+      <div
+        data-testid="bangunan-tabs-bar"
+        className="gk-bleed gk-bleed-line sticky z-20 -mx-3 border-b border-slate-200 bg-app/95 px-3 py-2 backdrop-blur md:-mx-6 md:px-6"
+        style={{ top: 'var(--gk-topbar-h, 56px)', '--gk-bleed-bg': 'rgb(var(--gk-bg) / 0.95)' } as React.CSSProperties}
+      >
+        <div role="tablist" aria-label="Ruangan & Ukuran" className="grid grid-cols-4 gap-1 rounded-2xl border border-slate-200 bg-white p-1 shadow-sm">
+          {MAIN_TABS.map((t) => {
+            const on = main === t.key;
+            return (
+              <button
+                key={t.key}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                onClick={() => setMain(t.key)}
+                data-testid={`bangunan-tab-${t.key}`}
+                className={`flex min-h-[44px] min-w-0 items-center justify-center gap-2 rounded-xl px-1.5 text-sm leading-tight max-sm:flex-col max-sm:gap-1 max-sm:py-1.5 max-sm:text-[0.6875rem] [&>svg]:h-4 [&>svg]:w-4 [&>svg]:shrink-0 ${
+                  on ? 'bg-[#141414] font-semibold text-[#fff] [&>svg]:text-[#FAD000]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                }`}
+              >
+                {t.icon}
+                <span className="text-center">{t.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {main === 'INFO' && (
         <RabFrozen on={!!full}>
+          <QuantitySection site={site} />
+          <FinishTabs site={site} readOnly={readOnly} save={save} />
+        </RabFrozen>
+      )}
+
+      {/* Selalu terpasang: editor layar penuh juga dibuka dari Ringkasan Bangunan, halaman DWG Editor, dan Live. */}
+      <section className={main === 'DENAH' ? 'flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm' : 'contents'}>
+        <PlanView cardHidden={main !== 'DENAH'} openSignal={openSig} site={full === 'IMPORT' ? site : live} onFullscreen={onFull('MAIN')} readOnly={readOnly} onChange={save} title={header.rab_code || 'RAB'} projectName={projectName} rabId={header.id} live={{ projectId: header.project_id, projectName: projectName || header.rab_code, rabId: header.id }} checkOpen={checkOpen} onCheckOpened={onCheckOpened} startOpen={dwgOpen} onExit={onDwgExit} />
+        {main === 'DENAH' && <RabFrozen on={!!full}>
         <details>
           <summary className="cursor-pointer text-sm font-bold text-slate-900">Baris RAB yang dihitung dari ruangan · {linked.length}</summary>
           {linked.length === 0 ? (
@@ -139,21 +186,22 @@ export function RoomsPanel({ header, rows: liveRows, readOnly, projectName, chec
             </ul>
           )}
         </details>
-        </RabFrozen>
+        </RabFrozen>}
       </section>
 
+      {main === 'DENAH' && (
+        <>
       {/* Import DXF (15 Des): denah terpisah per file, edit & RAB sendiri sebelum masuk canvas utama. */}
       <DxfImportSection header={header} rows={rows} onFullscreen={onFull('IMPORT')} site={full === 'MAIN' ? site : live} base={base} save={save} readOnly={readOnly} projectName={projectName} />
       <PlanBackupSection rabId={header.id} site={full === 'MAIN' ? site : live} base={base} save={save} readOnly={readOnly} />
       <RabFrozen on={!!full}>
-      <AutoRabPanel header={held.current.header} rows={rows} readOnly={readOnly} />
+        <AutoRabPanel header={held.current.header} rows={rows} readOnly={readOnly} />
+      </RabFrozen>
+        </>
+      )}
 
-      {/* Revisi 11 Des: baris tab lengket tepat di bawah top bar Lembar Kerja saat digulir (seperti tab lembar). */}
-      <div
-        data-testid="ruangan-tabs-bar"
-        className="gk-bleed gk-bleed-line sticky z-10 -mx-3 border-b border-slate-200 bg-app/95 px-3 py-2 backdrop-blur md:-mx-6 md:px-6"
-        style={{ top: 'var(--gk-topbar-h, 56px)', '--gk-bleed-bg': 'rgb(var(--gk-bg) / 0.95)' } as React.CSSProperties}
-      >
+      <RabFrozen on={!!full}>
+      {main === 'DATA' && (
       <div data-testid="ruangan-tabs" className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1" role="tablist" aria-label="Bagian Ruangan & Ukuran">
         {TABS.map((t) => (
           <button
@@ -172,19 +220,19 @@ export function RoomsPanel({ header, rows: liveRows, readOnly, projectName, chec
           </button>
         ))}
       </div>
-      </div>
+      )}
 
-      {tab === 'STRUKTUR' && <StructurePanel site={site} readOnly={readOnly} onChange={(st) => save({ ...base(), structure: st })} onWallT={(t) => save({ ...base(), wall_t: t })} />}
+      {main === 'STRUKTUR' && <StructurePanel site={site} readOnly={readOnly} onChange={(st) => save({ ...base(), structure: st })} onWallT={(t) => save({ ...base(), wall_t: t })} />}
 
-      {tab === 'RUANGAN' && <RoomsListSection site={site} readOnly={readOnly} onSave={save} />}
+      {main === 'DATA' && tab === 'RUANGAN' && <RoomsListSection site={site} readOnly={readOnly} onSave={save} />}
 
-      {tab === 'BUKAAN' && (
+      {main === 'DATA' && tab === 'BUKAAN' && (
         <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
           <BukaanPagarSection rabId={header.id} site={site} readOnly={readOnly} onSave={save} projectName={projectName} />
         </section>
       )}
 
-      {tab === 'AREA' && (
+      {main === 'DATA' && tab === 'AREA' && (
         <>
           <RoomsListSection site={site} readOnly={readOnly} onSave={save} mode="areas" />
           {(site.areas || []).length > 0 && (
@@ -195,7 +243,7 @@ export function RoomsPanel({ header, rows: liveRows, readOnly, projectName, chec
         </>
       )}
 
-      {tab === 'UNIT' && (
+      {main === 'DATA' && tab === 'UNIT' && (
         <>
           <UnitLayoutSection site={site} readOnly={readOnly} onSave={save} />
           {/* Tipe unit lama (pengali jumlah unit) hanya tampil untuk data lama yang sudah memakainya */}
@@ -251,13 +299,13 @@ export function RoomsPanel({ header, rows: liveRows, readOnly, projectName, chec
         </>
       )}
 
-      {tab === 'OBJEK' && (
+      {main === 'DATA' && tab === 'OBJEK' && (
         <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
           <ObjectsSection site={site} readOnly={readOnly} onSave={save} />
         </section>
       )}
 
-      {tab === 'DINDING' && (
+      {main === 'DATA' && tab === 'DINDING' && (
       <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">

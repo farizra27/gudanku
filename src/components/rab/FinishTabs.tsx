@@ -427,7 +427,7 @@ function FinishTab({ site, readOnly, save }: Props) {
 export function FinishTabs(p: Props) {
   const [tab, setTab] = React.useState<(typeof TABS)[number]['key']>('WP');
   return (
-    <section className="flex flex-col gap-3" data-testid="finish-tabs">
+    <section className="flex flex-col gap-3 rounded-2xl border border-slate-300 bg-slate-200/70 p-3 sm:p-4" data-testid="finish-tabs">
       <div role="tablist" aria-label="Waterproofing, cat & finishing" className="no-scrollbar flex gap-0.5 self-start overflow-x-auto rounded-full border border-slate-200 bg-white p-1 shadow-sm max-sm:w-full">
         {TABS.map((t) => {
           const on = tab === t.key;

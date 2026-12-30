@@ -136,7 +136,7 @@ export const PUSTAKA: Pustaka[] = [
       kw: 'batalkan ulangi save', rel: ['versi-denah', 'live'],
     }],
     ['versi-denah', 'Versi denah 7 hari', 'Lantai yang terhapus atau tertimpa masih bisa dipulihkan.', {
-      how: ['Tutup editor dan buka halaman Ruangan & Ukuran.', 'Cari bagian versi denah, lalu tekan *Pulihkan* di versi yang diinginkan.'],
+      how: ['Tutup editor dan buka halaman Ruangan & Ukuran.', 'Buka tab Denah dan cari bagian versi denah, lalu tekan *Pulihkan* di versi yang diinginkan.'],
       logic: ['Cadangan dibuat saat lantai dihapus, ditimpa import, atau diganti versi lain.', 'Ruangan yang dihapus satu per satu dalam 30 menit dihitung satu penghapusan.', 'Memulihkan juga membuat cadangan lebih dulu, jadi langkah itu pun bisa dibatalkan.'],
       kw: 'backup pulihkan terhapus hilang cadangan', rel: ['simpan-undo'],
     }],
@@ -467,8 +467,8 @@ export const PUSTAKA: Pustaka[] = [
       logic: ['Di 3D, lantai jadi di sisi tanpa dinding dan di ambang pintu luar menutup sloof sampai sisi luarnya. Ukuran ruangan dan volume RAB tidak berubah.', 'Sloof di perbatasan ruangan rendah bisa ikut turun.'], go: STRUCT, kw: 'tie beam balok bawah', rel: ['penahan'],
     }],
     ['balok', 'Balok lantai induk dan anak', 'Balok penopang dak lantai atas.', {
-      how: ['Nyalakan filter Balok Struktur Lantai, lalu klik baloknya.', 'Untuk menambah: *Edit Struktur*, lalu klik dua titik.'],
-      logic: ['Ujung balok bisa menumpu kolom lantai ini, kolom lantai bawah, atau bebas.', 'Balok di atas satu ruangan bisa dimatikan seluruhnya atau per sisi.', 'Bila beberapa balok bertumpuk, muncul daftar pilihan.'],
+      how: ['Nyalakan filter Balok Struktur Lantai, lalu klik baloknya.', 'Untuk menambah: *Edit Struktur*, lalu klik dua titik.', 'Filter Balok Induk & Anak memberi warna, kode tipe, dan ukuran tiap balok di semua lantai dan Rooftop.'],
+      logic: ['Balok Induk & Anak ikut menyala bersama Balok Struktur Lantai. Di lantai terbawah, yang tampil adalah balok di atasnya.', 'Tabel ukuran dan panjang tiap tipe ada di halaman Ruangan & Ukuran, tab Struktur, Denah Struktur 2D.', 'Ujung balok bisa menumpu kolom lantai ini, kolom lantai bawah, atau bebas.', 'Balok di atas satu ruangan bisa dimatikan seluruhnya atau per sisi.', 'Bila beberapa balok bertumpuk, muncul daftar pilihan.'],
       calc: ['Tinggi balok yang disarankan minimal bentang ÷ 16', 'Contoh: bentang 4 m memerlukan balok setinggi 25 cm atau lebih'],
       keys: [[['Shift', 'Klik'], 'Kunci arah per 45°']], go: STRUCT, kw: 'beam bentang dak', rel: ['cek-denah', 'dak'],
     }],
@@ -747,7 +747,7 @@ export const PUSTAKA: Pustaka[] = [
     ['unduh-3d', 'Unduh 3D untuk SketchUp dan Blender', 'Seluruh rumah sebagai file 3D dalam meter.', { logic: ['GLB: untuk Blender dan SketchUp 2024 ke atas, dengan tekstur, warna, dan titik lampu.', 'DAE: untuk SketchUp versi lama, warna saja.'], go: { do: 'exp3d' }, kw: 'glb dae export' }],
     ['screenshot', 'Mode Screenshot', 'Menyembunyikan semua menu supaya layar bisa difoto bersih.', { how: ['Buka menu Unduh, pilih *Mode Screenshot*. Di HP ada di menu titik tiga.', 'Geser dan zoom seperlunya, lalu ambil gambar layar.', 'Tekan Esc atau ketuk layar, lalu *Selesai*.'], logic: ['Denah tidak bisa diedit selama mode ini.'], go: { do: 'shot' }, kw: 'tangkapan layar bersih', rel: ['render'] }],
     ['import', 'Import DXF, foto, dan PDF', 'Membaca denah yang sudah ada menjadi ruangan, pintu, dan jendela.', {
-      how: ['Tutup editor dan buka halaman Ruangan & Ukuran.', 'Pilih file. Foto diluruskan dengan 4 sudut dan 2 ukuran.', 'Tinjau hasilnya, lalu pilih Tambah atau Timpa lantai.'],
+      how: ['Tutup editor dan buka halaman Ruangan & Ukuran, tab Denah.', 'Pilih file. Foto diluruskan dengan 4 sudut dan 2 ukuran.', 'Tinjau hasilnya, lalu pilih Tambah atau Timpa lantai.'],
       logic: ['Satu file untuk satu lantai.', 'Foto diproses di browser dan tidak disimpan.', 'Lantai yang tertimpa tersimpan 7 hari.'], num: [['DXF', 'Paling besar 5 MB'], ['Foto dan PDF', 'Paling besar 40 MB']],
       note: ['File DWG harus disimpan ulang sebagai DXF.', 'Tulisan di foto tidak dibaca, jadi nama ruangan diisi sendiri.'], kw: 'autocad dwg jiplak scan', rel: ['versi-denah'],
     }],
