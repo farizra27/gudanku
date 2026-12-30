@@ -710,6 +710,13 @@ export const PUSTAKA: Pustaka[] = [
       logic: ['Kertas A3 atau A4 mendatar, skala otomatis atau dipilih.', 'Lembar hanya dibuat bila isinya ada di denah: tanpa tangga berarti tanpa lembar tangga.', 'Nomor gambar urut per bagian (ARS-01, ARS-02, dan seterusnya) dan bergeser sendiri bila lembarnya bertambah.', 'Status bawaannya DRAF sampai Anda menggantinya.', 'Isi kop dan pilihan lembar tersimpan di RAB.', 'Ruangan yang disembunyikan di layar tetap digambar.'],
       note: ['Bahan yang belum dipilih di denah ditulis apa adanya di lembarnya.'], go: { do: 'work' }, kw: 'shop drawing kop skala', rel: ['tampak', 'tabel-kusen'],
     }],
+    ['gambar-kerja-struktur', 'Lembar struktur di Gambar Kerja', 'Denah pondasi, kolom, balok, ring, detail beton dan besi, rangka atap, serta pemeriksaan awal kekuatannya.', {
+      how: ['Buka *Gambar Kerja*, centang bagian Struktur.', 'Isi *Daya dukung tanah (kN/m²)* dan *Gempa SDS (g)* bila sudah ada hasil ujinya.'],
+      logic: ['Kode elemen (F1, K1, KP1, S1, B1, BA1, RB1, BG1, P1) sama di semua lembar. Elemen yang ukuran atau besinya berbeda mendapat kode baru, misalnya K2.', 'Nama garis as juga sama di semua lantai.', 'Balok dianggap menumpu di kolom induk yang dekat garisnya, jadi bentangnya diukur antar tumpuan.', 'Hasil di atas 100% ditulis KURANG dan masuk daftar yang masih harus diputuskan.'],
+      calc: ['Terpakai = beban dibagi kemampuan, atau nilai minimum dibagi yang ada', 'Beban terfaktor = 1,4 D, atau 1,2 D + 1,6 L'],
+      num: [['Daya dukung tanah', '150 kN/m² (perkiraan)'], ['Gempa SDS', '0,75 g (perkiraan)'], ['Beban hidup', 'Kamar 1,44, ruang lain 1,92, balkon 2,88, atap 0,96 kN/m²']],
+      note: ['Hitungannya pemeriksaan awal. Ahli struktur harus memeriksa dan mengesahkannya sebelum dipakai membangun.'], go: { do: 'work' }, kw: 'sni balok kurang aman pondasi detail pembesian begel kait lewatan', rel: ['gambar-kerja', 'ukuran-struktur'],
+    }],
     ['unduh-3d', 'Unduh 3D untuk SketchUp dan Blender', 'Seluruh rumah sebagai file 3D dalam meter.', { logic: ['GLB: untuk Blender dan SketchUp 2024 ke atas, dengan tekstur, warna, dan titik lampu.', 'DAE: untuk SketchUp versi lama, warna saja.'], go: { do: 'exp3d' }, kw: 'glb dae export' }],
     ['screenshot', 'Mode Screenshot', 'Menyembunyikan semua menu supaya layar bisa difoto bersih.', { how: ['Buka menu Unduh, pilih *Mode Screenshot*. Di HP ada di menu titik tiga.', 'Geser dan zoom seperlunya, lalu ambil gambar layar.', 'Tekan Esc atau ketuk layar, lalu *Selesai*.'], logic: ['Denah tidak bisa diedit selama mode ini.'], go: { do: 'shot' }, kw: 'tangkapan layar bersih', rel: ['render'] }],
     ['import', 'Import DXF, foto, dan PDF', 'Membaca denah yang sudah ada menjadi ruangan, pintu, dan jendela.', {

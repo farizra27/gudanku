@@ -28,6 +28,7 @@ import { makeUnionEdges } from './dwg3dEdges';
 import { geomOf, meshLines } from './dwg3dGeom';
 import { SHEET_KINDS, SHEET_LABEL, SHEETS, GROUP_LABEL, type SheetGroup, type SheetKind } from './workSheetKinds';
 import { buildingData, ceilingFigs, finishTable, floorPlanFigs, roofFig, stairFigs, wallFigs } from './workSheetArs';
+import { beamFigs, calcFigs, columnFigs, detailFigs, elementFigs, foundationFigs, rebarFigs, trussFigs } from './workSheetStr';
 import { beside, cm, dimChain, f2, fitScale, GAP, GREY, hexRgb, INK, kop, lev, levelMark, line, pack, PAPER, primOps, tableFigs, text, usable, wrap, type Fig, type Row, type Sheet } from './workSheetKit';
 
 export { SHEET_KINDS, SHEET_LABEL, type SheetKind };
@@ -512,6 +513,7 @@ export async function workDrawingPdf(full: RabSiteModel, name: string, o: WorkDr
   const model = has('TAMPAK') || has('POTONGAN') || has('KUSEN') ? buildModel3(site, { plaster: true, show: { kolom: true, balok: true, ring: true, gantung: true, cakar: true, sloof: true } }) : null;
   const lv = model ? levelsOf(site, model) : null;
   const fit = (title: string, make: (s: number) => Fig[], from: number, fx?: number): Sheet[] => {
+    if (!make(from).length) return [];
     const r = fitScale(make, paper, from, fx);
     return r.figs.length ? pack(title, r.figs, paper) : [];
   };
@@ -549,6 +551,17 @@ export async function workDrawingPdf(full: RabSiteModel, name: string, o: WorkDr
     TANGGA: () => fit('Detail Tangga', (s) => stairFigs(site, s), 25),
     DINDING: () => fit('Tipe Dinding', (s) => wallFigs(site, s), 100, fixed),
     BAHAN: () => pack('Jadwal Bahan', finishTable(site, U, th), paper),
+    S_HITUNG: () => pack('Perhitungan Struktur', calcFigs(site, o.ws, U, th), paper),
+    S_DAFTAR: () => pack('Daftar Elemen Struktur', elementFigs(site, U, th), paper),
+    S_PONDASI: () => fit('Denah Pondasi & Sloof', (s) => foundationFigs(site, s), 50, fixed),
+    S_KOLOM: () => fit('Denah Kolom', (s) => columnFigs(site, s), 50, fixed),
+    S_BALOK: () => fit('Denah Balok & Pelat', (s) => beamFigs(site, s, false), 50, fixed),
+    S_RING: () => fit('Denah Ring Balok', (s) => beamFigs(site, s, true), 50, fixed),
+    S_DPONDASI: () => fit('Detail Pondasi', (s) => detailFigs(site, s).pondasi, 20),
+    S_DKOLOM: () => fit('Detail Kolom', (s) => detailFigs(site, s).kolom, 10),
+    S_DBALOK: () => fit('Detail Balok, Ring & Sloof', (s) => detailFigs(site, s).balok, 10),
+    S_BESI: () => pack('Detail Pembesian', rebarFigs(site), paper),
+    S_ATAP: () => fit('Rangka Atap', (s) => trussFigs(site, s), 50, fixed),
     LISTRIK: () => {
       const fl = floors.filter((f) => allLamps(site, f).length || allElec(site, f).length);
       // Denah + keterangannya selalu berpasangan di lembar yang sama.

@@ -15,6 +15,17 @@ const DEF = [
   ['TANGGA', 'ARS', 'Detail tangga', 'denah, potongan, dan ukuran anak tangga'],
   ['DINDING', 'ARS', 'Tipe dinding', 'letak & susunan lapisan'],
   ['BAHAN', 'ARS', 'Jadwal bahan', 'lantai, plint, dinding, plafon tiap ruangan'],
+  ['S_HITUNG', 'STR', 'Perhitungan struktur', 'pemeriksaan awal balok, pelat, kolom, pondasi'],
+  ['S_DAFTAR', 'STR', 'Daftar elemen struktur', 'kode, ukuran, besi, jumlah'],
+  ['S_PONDASI', 'STR', 'Denah pondasi & sloof', 'telapak, batu kali, sloof, as kolom'],
+  ['S_KOLOM', 'STR', 'Denah kolom', 'tiap lantai, dengan kodenya'],
+  ['S_BALOK', 'STR', 'Denah balok & pelat', 'tiap lantai atas'],
+  ['S_RING', 'STR', 'Denah ring balok', 'lantai teratas'],
+  ['S_DPONDASI', 'STR', 'Detail pondasi', 'telapak, batu kali & sloof, penahan tanah'],
+  ['S_DKOLOM', 'STR', 'Detail kolom', 'penampang, begel, urutan kerja'],
+  ['S_DBALOK', 'STR', 'Detail balok', 'penampang tiap kode'],
+  ['S_BESI', 'STR', 'Detail pembesian', 'kait, sambungan, selimut beton'],
+  ['S_ATAP', 'STR', 'Rangka atap', 'kuda-kuda, reng, dan bahannya'],
   ['LISTRIK', 'MEP', 'Denah listrik', 'titik, kabel, dan keterangan'],
 ] as const;
 
