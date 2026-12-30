@@ -12,6 +12,7 @@ import { CementCard } from './CementCard';
 import { MiniPlan } from './MiniPlan';
 import { BeamIcon, ColIcon, FootIcon, PracIcon, SlabIcon, SloofIcon } from './QtyIcons';
 import { qtyCap, qtyCard } from './QuantitySection';
+import { StructPlanSection } from './StructPlanSection';
 import { StructTabs } from './StructTabs';
 
 export function StructurePanel({ site, readOnly, onChange, onWallT }: { site: RabSiteModel; readOnly: boolean; onChange: (s: RabStructure) => void; onWallT?: (t: number) => void }) {
@@ -64,6 +65,8 @@ export function StructurePanel({ site, readOnly, onChange, onWallT }: { site: Ra
           </div>
         )}
       </div>
+
+      <StructPlanSection site={site} />
 
       <div className="grid grid-cols-1 gap-3 min-[340px]:grid-cols-2 lg:grid-cols-3">
         {cards.map((c) => (

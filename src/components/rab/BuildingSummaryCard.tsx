@@ -5,6 +5,7 @@ import React, { useMemo } from 'react';
 import type { RabSiteModel } from '@/types/rab';
 import { buildingSummary, fmt } from '@/lib/rab/rabRooms';
 import { isGrossDims } from '@/lib/rab/rabWallDefaults';
+import { Maximize2 } from 'lucide-react';
 import { MiniPlan } from './MiniPlan';
 
 export const GROSS_NOTE = 'Ukuran ruangan sudah termasuk dinding (gross / out-to-out); ukuran dalam = P − 2 × tebal dinding';
@@ -33,7 +34,7 @@ function GrossSwitch({ on, readOnly, onChange }: { on: boolean; readOnly: boolea
   );
 }
 
-export function BuildingSummaryCard({ site, readOnly, onChange }: { site: RabSiteModel; readOnly: boolean; onChange: (next: RabSiteModel) => void }) {
+export function BuildingSummaryCard({ site, readOnly, onChange, onOpenDwg }: { site: RabSiteModel; readOnly: boolean; onChange: (next: RabSiteModel) => void; onOpenDwg?: () => void }) {
   const sum = useMemo(() => buildingSummary(site), [site]);
   if (!site.rooms.length) return null;
   return (
@@ -72,6 +73,18 @@ export function BuildingSummaryCard({ site, readOnly, onChange }: { site: RabSit
             </div>
           )}
         </div>
+        {onOpenDwg && (
+          <div className="border-t border-white/15 p-3">
+            <button
+              type="button"
+              onClick={onOpenDwg}
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-control bg-[#FAD000] px-4 text-sm font-bold text-[#141414] hover:bg-[#ffdc26] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fff]"
+              data-testid="summary-open-dwg"
+            >
+              <Maximize2 className="h-4 w-4" aria-hidden /> Buka Editor DWG Fullscreen
+            </button>
+          </div>
+        )}
       </div>
     </section>
   );

@@ -30,6 +30,7 @@ import {
   SquareDashedMousePointer,
 } from 'lucide-react';
 import type { BeamFilter } from '@/lib/rab/rabStructure';
+import { MEMBER } from '@/lib/rab/rabStructPlan';
 import { PDF_STROKE } from '@/lib/rab/rabPdf';
 import { accHidden } from '@/lib/rab/rabHide';
 import { latestPatch, seenPatch } from '@/lib/patchSeen';
@@ -449,6 +450,13 @@ export function DwgTopBar2(p: TopBar2Props) {
   const hasRing = p.filters.includes('RING');
   const toggleBeam = (f: BeamFilter) => p.onBeamView(p.beamView.includes(f) ? p.beamView.filter((x) => x !== f) : [...p.beamView, f]);
   const toggleExtra = (k: ShowExtra) => p.onExtraShow(p.extraShow.includes(k) ? p.extraShow.filter((x) => x !== k) : [...p.extraShow, k]);
+  /** Balok Induk & Anak ikut menyala selama Balok Struktur Lantai lantai ini menyala; mematikannya mematikan keduanya. */
+  const balokOn = hasBalok && p.beamView.includes('BALOK');
+  const indukOn = balokOn || p.extraShow.includes('INDUK');
+  const toggleInduk = () => {
+    if (!indukOn || p.extraShow.includes('INDUK')) toggleExtra('INDUK');
+    if (balokOn) toggleBeam('BALOK');
+  };
   const bersih = p.extraShow.includes('BERSIH');
   const noFurn = accHidden(p.extraShow);
   const normal = !bersih && p.beamView.length === 0 && p.extraShow.length === 0 && !p.viewRoom;
@@ -561,6 +569,10 @@ export function DwgTopBar2(p: TopBar2Props) {
                   <Swatch c={BEAM_COLOR.BALOK} /> Balok Struktur Lantai
                 </button>
               )}
+              <button type="button" className={chip(indukOn)} aria-pressed={indukOn} data-testid="show-INDUK" title="Balok induk dan balok anak dengan warna, kode, dan ukurannya. Lantai terbawah: balok di atasnya" onClick={toggleInduk}>
+                <Swatch c={MEMBER.INDUK.color} />
+                <Swatch c={MEMBER.ANAK.color} /> Balok Induk &amp; Anak
+              </button>
               {hasRing && (
                 <button type="button" className={chip(p.beamView.includes('RING'))} aria-pressed={p.beamView.includes('RING')} data-testid="beam-filter-RING" onClick={() => toggleBeam('RING')}>
                   <Swatch c={BEAM_COLOR.RING} /> Ring Balok Atap

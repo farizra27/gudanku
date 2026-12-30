@@ -66,7 +66,10 @@ export function PlanView({
   live,
   startOpen,
   onExit,
+  cardHidden,
 }: {
+  /** Tab lain sedang dibuka: kartu denah tidak dihitung & tidak digambar, tetapi editor layar penuh tetap bisa dibuka. */
+  cardHidden?: boolean;
   /** Editor DWG layar penuh dibuka / ditutup (halaman di baliknya berhenti dihitung ulang). */
   onFullscreen?: (open: boolean) => void;
   /** Dari halaman DWG Editor: langsung layar penuh; `onExit` saat editor ditutup. */
@@ -164,7 +167,8 @@ export function PlanView({
 
   // Master Finishing: isi registri simbol pengganti (dipakai drawFloor).
   const finishAssets = useFinishAssets();
-  const d = useHeld(fullscreen, () => {
+  const drawn = useHeld(fullscreen || !!cardHidden, () => {
+    if (cardHidden) return null;
     const vs = viewSite(site, 'canvas');
     const dr = drawFloor(vs, floor, { stairLabel: null }); // Revisi 11 Des: nama & info tangga hanya saat diklik (preview tanpa label)
     const prims = [
@@ -175,9 +179,9 @@ export function PlanView({
     ];
     const copies = unitCopiesFor(vs, floor, dr);
     return { ...dr, prims: [...prims, ...copies.prims], bounds: { x0: Math.min(dr.bounds.x0, copies.bounds.x0), y0: Math.min(dr.bounds.y0, copies.bounds.y0), x1: Math.max(dr.bounds.x1, copies.bounds.x1), y1: Math.max(dr.bounds.y1, copies.bounds.y1) } };
-  }, [site, floor, showStruct, showDims, dimModes.join(","), finishAssets.version]);
+  }, [site, floor, showStruct, showDims, dimModes.join(","), finishAssets.version, cardHidden]);
 
-  const fixes = useMemo(() => sideFixes(calm), [calm]);
+  const fixes = useMemo(() => (cardHidden ? [] : sideFixes(calm)), [calm, cardHidden]);
   // Notulen 02: ruangan banyak sisi punya indeks sisi > 3 (SIDE_NAMES hanya 4) → pakai label sisi per ruangan.
   const sideLabel = (roomId: string, side: number) => {
     const r = site.rooms.find((x) => x.id === roomId);
@@ -188,6 +192,7 @@ export function PlanView({
 
   if (!site.rooms.length) return null;
 
+  const d = drawn ?? { prims: [], pos: new Map<string, never>(), bounds: { x0: 0, y0: 0, x1: 1, y1: 1 } };
   const pad = 1.2;
   const b = boundsWithNotes(d.bounds, notes);
   const vb = { x: b.x0 - pad, y: b.y0 - pad, w: b.x1 - b.x0 + pad * 2, h: b.y1 - b.y0 + pad * 2 };
@@ -201,7 +206,7 @@ export function PlanView({
   const fDims = buildingDims(calm).floors.find((x) => x.floor === floor);
 
   // Kartu ini tertutup editor layar penuh: selama itu tidak digambar ulang.
-  if (!fullscreen || !card.current)
+  if (!cardHidden && (!fullscreen || !card.current))
     card.current = (
       <>
         <div className="flex flex-wrap items-center gap-2">
@@ -369,8 +374,8 @@ export function PlanView({
     );
 
   return (
-    <div className="flex flex-col gap-2 rounded-card border border-slate-300 p-3" data-testid="plan-view">
-      {card.current}
+    <div className={cardHidden ? 'contents' : 'flex flex-col gap-2 rounded-card border border-slate-300 p-3'} data-testid="plan-view">
+      {!cardHidden && card.current}
       {pdfOpen && (
         <PdfDownloadModal
           site={site}

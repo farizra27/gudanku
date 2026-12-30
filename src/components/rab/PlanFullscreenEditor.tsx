@@ -154,6 +154,7 @@ import { ClientLinkPanel } from './ClientLinkPanel';
 import { Export3DModal } from './Export3DModal';
 import { RebarInfoCard, RebarInfo, RebarMore } from './RebarInfo';
 import { lintelEl, planShows, rebarAt, rebarEl, rebarPicks } from '@/lib/rab/rabRebarInfo';
+import { MainBeamLayer } from './MainBeamLayer';
 import { AreaColumnInspector, BeamInspector, ColumnInspector, DAK_COLOR, OVERLAY_INIT, OverlayControls, PlintInspector, QUIET_EXTRA, DEFAULT_EXTRA, STRUCT_EXTRA, ToolMenu, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
 import { StructBottomBar, useWideMonitor } from './StructBottomBar';
 import { RoomDrawLayer } from './RoomDrawLayer';
@@ -1321,7 +1322,7 @@ export function PlanFullscreenEditor({
     return q && cabPath ? pathLines3(q.c, cabPath) : null;
   }, [site, cabOn, cabPath]);
   /** Filter struktur aktif: klik kolom/balok menampilkan info besinya. */
-  const structOn = beamView.length > 0 || ['KOLOM', 'GANTUNG', 'BESI'].some((k) => extraShow.includes(k as ShowExtra));
+  const structOn = beamView.length > 0 || ['KOLOM', 'GANTUNG', 'BESI', 'INDUK'].some((k) => extraShow.includes(k as ShowExtra));
   const [rebarPick, setRebarPick] = useState<{ keys: string[]; sel: string; d3?: boolean } | null>(null);
   const rebarSel = (structOn || rebarPick?.d3) && rebarPick && !editLock ? rebarEl(site, rebarPick.sel) : null;
   const columnAt = (q: [number, number]) => columnsOf(site, floor, d.pos).find((c) => Math.hypot(c.x - q[0], c.y - q[1]) < 0.02);
@@ -1333,12 +1334,15 @@ export function PlanFullscreenEditor({
     const f = selectedBeam?.layer === 'BALOK' ? floor - 1 : floor;
     return mid ? rebarAt(site, floor, floor === lowestFloor, mid[0], mid[1]).concat(rebarAt(site, f, false, mid[0], mid[1])).find((e) => want.includes(e.kind) && !!e.s.b) ?? null : null;
   }, [site, selectedBeam, structOn, floor, lowestFloor]);
+  /** Filter Balok Induk & Anak; ikut menyala bersama Balok Struktur Lantai. */
+  const indukOn = extraShow.includes('INDUK') || (beamView.includes('BALOK') && beamFiltersFor(site, floor).includes('BALOK'));
   const lockNames = [
     ...(extraShow.includes('CAKAR') ? ['Cakar Ayam'] : []),
     ...(beamView.includes('SLOOF') ? ['Sloof'] : []),
     ...(extraShow.includes('KOLOM') ? ['Kolom'] : []),
     ...(extraShow.includes('GANTUNG') ? ['Balok Gantung (lewat pintu/jendelanya) & Balok di Dinding'] : []),
     ...(beamView.includes('BALOK') ? ['Balok Struktur Lantai'] : []),
+    ...(indukOn && !beamView.includes('BALOK') ? ['Balok Induk & Anak (info besi)'] : []),
     ...(beamView.includes('RING') ? ['Ring Balok'] : []),
     ...(extraShow.includes('PLINT') ? ['Plint'] : []),
     ...(dakFilter ? ['Dak Lantai (klik ruangannya, lalu geser dots ungu)'] : []),
@@ -3652,7 +3656,7 @@ export function PlanFullscreenEditor({
       kolom: extraShow.includes('KOLOM'),
       cakar: extraShow.includes('CAKAR'),
       sloof: beamView.includes('SLOOF'),
-      balok: beamView.includes('BALOK'),
+      balok: beamView.includes('BALOK') || extraShow.includes('INDUK'),
       ring: beamView.includes('RING'),
       noStair: viewRoom,
       noStruct: structHidden,
@@ -6734,6 +6738,7 @@ export function PlanFullscreenEditor({
               />
 
               {rebarSel && planShows(rebarSel, floor, floor === lowestFloor) && <RebarSelMark site={site} sel={rebarSel.key} k={fontDot / 100} />}
+              {indukOn && !ground2d && <MainBeamLayer site={site} floor={floor} k={fontDot / 100} />}
               {extraShow.includes('BESI') && <RebarPlanLayer site={site} floor={floor} lowest={floor === lowestFloor} k={fontDot / 100} noCol={extraShow.includes('KOLOM')} onPick={canvasMode || structTool ? undefined : pickRebar2d} />}
 
               {/* Pembungkus pipa: klik, seret (pipanya ikut), tarik sisinya */}
@@ -7798,7 +7803,7 @@ export function PlanFullscreenEditor({
           site={site}
           title={title}
           floor={floor}
-          initial={{ showStruct, beam: beamView, extra: extraShow.filter((k) => k !== 'BESI' && k !== 'DAK'), viewStair, viewRoom, dims: showDims, dimModes }}
+          initial={{ showStruct, beam: beamView, extra: extraShow.filter((k) => k !== 'BESI' && k !== 'DAK' && k !== 'INDUK'), viewStair, viewRoom, dims: showDims, dimModes }}
           onClose={() => setPdfOpen(false)}
         />
       )}
