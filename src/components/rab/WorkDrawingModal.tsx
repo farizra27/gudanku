@@ -5,6 +5,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Download, X } from 'lucide-react';
 import { downloadBlob } from '@/lib/rab/xlsxWriter';
 import type { RabSiteModel, RabWorkSheet } from '@/types/rab';
+import type { AcRow } from '@/lib/rab/rabElecCalc';
 import { btnGhostSm, btnPrimary, DraftNumber } from './RabUi';
 import { GROUP_LABEL, GROUPS, SHEET_KINDS, SHEETS, type SheetGroup, type SheetKind } from './workSheetKinds';
 
@@ -58,6 +59,23 @@ export function WorkDrawingModal({ site, title, projectName, onSite, onClose }: 
       live = false;
     };
   }, [site]);
+  // Isian AC per ruangan: dihitung ulang tiap isian berubah.
+  const [acOpen, setAcOpen] = useState(false);
+  const [ac, setAc] = useState<{ rows: AcRow[]; pks: string[]; people: number } | null>(null);
+  useEffect(() => {
+    if (!acOpen) return;
+    let live = true;
+    void Promise.all([import('@/lib/rab/rabElecCalc'), import('@/lib/rab/rabWaterCalc')]).then(([e, w]) => live && setAc({ rows: e.acRows(site, ws), pks: e.AC_SIZES.map((x) => x.pk), people: w.peopleOf(site, ws) }));
+    return () => {
+      live = false;
+    };
+  }, [acOpen, site, ws]);
+  const setRoomAc = (id: string, p: { people?: number; pk?: string }) => {
+    const next = Object.fromEntries(Object.entries({ ...ws.ac?.[id], ...p }).filter(([, v]) => v !== undefined));
+    const all = { ...ws.ac, [id]: next };
+    if (!Object.keys(next).length) delete all[id];
+    set({ ac: Object.keys(all).length ? all : undefined });
+  };
   const set = (p: Partial<RabWorkSheet>) => {
     setDone('');
     setWs((w) => ({ ...w, ...p }));
@@ -197,6 +215,47 @@ export function WorkDrawingModal({ site, title, projectName, onSite, onClose }: 
               </label>
               <p className="col-span-2 text-xs text-slate-500">Dua angka ini masih perkiraan. Ganti dengan hasil uji tanah dan peta gempa lokasi Anda.</p>
             </>
+          )}
+          {(kinds.includes('M_DAYA') || kinds.includes('M_PANEL') || kinds.includes('M_AIR')) && (
+            <div className="col-span-2 rounded-card border border-slate-200">
+              <button type="button" className="flex min-h-[44px] w-full items-center justify-between gap-2 px-3 text-left" aria-expanded={acOpen} onClick={() => setAcOpen(!acOpen)} data-testid="workdraw-ac">
+                <b className="text-sm text-slate-900">Penghuni &amp; AC tiap ruang</b>
+                <ChevronDown className={`h-4 w-4 text-slate-500 transition-transform ${acOpen ? 'rotate-180' : ''}`} />
+              </button>
+              {acOpen && ac && (
+                <div className="flex flex-col gap-2 border-t border-slate-100 p-3">
+                  <label className="flex items-center justify-between gap-3 text-xs font-semibold text-slate-600">
+                    Jumlah penghuni rumah
+                    <DraftNumber className={`${field} !w-20`} value={ac.people} decimals={0} onCommit={(v) => set({ people: v > 0 ? v : undefined })} data-testid="workdraw-people" />
+                  </label>
+                  {ac.rows.length > 0 && (
+                    <div className="grid grid-cols-[minmax(0,1fr)_4rem_7.5rem] items-center gap-x-2 gap-y-1.5 text-xs">
+                      <span className="font-semibold text-slate-500">Ruang</span>
+                      <span className="font-semibold text-slate-500">Orang</span>
+                      <span className="font-semibold text-slate-500">AC</span>
+                      {ac.rows.map((r) => (
+                        <React.Fragment key={r.room.id}>
+                          <span className="flex min-w-0 flex-col">
+                            <b className="truncate text-sm text-slate-900">{r.room.name}</b>
+                            <span className="truncate text-slate-500">{r.btu.toLocaleString('id-ID')} BTU/jam{r.sockets ? '' : ', belum ada stopkontak AC'}</span>
+                          </span>
+                          <DraftNumber className={field} value={r.people} decimals={0} onCommit={(v) => setRoomAc(r.room.id, { people: v > 0 && v !== 2 ? v : undefined })} aria-label={`Jumlah orang ${r.room.name}`} />
+                          <select className={field} value={r.own ? r.pick.size.pk : ''} onChange={(e) => setRoomAc(r.room.id, { pk: e.target.value || undefined })} aria-label={`PK AC ${r.room.name}`} data-testid={`workdraw-pk-${r.room.id}`}>
+                            <option value="">{r.own ? 'Ikut saran' : `Saran ${r.pick.n > 1 ? `${r.pick.n} × ` : ''}${r.pick.size.pk} PK`}</option>
+                            {ac.pks.map((p) => (
+                              <option key={p} value={p}>
+                                {p} PK
+                              </option>
+                            ))}
+                          </select>
+                        </React.Fragment>
+                      ))}
+                    </div>
+                  )}
+                  <p className="text-xs text-slate-500">Daya AC hanya dihitung untuk ruang yang sudah punya stopkontak AC.</p>
+                </div>
+              )}
+            </div>
           )}
           {kinds.includes('POTONGAN') && auto && (
             <>

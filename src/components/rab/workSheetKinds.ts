@@ -26,7 +26,15 @@ const DEF = [
   ['S_DBALOK', 'STR', 'Detail balok', 'penampang tiap kode'],
   ['S_BESI', 'STR', 'Detail pembesian', 'kait, sambungan, selimut beton'],
   ['S_ATAP', 'STR', 'Rangka atap', 'kuda-kuda, reng, dan bahannya'],
+  ['M_PANEL', 'MEP', 'Panel & daftar grup', 'MCB, kabel, arus, diagram satu garis'],
   ['LISTRIK', 'MEP', 'Denah listrik', 'titik, kabel, dan keterangan'],
+  ['M_LAMPU', 'MEP', 'Rencana lampu & saklar', 'tiap lantai, lampu berkode saklarnya'],
+  ['M_KONTAK', 'MEP', 'Rencana stop kontak & AC', 'tiap lantai, dengan jalur kabelnya'],
+  ['M_DAYA', 'MEP', 'Hitungan listrik, AC & lampu', 'daya PLN, saran PK, terang ruang'],
+  ['M_BERSIH', 'MEP', 'Rencana air bersih', 'pipa, pompa, dan alatnya'],
+  ['M_BUANG', 'MEP', 'Rencana air kotor & hujan', 'pipa, kemiringan, arah aliran'],
+  ['M_ISO', 'MEP', 'Isometri pipa', 'air bersih, air kotor, air hujan'],
+  ['M_AIR', 'MEP', 'Hitungan air & pipa', 'kebutuhan, tekanan, kemiringan, septictank'],
 ] as const;
 
 export type SheetKind = (typeof DEF)[number][0];
