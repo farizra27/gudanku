@@ -11,6 +11,8 @@ import { GROUP_LABEL, GROUPS, SHEET_KINDS, SHEETS, type SheetGroup, type SheetKi
 
 const SOIL_DEFAULT = 150;
 const SDS_DEFAULT = 0.75;
+/** Sama dengan SITE_DEFAULT di rabSiteSun.ts (dimuat hanya saat membuat PDF). */
+const LAND_DEFAULT = { lat: -5.1, rain: 120, rain_month: 250 };
 const SCALE_OPT = [25, 50, 75, 100, 125, 150, 200];
 const KOP: { k: 'company' | 'owner' | 'location' | 'drawn' | 'checked' | 'rev' | 'sign_ars' | 'sign_str' | 'sign_mep'; label: string; hint: string }[] = [
   { k: 'company', label: 'Nama perusahaan', hint: 'Judul kop, boleh kosong' },
@@ -60,6 +62,7 @@ export function WorkDrawingModal({ site, title, projectName, onSite, onClose }: 
     };
   }, [site]);
   // Isian AC per ruangan: dihitung ulang tiap isian berubah.
+  const [landOpen, setLandOpen] = useState(false);
   const [acOpen, setAcOpen] = useState(false);
   const [ac, setAc] = useState<{ rows: AcRow[]; pks: string[]; people: number } | null>(null);
   useEffect(() => {
@@ -241,6 +244,37 @@ export function WorkDrawingModal({ site, title, projectName, onSite, onClose }: 
               </label>
               <p className="col-span-2 text-xs text-slate-500">Dua angka ini masih perkiraan. Ganti dengan hasil uji tanah dan peta gempa lokasi Anda.</p>
             </>
+          )}
+          {kinds.some((k) => k.startsWith('T_')) && (
+            <div className="col-span-2 rounded-card border border-slate-200">
+              <button type="button" className="flex min-h-[44px] w-full items-center justify-between gap-2 px-3 text-left" aria-expanded={landOpen} onClick={() => setLandOpen(!landOpen)} data-testid="workdraw-land">
+                <b className="text-sm text-slate-900">Lintang, hujan &amp; batas KDB</b>
+                <ChevronDown className={`h-4 w-4 text-slate-500 transition-transform ${landOpen ? 'rotate-180' : ''}`} />
+              </button>
+              {landOpen && (
+                <div className="grid grid-cols-2 gap-3 border-t border-slate-100 p-3">
+                  <label className={lbl}>
+                    Lintang (° selatan)
+                    <DraftNumber className={field} value={-(ws.lat ?? LAND_DEFAULT.lat)} decimals={2} onCommit={(v) => set({ lat: Math.abs(v + LAND_DEFAULT.lat) < 0.005 || Math.abs(v) > 60 ? undefined : -v })} data-testid="workdraw-lat" />
+                  </label>
+                  <label className={lbl}>
+                    Hujan lebat sehari (mm)
+                    <DraftNumber className={field} value={ws.rain ?? LAND_DEFAULT.rain} decimals={0} onCommit={(v) => set({ rain: v > 0 ? v : undefined })} data-testid="workdraw-rain" />
+                  </label>
+                  <label className={lbl}>
+                    Hujan sebulan (mm)
+                    <DraftNumber className={field} value={ws.rain_month ?? LAND_DEFAULT.rain_month} decimals={0} onCommit={(v) => set({ rain_month: v > 0 ? v : undefined })} data-testid="workdraw-rain-month" />
+                  </label>
+                  {([['kdb', 'Batas KDB (%)', 0], ['klb', 'Batas KLB', 2], ['kdh', 'Batas KDH (%)', 0]] as const).map(([k, s, d]) => (
+                    <label key={k} className={lbl}>
+                      {s}
+                      <DraftNumber className={field} value={ws[k] ?? 0} decimals={d} onCommit={(v) => set({ [k]: v > 0 ? v : undefined })} data-testid={`workdraw-${k}`} />
+                    </label>
+                  ))}
+                  <p className="col-span-2 text-xs text-slate-500">Lintang bawaan sama dengan mode 3D, dan angka hujannya masih perkiraan. Batas 0 berarti belum diisi. Arah utara mengikuti kompas denah.</p>
+                </div>
+              )}
+            </div>
           )}
           {(kinds.includes('M_DAYA') || kinds.includes('M_PANEL') || kinds.includes('M_AIR')) && (
             <div className="col-span-2 rounded-card border border-slate-200">

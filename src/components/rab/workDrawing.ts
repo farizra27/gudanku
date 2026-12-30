@@ -28,6 +28,7 @@ import { makeUnionEdges } from './dwg3dEdges';
 import { geomOf, meshLines } from './dwg3dGeom';
 import { SHEET_KINDS, SHEET_LABEL, SHEETS, GROUP_LABEL, type SheetGroup, type SheetKind } from './workSheetKinds';
 import { buildingData, ceilingFigs, finishTable, floorPlanFigs, roofFig, stairFigs, wallFigs } from './workSheetArs';
+import { landFigs, rainFigs, shadeFigs, sunFigs } from './workSheetSite';
 import { buyFigs, keyplanFigs } from './workSheetBuy';
 import { isoFigs, lampFigs, panelFigs, pipeFigs, powerFigs, socketFigs, waterFigs } from './workSheetMep';
 import { beamFigs, calcFigs, columnFigs, detailFigs, elementFigs, foundationFigs, rebarFigs, trussFigs } from './workSheetStr';
@@ -574,6 +575,10 @@ export async function workDrawingPdf(full: RabSiteModel, name: string, o: WorkDr
     M_AIR: () => pack('Hitungan Air & Pipa', waterFigs(site, o.ws, U, th), paper),
     B_DAFTAR: () => pack('Daftar Belanja', buyFigs(site, U, th), paper),
     B_LETAK: () => keyplanFigs(site, 50, U, th).flatMap((j, i) => fit(j.title, (s) => keyplanFigs(site, s, U, th)[i].figs, 50, fixed)),
+    T_MATAHARI: () => fit('Matahari Tiap Jendela', (s) => sunFigs(site, o.ws, s, U, th, paper === 'A4'), 50, fixed),
+    T_BAYANGAN: () => pack('Bayangan di Halaman', shadeFigs(site, o.ws, U), paper),
+    T_LUAS: () => fit('KDB, KLB & KDH', (s) => landFigs(site, o.ws, s, U, th), 50, fixed),
+    T_HUJAN: () => pack('Air Hujan', rainFigs(site, o.ws, U, th), paper),
     LISTRIK: () => {
       const fl = floors.filter((f) => allLamps(site, f).length || allElec(site, f).length);
       // Denah + keterangannya selalu berpasangan di lembar yang sama.

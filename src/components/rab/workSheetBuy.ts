@@ -10,6 +10,7 @@ import { linePoint, type Pt } from '@/lib/rab/rabGeom';
 import { allLamps, LAMP_META, lampMountZ } from '@/lib/rab/rabLamp';
 import { drawWallT, floorsOf, layoutSite, placeOpenings } from '@/lib/rab/rabPlan';
 import { netColor, pipeNetOf } from '@/lib/rab/rabPipeNet';
+import { windowSill } from '@/lib/rab/rabOpeningSize';
 import { INCH_LABEL, PIPE_LABEL, POINT_LABEL } from '@/lib/rab/rabPlumbing';
 import { isWetRoom } from '@/lib/rab/rabPlint';
 import { roofFrameOf } from '@/lib/rab/rabRoofFrame';
@@ -151,7 +152,7 @@ function jobs(site: RabSiteModel): Job[] {
     const f = r.floor ?? 1;
     const [a, b] = [linePoint(o.o, o.c, o.a, o.ang), linePoint(o.o, o.c, o.b, o.ang)];
     const m = ops.get(o.type.code) || { label: `${o.type.code} ${o.type.name}`, color: col(ops.size), re: new RegExp(`tipe ${esc(o.type.code)} \\(`, 'i'), areas: [], tag: true };
-    const sill = o.type.kind === 'JENDELA' ? o.sill ?? 0.9 : 0;
+    const sill = o.type.kind === 'JENDELA' ? o.sill ?? windowSill(site, o.type) : 0;
     m.areas!.push({ f, pts: box(a, b, t * 1.2), z: z0(f) + sill, h: Number(o.type.height) || 2 });
     ops.set(o.type.code, m);
   }
