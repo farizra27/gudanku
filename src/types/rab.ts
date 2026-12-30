@@ -1576,6 +1576,8 @@ export interface RabWorkSheet {
   rain?: number;
   rain_month?: number;
   kdb?: number;
+  /** Daya PLN terpasang (VA) untuk batas beban di Mode MEP 3D. Kosong = ikut saran hitungan. */
+  pln?: number;
   klb?: number;
   kdh?: number;
 }

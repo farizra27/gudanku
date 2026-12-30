@@ -336,6 +336,8 @@ export interface Model3 {
   ground?: { e0: number; center: Pt; dir: Pt; pct: number; /** Lubang kolam di muka tanah. */ pits?: Pt[][] };
   /** Revisi 3D 17 Des: bukaan (pintu/jendela) — label & titik tengah, untuk tooltip & animasi pintu. */
   openings?: { key: string; floor: number; label: string; at: P3; door: boolean }[];
+  /** Mode MEP: bahan arah aliran (rabFlow). */
+  flow?: { site: RabSiteModel; cableSite: RabSiteModel; gutters: { a: P3; b: P3; r: number }[] };
 }
 
 const num = (v: unknown, d = 0) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
@@ -2303,7 +2305,8 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
   if (sh3.mep) {
     const cab = new Map(cablesOf(siteF).map((c) => [c.id, c.kind]));
     const dev = new Map(allElec(siteF, undefined, pos).map((p) => [p.d.id, p]));
-    return { items: mepItems(items, cab, dev), walls: [], base, height, bounds: { x0, y0, x1, y1, z1: zt }, labels: [], ground, openings: [] };
+    const gutters = items.flatMap((i) => (i.gutter && i.solid.type === 'tube' ? [{ a: i.solid.a, b: i.solid.b, r: i.solid.r }] : []));
+    return { items: mepItems(items, cab, dev), walls: [], base, height, bounds: { x0, y0, x1, y1, z1: zt }, labels: [], ground, openings: [], flow: { site, cableSite: siteF, gutters } };
   }
   if (sh3.besi) {
     // Hanya beton bertulang: kolom, balok, sloof, cakar ayam, dak, tangga & topian berikut besinya.
