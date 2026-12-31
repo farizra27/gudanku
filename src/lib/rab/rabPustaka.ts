@@ -468,7 +468,7 @@ export const PUSTAKA: Pustaka[] = [
     }],
     ['balok', 'Balok lantai induk dan anak', 'Balok penopang dak lantai atas.', {
       how: ['Nyalakan filter Balok Struktur Lantai, lalu klik baloknya.', 'Untuk menambah: *Edit Struktur*, lalu klik dua titik.', 'Filter Balok Induk & Anak memberi warna, kode tipe, dan ukuran tiap balok di semua lantai dan Rooftop.'],
-      logic: ['Balok Induk & Anak ikut menyala bersama Balok Struktur Lantai. Di lantai terbawah, yang tampil adalah balok di atasnya.', 'Tabel ukuran dan panjang tiap tipe ada di halaman Ruangan & Ukuran, tab Struktur, Denah Struktur 2D.', 'Ujung balok bisa menumpu kolom lantai ini, kolom lantai bawah, atau bebas.', 'Balok di atas satu ruangan bisa dimatikan seluruhnya atau per sisi.', 'Bila beberapa balok bertumpuk, muncul daftar pilihan.'],
+      logic: ['Balok Induk & Anak ikut menyala bersama Balok Struktur Lantai. Di lantai terbawah, yang tampil adalah balok di atasnya.', 'Tabel ukuran dan panjang tiap tipe ada di halaman Ruangan & Ukuran, tab Struktur, Informasi Struktur, Denah Struktur 2D.', 'Ujung balok bisa menumpu kolom lantai ini, kolom lantai bawah, atau bebas.', 'Balok di atas satu ruangan bisa dimatikan seluruhnya atau per sisi.', 'Bila beberapa balok bertumpuk, muncul daftar pilihan.'],
       calc: ['Tinggi balok yang disarankan minimal bentang ÷ 16', 'Contoh: bentang 4 m memerlukan balok setinggi 25 cm atau lebih'],
       keys: [[['Shift', 'Klik'], 'Kunci arah per 45°']], go: STRUCT, kw: 'beam bentang dak', rel: ['cek-denah', 'dak'],
     }],
