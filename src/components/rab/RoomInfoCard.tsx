@@ -5,6 +5,7 @@
  */
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BedDouble, BrickWall, CheckCircle2, CornerDownRight, DoorOpen, Ellipsis, Grid2x2, Lightbulb, Plug, Snowflake, SquareStack, ToggleLeft, Triangle, TriangleAlert, X, Zap } from 'lucide-react';
+import { useClickAway } from '@/components/useClickAway';
 import type { RabRoom, RabSiteModel } from '@/types/rab';
 import { roomInfo } from '@/lib/rab/rabRoomInfo';
 import { roomMaterials, roomWallNeed } from '@/lib/rab/rabMaterialNeeds';
@@ -152,6 +153,7 @@ export function RoomInfoCard({ site, room, onClose }: { site: RabSiteModel; room
   const bata = useMemo(() => roomWallNeed(site, room), [site, room]);
   const [mats, setMats] = useState(false);
   const [menu, setMenu] = useState(false);
+  const menuRef = useClickAway<HTMLSpanElement>(menu, () => setMenu(false));
   const [copied, setCopied] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
   const list = useMemo(() => (mats ? roomMaterials(site, room) : []), [mats, site, room]);
@@ -191,7 +193,7 @@ export function RoomInfoCard({ site, room, onClose }: { site: RabSiteModel; room
             </span>
           )}
           <span className="flex-1" />
-          <span className="relative">
+          <span ref={menuRef} className="relative">
             <button type="button" className={iconBtn} onClick={() => setMenu((v) => !v)} aria-label="Menu informasi ruang" aria-expanded={menu}>
               <Ellipsis className="h-4 w-4" />
             </button>

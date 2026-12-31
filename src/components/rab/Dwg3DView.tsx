@@ -28,6 +28,7 @@ import { Roster3D } from './RosterTools';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { Box, BrickWall, Camera, ChevronDown, ChevronUp, Columns3, PlugZap, DoorOpen, Download, House, Info, Keyboard, Moon, PaintRoller, PencilLine, RotateCcw, RotateCw, Share2, SunMedium, SwatchBook, Waves, X } from 'lucide-react';
+import { useClickAway } from '@/components/useClickAway';
 import type { RabFurniture, RabSiteModel } from '@/types/rab';
 import { REBAR3_COLOR, REBAR3_LABEL, type Rebar3Type } from '@/lib/rab/rab3dRebar';
 import { elTitle, rebarAt3, rebarBoxes, rebarEl } from '@/lib/rab/rabRebarInfo';
@@ -516,6 +517,7 @@ export function Dwg3DView({
   const sun = useMemo(() => (site.north ? { ...sunRaw, north: site.north } : sunRaw), [sunRaw, site.north]);
   const [sunLoc, setSunLoc] = useState(false);
   const [sunOpen, setSunOpen] = useState(!mobile);
+  const sunBox = useClickAway(isReal && sunOpen, () => setSunOpen(false), { tap: true });
   const sunElev = useMemo(() => sunDirection(sun).elev, [sun]);
   const sunRef = useRef(sun);
   sunRef.current = sun;
@@ -2459,7 +2461,7 @@ export function Dwg3DView({
       <div ref={tipRef} className="pointer-events-none absolute z-10 whitespace-nowrap rounded-control border border-slate-200 bg-white px-2 py-1 text-[0.6875rem] font-semibold text-slate-800 shadow-md" style={{ display: 'none' }} data-testid="dwg3d-tip" />
 
       {/* Revisi 20 Des: mode 3D per kategori = 1 tombol ikon; ketuk/klik berulang untuk berganti mode. Desktop: hover = nama. */}
-      <div className="absolute left-3 top-3 z-10 flex flex-col gap-1.5" role="toolbar" aria-label="Mode 3D" data-testid="dwg3d-modes">
+      <div ref={sunBox} className="absolute left-3 top-3 z-10 flex flex-col gap-1.5" role="toolbar" aria-label="Mode 3D" data-testid="dwg3d-modes">
         {(() => {
           type Cat = { k: string; name: string; icon: ReactNode; opts: readonly (readonly [string, string, string])[]; cur: string; set: (v: string) => void };
           const cats: Cat[] = [

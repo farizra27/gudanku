@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useClickAway } from '@/components/useClickAway';
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -360,6 +361,7 @@ export function TransferCart({
 }) {
   const [selected, setSelected] = useState<ItemOption | null>(null);
   const [modeOpen, setModeOpen] = useState(false);
+  const modeRef = useClickAway(modeOpen, () => setModeOpen(false));
   const [qty, setQty] = useState(1);
   const [unit, setUnit] = useState('Unit');
   const [cond, setCond] = useState<'Sehat' | 'Rusak'>('Sehat');
@@ -731,7 +733,7 @@ export function TransferCart({
   return (
     <div className="flex flex-col gap-4">
       {/* Update 3 Des 2026 16:05: mode transfer = dropdown "seamless expanding" (opsi terbuka di dalam alur, bukan melayang) + ikon */}
-      <div className="rounded-card border border-slate-200 bg-white shadow-sm">
+      <div ref={modeRef} className="rounded-card border border-slate-200 bg-white shadow-sm">
         <button
           type="button"
           aria-expanded={modeOpen}

@@ -7,6 +7,7 @@
  */
 import React from 'react';
 import { Menu } from 'lucide-react';
+import { useClickAway } from '@/components/useClickAway';
 import { useMaxWidth } from './DwgTopBar2';
 
 export interface CardAction {
@@ -39,20 +40,7 @@ export function useMouseDrag(): boolean {
 
 export function CardMenu({ actions, title }: { actions: CardAction[]; title: string }) {
   const [open, setOpen] = React.useState(false);
-  const ref = React.useRef<HTMLDivElement>(null);
-  React.useEffect(() => {
-    if (!open) return;
-    const close = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    document.addEventListener('pointerdown', close);
-    document.addEventListener('keydown', esc);
-    return () => {
-      document.removeEventListener('pointerdown', close);
-      document.removeEventListener('keydown', esc);
-    };
-  }, [open]);
+  const ref = useClickAway(open, () => setOpen(false));
   return (
     <div ref={ref} className="relative">
       <button

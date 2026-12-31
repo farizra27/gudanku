@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { Menu } from 'lucide-react';
+import { useClickAway } from '@/components/useClickAway';
 
 export interface ActionMenuItem {
   label: string;
@@ -15,22 +16,7 @@ export interface ActionMenuItem {
 /** Notulen 8: tombol ikon hamburger yang membuka 1 menu pop-up (mis. Riwayat, Edit SKU, Detail). */
 export function ActionMenu({ items, label = 'Menu' }: { items: ActionMenuItem[]; label?: string }) {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent | TouchEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('touchstart', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('touchstart', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
+  const ref = useClickAway(open, () => setOpen(false));
   const visible = items.filter((i) => !i.hidden);
   return (
     <div ref={ref} className="relative">

@@ -7,6 +7,7 @@
 import { hangW } from '@/lib/rab/rabWallMat';
 import React, { useState } from 'react';
 import { BookmarkPlus, Check, ChevronDown, PencilLine } from 'lucide-react';
+import { useClickAway } from '@/components/useClickAway';
 import { structureOf } from '@/lib/rab/rabStructure';
 import { wallThickness } from '@/lib/rab/rabRooms';
 import {
@@ -38,8 +39,9 @@ const field =
 
 function TemplateCombo({ templates, disabled, onPick }: { templates: MasterStructureSize[]; disabled: boolean; onPick: (t: MasterStructureSize) => void }) {
   const [open, setOpen] = useState(false);
+  const ref = useClickAway(open, () => setOpen(false));
   return (
-    <div className="relative">
+    <div ref={ref} className="relative">
       <button
         type="button"
         disabled={disabled}

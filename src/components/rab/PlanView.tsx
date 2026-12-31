@@ -11,6 +11,7 @@ import { useFinishAssets } from '@/lib/rab/rabAssets';
 import React, { useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { ChevronDown, Download, FileDown, FileText, Lock, Maximize2, Wand2, ListChecks } from 'lucide-react';
+import { useClickAway } from '@/components/useClickAway';
 import { SIDE_LABEL, SIDE_NAMES, floorInfo, fmt } from '@/lib/rab/rabRooms';
 import { buildingDims } from '@/lib/rab/rabStructure';
 import { floorName } from '@/lib/rab/rabFloors';
@@ -140,6 +141,8 @@ export function PlanView({
   // QA 11 Des 2026: dropdown filter dimensi melayang + dropdown Unduh (PDF, DXF)
   const [dimOpen, setDimOpen] = useState(false);
   const [dlOpen, setDlOpen] = useState(false);
+  const dimRef = useClickAway(dimOpen, () => setDimOpen(false));
+  const dlRef = useClickAway(dlOpen, () => setDlOpen(false));
   const [pdfOpen, setPdfOpen] = useState(false);
   const [workOpen, setWorkOpen] = useState(false);
 
@@ -241,7 +244,7 @@ export function PlanView({
                 Dimensi
               </div>
               {showDims && (
-                <div className="relative">
+                <div ref={dimRef} className="relative">
                   <button
                     type="button"
                     data-testid="dim-dropdown"
@@ -255,7 +258,6 @@ export function PlanView({
                   </button>
                   {dimOpen && (
                     <>
-                      <button type="button" aria-label="Tutup" tabIndex={-1} className="fixed inset-0 z-30 cursor-default" onClick={() => setDimOpen(false)} />
                       <div className="absolute right-0 top-11 z-40 w-[min(22rem,calc(100vw-2rem))] rounded-card border border-slate-200 bg-white p-2 shadow-lg">
                         <DimFilter modes={dimModes} disabled={readOnly} onChange={setDimModes} />
                       </div>
@@ -273,13 +275,12 @@ export function PlanView({
                 {issues.length > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-amber-400 px-1.5 text-xs font-bold text-slate-900">{issues.length}</span>}
               </button>
             )}
-            <div className="relative max-sm:w-full">
+            <div ref={dlRef} className="relative max-sm:w-full">
               <button type="button" data-testid="plan-unduh" aria-haspopup="menu" aria-expanded={dlOpen} className={`${btnSecondary} max-sm:w-full max-sm:justify-center`} onClick={() => setDlOpen((v) => !v)}>
                 <Download /> Unduh <ChevronDown />
               </button>
               {dlOpen && (
                 <>
-                  <button type="button" aria-label="Tutup" tabIndex={-1} className="fixed inset-0 z-30 cursor-default" onClick={() => setDlOpen(false)} />
                   <div role="menu" className="absolute right-0 top-12 z-40 w-48 overflow-hidden rounded-card border border-slate-200 bg-white py-1 shadow-lg">
                     <button type="button" role="menuitem" data-testid="plan-dl-pdf" className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50" onClick={() => { setDlOpen(false); setPdfOpen(true); }}>
                       <FileText className="h-4 w-4" /> Download PDF
