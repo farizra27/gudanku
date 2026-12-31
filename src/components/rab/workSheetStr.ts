@@ -6,7 +6,7 @@ import { floorName, isRooftopFloor } from '@/lib/rab/rabFloors';
 import type { Pt } from '@/lib/rab/rabGeom';
 import { floorKey, floorsOf, layoutSite } from '@/lib/rab/rabPlan';
 import { hasPeil, peilSideName, retainRows, RETAIN_LABEL } from '@/lib/rab/rabPeil';
-import { barLayout, barName, begelSize, coverAt, isColKind, kindText, REBAR_LABEL, rebarLengths, rebarSpec, rebarSummary, specText } from '@/lib/rab/rabRebar';
+import { barLayout, barName, begelSize, coverAt, isColKind, kindLengths, kindText, REBAR_LABEL, rebarLengths, rebarSpec, rebarSummary, specText } from '@/lib/rab/rabRebar';
 import { roofFrameOf, roofNeeds } from '@/lib/rab/rabRoofFrame';
 import { rooftopRooms } from '@/lib/rab/rabRooftop';
 import type { Rgb, SheetOp } from '@/lib/rab/rabSheetPdf';
@@ -72,7 +72,7 @@ export function elementFigs(site: RabSiteModel, U: { w: number; h: number }, th:
     rows.push([{ s: t.code, bold: true }, REBAR_LABEL[t.kind], `${num2(t.w * 100, 1)} x ${num2(t.h * 100, 1)}`, `${t.spec.n} ${barName(t.spec.d, t.spec.ulir)}`, `Ø${t.begel_d} - ${num2(t.begel_s * 100, 1)} cm`, String(t.n), f2(t.len), f2(t.len * t.w * t.h), uniq(t.els.map((e) => e.floor)).sort((a, b) => a - b).map((f) => (col || t.kind === 'SLOOF' || t.kind === 'GANTUNG' ? floorName(site, f) : `Atas ${floorName(site, f)}`)).join(', ')]);
   }
   if (sum.rows.some((r) => r.kind === 'DAK')) { const r = sum.rows.find((q) => q.kind === 'DAK')!; rows.push([{ s: 'P1', bold: true }, 'Pelat dak lantai', `Tebal ${cm(st.slab_t)}`, matLine('DAK', site), '-', '-', `${f2(r.m2 ?? 0)} m²`, f2((r.m2 ?? 0) * st.slab_t), '']); }
-  const a = tableFigs([{ s: 'KODE', w: 7, a: 'C' }, { s: 'ELEMEN', w: 16 }, { s: 'UKURAN (cm)', w: 12, a: 'C' }, { s: 'TULANGAN UTAMA', w: 19 }, { s: 'BEGEL', w: 12, a: 'C' }, { s: 'JUMLAH', w: 7, a: 'C' }, { s: "PANJANG (m')", w: 9, a: 'C' }, { s: 'BETON (m³)', w: 8, a: 'C' }, { s: 'LETAK', w: 14 }], rows, { w: U.w, maxH: U.h, th, title: 'Daftar elemen struktur', foot: [`Mutu beton ${st.con_grade || 'K-225'}. Kode ini sama di semua lembar struktur. Panjang & beton dihitung as ke as per elemen, jadi bisa sedikit berbeda dari baris RAB yang memotong pertemuannya.`] });
+  const a = tableFigs([{ s: 'KODE', w: 7, a: 'C' }, { s: 'ELEMEN', w: 16 }, { s: 'UKURAN (cm)', w: 12, a: 'C' }, { s: 'TULANGAN UTAMA', w: 19 }, { s: 'BEGEL', w: 12, a: 'C' }, { s: 'JUMLAH', w: 7, a: 'C' }, { s: "PANJANG (m')", w: 9, a: 'C' }, { s: 'BETON (m³)', w: 8, a: 'C' }, { s: 'LETAK', w: 14 }], rows, { w: U.w, maxH: U.h, th, title: 'Daftar elemen struktur', foot: [`Mutu beton ${st.con_grade || 'K-225'}${st.con_grade_dak && st.con_grade_dak !== (st.con_grade || 'K-225') ? `, dak ${st.con_grade_dak}` : ''}. Kode ini sama di semua lembar struktur. Panjang & beton dihitung as ke as per elemen, jadi bisa sedikit berbeda dari baris RAB yang memotong pertemuannya.`] });
   const buy = tableFigs([{ s: 'BESI', w: 25, a: 'C' }, { s: 'PANJANG (m)', w: 25, a: 'C' }, { s: 'BERAT (kg)', w: 25, a: 'C' }, { s: 'BATANG 12 m', w: 25, a: 'C', bold: true }], [...sum.buy.map((b): Row => [barName(b.d, b.ulir), num2(b.m), num2(b.kg, 1), String(b.batang)]), [{ s: 'Jumlah', bold: true }, '', { s: num2(sum.kg, 1), bold: true }, { s: String(sum.buy.reduce((q, b) => q + b.batang, 0)), bold: true }]], { w: U.w * 0.5, maxH: U.h, th, title: 'Kebutuhan besi' });
   return [...a, ...buy];
 }
@@ -274,7 +274,7 @@ function section(site: RabSiteModel, t: StructType, k: number, x: number, y: num
   const [bw, bh] = begelSize(t.w, t.h, cov);
   const [cx, cy] = [x + W / 2, y + H / 2];
   const d = Math.max(0.25, (t.begel_d / 1000) * k);
-  const L = rebarLengths(site);
+  const L = kindLengths(site, t.kind);
   const [l, tp] = [cx - (bw / 2) * k, cy - (bh / 2) * k];
   const hk = Math.min(L.begel_hook * k, bw * k * 0.6);
   return [
@@ -448,7 +448,7 @@ export function detailFigs(site: RabSiteModel, scale: number, small = false): { 
 export function rebarFigs(site: RabSiteModel): Fig[] {
   const types = structTypes(site);
   if (!types.length) return [];
-  const L = rebarLengths(site);
+  const L = { ...rebarLengths(site), begel_hook: kindLengths(site, types[0].kind).begel_hook };
   const ds = uniq(types.map((t) => t.spec.d)).sort((a, b) => a - b);
   const hook: Fig = {
     title: 'Kait Begel 135°', scale: null, w: 88, h: 58,

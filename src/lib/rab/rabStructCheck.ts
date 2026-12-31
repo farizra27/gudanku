@@ -99,7 +99,10 @@ export interface StructReport {
 const f1 = (v: number) => (Math.round(v * 10) / 10).toLocaleString('id-ID', { maximumFractionDigits: 1 });
 const f2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', { maximumFractionDigits: 2 });
 const area1 = (d: number) => (Math.PI * d * d) / 4;
-export const fcOf = (site: RabSiteModel) => (Number(String(structureOf(site).con_grade || 'K-225').replace(/\D/g, '')) || 225) * 0.083;
+const fcGrade = (g?: string) => (Number(String(g || 'K-225').replace(/\D/g, '')) || 225) * 0.083;
+export const fcOf = (site: RabSiteModel) => fcGrade(structureOf(site).con_grade);
+/** Dak bisa memakai mutu sendiri. */
+export const fcDakOf = (site: RabSiteModel) => fcGrade(structureOf(site).con_grade_dak || structureOf(site).con_grade);
 export const fyOf = (ulir?: boolean) => (ulir ? 420 : 280);
 /** Kuat lentur rencana satu sisi tarik (kNm): `as` mm², `b` & `d` mm. */
 export function flexCap(as: number, fy: number, fc: number, b: number, d: number): number {
@@ -322,7 +325,7 @@ export function structCheck(full0: RabSiteModel, as: StructAssume = {}): StructR
     const d = st.slab_t * 1000 - cov - s.d / 2;
     const asm = (area1(s.d) * 1000) / (s.begel_s * 1000);
     const Mu = (qu * span * span) / 10;
-    const cap = flexCap(asm, fy, fc, 1000, d);
+    const cap = flexCap(asm, fy, fcDakOf(site), 1000, d);
     const hMin = (span / 24) * (0.4 + fy / 700);
     const need = (fy >= 420 ? 0.0018 : 0.002) * 1000 * st.slab_t * 1000;
     add('Pelat', 'P1', 'Tebal pelat', `min ${f1(hMin * 100)} cm (bentang pendek ${f2(span)} m, ${where})`, `${f1(st.slab_t * 100)} cm`, hMin / st.slab_t, 'Tabel 7.3.1.1');
@@ -427,7 +430,7 @@ export function structCheck(full0: RabSiteModel, as: StructAssume = {}): StructR
   const bad = checks.filter((c) => c.ratio > 1.0005);
   const k1 = types.find((t) => t.kind === 'K1');
   const assume: [string, string][] = [
-    ['Mutu beton', `${st.con_grade || 'K-225'} (fc' ${f1(fc)} MPa)`],
+    ['Mutu beton', `${st.con_grade || 'K-225'} (fc' ${f1(fc)} MPa)${st.con_grade_dak && st.con_grade_dak !== (st.con_grade || 'K-225') ? `, dak ${st.con_grade_dak} (fc' ${f1(fcDakOf(site))} MPa)` : ''}`],
     ['Besi polos / ulir', '280 / 420 MPa'],
     ['Berat beton', `${G_CON} kN/m³`],
     ['Beban mati lantai (spesi, keramik, plafon, pipa)', `${f1(SIDL)} kN/m²`],

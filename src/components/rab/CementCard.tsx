@@ -3,7 +3,7 @@
 /** Sak semen untuk mengecor cakar ayam, sloof, kolom, balok, dan dak; mutu beton & isi sak bisa dipilih. */
 import React, { useMemo } from 'react';
 import type { RabSiteModel, RabStructure } from '@/types/rab';
-import { CEMENT_KG, cementNeed, GRADES, SACKS } from '@/lib/rab/rabCement';
+import { CEMENT_KG, cementNeed, GRADE_FC, GRADES, isLowGrade, SACKS } from '@/lib/rab/rabCement';
 import { structureOf, type StructureSummary } from '@/lib/rab/rabStructure';
 
 const n1 = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -13,6 +13,9 @@ export function CementCard({ site, sum, readOnly, onChange }: { site: RabSiteMod
   const need = useMemo(() => cementNeed(site, sum), [site, sum]);
   if (!need.rows.length) return null;
   const set = (p: Partial<RabStructure>) => onChange({ ...structureOf(site), ...p });
+  const own = GRADES.find((g) => g === structureOf(site).con_grade_dak);
+  const used = [...new Set([need.grade, need.dakGrade])];
+  const low = used.filter(isLowGrade);
   const sel = 'w-full rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-sm text-slate-900 disabled:bg-slate-50';
   const lbl = 'flex min-w-0 flex-1 flex-col gap-1 text-xs font-semibold text-slate-600 sm:w-36 sm:flex-none';
   const td = 'px-2 py-2.5 first:pl-4 last:pr-4';
@@ -25,10 +28,19 @@ export function CementCard({ site, sum, readOnly, onChange }: { site: RabSiteMod
             {need.sak} sak <span className="text-sm font-normal text-slate-500">@ {need.sack} kg</span>
           </div>
         </div>
-        <div className="flex gap-2 max-sm:w-full">
+        <div className="flex gap-2 max-sm:w-full max-sm:flex-wrap">
           <label className={lbl}>
             Mutu beton
             <select className={sel} disabled={readOnly} value={need.grade} onChange={(e) => set({ con_grade: e.target.value })} data-testid="cement-grade">
+              {GRADES.map((g) => (
+                <option key={g}>{g}</option>
+              ))}
+            </select>
+          </label>
+          <label className={lbl}>
+            Mutu beton dak
+            <select className={sel} disabled={readOnly} value={own ?? ''} onChange={(e) => set({ con_grade_dak: e.target.value || undefined })} data-testid="cement-grade-dak">
+              <option value="">Sama ({need.grade})</option>
               {GRADES.map((g) => (
                 <option key={g}>{g}</option>
               ))}
@@ -70,8 +82,13 @@ export function CementCard({ site, sum, readOnly, onChange }: { site: RabSiteMod
         </tbody>
       </table>
       <p className="border-t border-slate-200 px-4 py-2.5 text-xs text-slate-500">
-        {need.grade} memakai {CEMENT_KG[need.grade]} kg semen per m³ beton (SNI 7394:2008). Belum termasuk cadangan untuk beton yang terbuang.
+        {used.map((g) => `${g} memakai ${CEMENT_KG[g]} kg semen per m³ beton`).join(', ')} (SNI 7394:2008). Belum termasuk cadangan untuk beton yang terbuang.
       </p>
+      {low.length > 0 && (
+        <p className="border-t border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900" role="status" data-testid="cement-low">
+          {low.map((g) => `${g} setara f'c ${n1.format(GRADE_FC[g])} MPa`).join(', ')}. Ini di bawah mutu minimal beton struktur di SNI 2847:2019 (f&apos;c 17 MPa, kira-kira K-200). Untuk dak, balok, dan kolom yang menahan beban, pastikan dulu ke perencana struktur.
+        </p>
+      )}
     </div>
   );
 }
