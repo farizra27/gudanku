@@ -400,7 +400,7 @@ function ImportCard({
 function ImportRab({ imp, header, rows, readOnly }: { imp: RabDxfImport; header: RabHeader; rows: RabWorkItem[]; readOnly: boolean }) {
   const { activeUser } = useAppData();
   const { rab, run } = useRabData();
-  const priceOf = useMemo(() => makePriceFinder(rab?.rab_work_masters || [], rab?.rab_work_items || [], header.id), [rab, header.id]);
+  const priceOf = useMemo(() => makePriceFinder(rab?.rab_work_masters || [], rab?.rab_work_items || [], header.id, rab?.rab_historical_imports || []), [rab, header.id]);
   const sections = useMemo(() => buildAutoRab(imp.site, priceOf), [imp.site, priceOf]);
   const [detail, setDetail] = useState(false);
   const [done, setDone] = useState<number | null>(null);
@@ -868,7 +868,7 @@ function MergeOptions({
   const [dy, setDy] = useState(0);
   const rep: MergeReport = useMemo(() => compareForMerge(main, imp, mode, dx, dy), [main, imp, mode, dx, dy]);
   const { rab } = useRabData();
-  const priceOf = useMemo(() => makePriceFinder(rab?.rab_work_masters || [], rab?.rab_work_items || [], header.id), [rab, header.id]);
+  const priceOf = useMemo(() => makePriceFinder(rab?.rab_work_masters || [], rab?.rab_work_items || [], header.id, rab?.rab_historical_imports || []), [rab, header.id]);
   const rabBefore = useMemo(() => buildAutoRab(main, priceOf).reduce((a, s) => a + sectionTotal(s), 0), [main, priceOf]);
   const rabAfter = useMemo(() => buildAutoRab(mergeImport(main, imp, mode, () => Math.random().toString(36).slice(2), dx, dy), priceOf).reduce((a, s) => a + sectionTotal(s), 0), [main, imp, mode, dx, dy, priceOf]);
   const changed = rep.changes.filter((c) => c.kind === 'UBAH');

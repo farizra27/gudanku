@@ -22,6 +22,8 @@ import { tileSync } from '@/lib/rab/rabFloorTile';
 import { UpdateRabModal } from './UpdateRabModal';
 import { MaterialNeedsPanel } from './MaterialNeedsPanel';
 import { CompactRows } from './CompactRows';
+import { OldPriceFill } from './OldPriceFill';
+import { volumeInUnit } from '@/lib/rab/rabUnitConv';
 import type { RabHeader, RabItemPart, RabWorkItem } from '@/types/rab';
 import { btnPrimary, btnSecondary } from './RabUi';
 import { useMaterialSpecs } from '@/lib/rab/materialSpecs';
@@ -30,7 +32,7 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
   const { activeUser } = useAppData();
   const { rab, run } = useRabData();
   const site = header.site;
-  const priceOf = useMemo(() => makePriceFinder(rab?.rab_work_masters || [], rab?.rab_work_items || [], header.id), [rab, header.id]);
+  const priceOf = useMemo(() => makePriceFinder(rab?.rab_work_masters || [], rab?.rab_work_items || [], header.id, rab?.rab_historical_imports || []), [rab, header.id]);
   const specs = useMaterialSpecs();
   // Hitungan rinci (untuk bahan) dan bentuk gaya RAB lama yang masuk ke lembar.
   const raw = useMemo(() => (site ? buildAutoRab(site, priceOf, specs) : []), [site, priceOf, specs]);
@@ -53,7 +55,7 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
   const rowState = (ref?: string, volume?: number, name = '', parts?: RabItemPart[]) => {
     const it = ref ? inSheet.get(ref) : undefined;
     if (!it) return null;
-    return { it, outdated: Math.abs(Number(it.volume) - Number(volume)) >= 0.005 || syncCoats(it.work_name, name) != null || syncWallName(it.work_name, name) != null || syncSpec(it, parts) != null || (!!name && !samePartsText(it.detail, parts)) };
+    return { it, outdated: Math.abs(Number(it.volume) - (volumeInUnit(it, Number(volume)) ?? Number(it.volume))) >= 0.005 || syncCoats(it.work_name, name) != null || syncWallName(it.work_name, name) != null || syncSpec(it, parts) != null || (!!name && !samePartsText(it.detail, parts)) };
   };
   const syncedCount = sections.reduce((a, s) => a + s.rows.filter((r) => rowState(r.ref, r.volume)).length, 0);
   // Batch 22: ukuran keramik baru yang belum ada di lembar & ukuran lama yang tidak dipakai lagi.
@@ -144,6 +146,7 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
       )}
 
       {!readOnly && <CompactRows rabId={header.id} rows={rows} />}
+      {!readOnly && <OldPriceFill rabId={header.id} rows={rows} />}
 
       <div className="flex flex-wrap gap-1.5">
         {sections.map((s) => {
@@ -173,7 +176,7 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
       <div className="flex flex-col gap-2">
         <p className="text-xs text-slate-500">
           <Zap className="inline h-3 w-3 text-amber-500" /> ikut berubah bila ruangan diubah · <Ruler className="inline h-3 w-3 text-sky-600" /> dihitung sekali dari denah (bisa diketik ulang).
-          Harga dari Master Pekerjaan / RAB lama yang uraiannya mirip.
+          Harga dari RAB aplikasi, lalu dari Excel RAB lama proyek terakhir (ditandai Cek Harga).
           {existing > 0 && ` Lembar sudah berisi ${existing} item; saran ditambahkan di bawahnya.`}
         </p>
         {/* Update 22 Des: Kebutuhan Material & Lihat rincian sejajar tombol Pakai, rata kanan. */}
