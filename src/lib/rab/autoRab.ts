@@ -311,6 +311,8 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   rule(B, 'Urugan tanah kembali', 'm3', (SS.foot_count * fs * fs * st.foot_depth + sloofLen * 0.64) / 3, '⅓ volume galian');
   rule(B, 'Urugan pasir bawah lantai t=5cm', 'm3', ground * 0.05, `lantai dasar ${f(ground)} m² × 5 cm`);
 
+  auto(B, 'Rabat beton lantai dasar t=7cm', 'm2');
+
   // C. Struktur Beton
   const C = sec('STRUKTUR', 'Pekerjaan Struktur Beton');
   auto(C, `Beton sloof ${Math.round(st.sloof_w * 100)}/${Math.round(st.sloof_h * 100)}`, 'm3');

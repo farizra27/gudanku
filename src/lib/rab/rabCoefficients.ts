@@ -173,6 +173,18 @@ export const COEF_SEED: SeedEntry[] = [
     ],
   },
   {
+    label: 'Rabat beton K-100 tebal 7 cm',
+    when: [['rabat']],
+    units: ['m2'],
+    lines: [
+      { cat: M, name: 'Semen PC', unit: 'kg', coef: 17.3, match: SEMEN },
+      { cat: M, name: 'Pasir beton', unit: 'm3', coef: 0.0434, match: ['pasir beton', 'pasir cor', 'pasir'] },
+      { cat: M, name: 'Kerikil / split 1-2', unit: 'm3', coef: 0.0518, match: ['split', 'kerikil', 'koral'] },
+      { cat: U, name: 'Tukang batu', unit: 'OH', coef: 0.014 },
+      { cat: U, name: 'Pekerja', unit: 'OH', coef: 0.084 },
+    ],
+  },
+  {
     label: 'Lantai kerja / rabat beton K-100',
     when: [['lantai kerja', 'rabat']],
     units: ['m3'],
