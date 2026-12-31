@@ -33,6 +33,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { AlertCircle, ArrowUpToLine, BookOpen, Calculator, Group as GroupIcon, ClipboardPaste, ListChecks, GraduationCap, Search, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, FileCode2, FileDown, FileText, Droplets, EllipsisVertical, Eye, Footprints, Info, LayoutTemplate, Link2, Lock, LockOpen, PencilLine, Plus, ArrowDownToLine, Settings2, Trees } from 'lucide-react';
+import { useClickAway } from '@/components/useClickAway';
 import { rabUid } from '@/lib/rab/rabStore';
 import { isUneven } from '@/lib/rab/rabLeaves';
 import { isCustom } from '@/lib/rab/rabWindowPanes';
@@ -354,17 +355,10 @@ const PillDot = () => <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-prim
 /** Tombol berisi pilihan yang sedang aktif; diklik = daftar semua pilihan (bar atas di layar sempit). */
 function PickMenu({ label, items, testId }: { label: string; items: { id: string; label: string; testId: string; on: boolean; run: () => void }[]; testId: string }) {
   const [open, setOpen] = useState(false);
+  const ref = useClickAway(open, () => setOpen(false));
   const cur = items.find((q) => q.on) || items[0];
   return (
-    <div
-      className="relative min-w-0"
-      onKeyDown={(e) => {
-        if (e.key !== 'Escape' || !open) return;
-        // Esc di sini hanya menutup daftar, bukan editornya.
-        e.stopPropagation();
-        setOpen(false);
-      }}
-    >
+    <div ref={ref} className="relative min-w-0">
       <button type="button" className="flex h-9 min-w-0 max-w-full items-center gap-1 rounded-full bg-[#141414] pl-2.5 pr-2 text-xs font-bold text-[#fff]" aria-haspopup="menu" aria-expanded={open} aria-label={`${label}: ${cur.label}`} onClick={() => setOpen(!open)} data-testid={testId}>
         <span className="contents max-[539px]:hidden"><PillDot /></span>
         <span className="contents max-[389px]:hidden">{pillIcon(cur.id)}</span>
@@ -373,7 +367,6 @@ function PickMenu({ label, items, testId }: { label: string; items: { id: string
       </button>
       {open && (
         <>
-          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} aria-hidden />
           <div role="menu" aria-label={label} className="absolute left-0 top-full z-50 mt-1 flex max-h-[60vh] min-w-[9rem] flex-col gap-0.5 overflow-y-auto rounded-card border border-slate-200 bg-white p-1.5 shadow-lg">
             {items.map((q) => (
               <button
@@ -716,6 +709,7 @@ export function PlanFullscreenEditor({
   const [uiScale, setUiScale] = useDwgFontScale('ui');
   const uiZoom: React.CSSProperties | undefined = mobile && uiScale !== 100 ? { zoom: uiScale / 100 } : undefined;
   const [kebabOpen, setKebabOpen] = useState(false);
+  const kebabRef = useClickAway(kebabOpen, () => setKebabOpen(false));
   /** Tap-hold di layar sentuh: jangan buka panel pengaturan (hanya tap singkat yang membukanya). */
   const touchTapRef = useRef<{ t: number; x: number; y: number } | null>(null);
   /**
@@ -726,6 +720,8 @@ export function PlanFullscreenEditor({
   const replayRef = useRef(false);
   const [liftHint, setLiftHint] = useState(false);
   const [notifOpen, setNotifOpen] = useState<null | 'fix' | 'help'>(null);
+  /** Tutorial singkat & saran: klik di denah menutupnya, menggeser denah tidak. */
+  const notifRef = useClickAway(!!notifOpen, () => setNotifOpen(null), { tap: true });
   const [wallCycleMsg, setWallCycleMsg] = useState('');
   useEffect(() => {
     if (!wallCycleMsg) return;
@@ -4077,13 +4073,12 @@ export function PlanFullscreenEditor({
               </>
             )}
             {live && <LiveAvatars max={2} />}
-            <div className="relative">
+            <div ref={kebabRef} className="relative">
               <button type="button" className="grid h-9 w-9 max-[429px]:w-8 place-items-center rounded-control text-slate-900 hover:bg-slate-100 [&_svg]:h-5 [&_svg]:w-5" aria-label="Menu lainnya" aria-expanded={kebabOpen} onClick={() => setKebabOpen((o) => !o)} data-testid="dwg-kebab">
                 <EllipsisVertical />
               </button>
               {kebabOpen && (
                 <>
-                  <div className="fixed inset-0 z-40" onClick={() => setKebabOpen(false)} aria-hidden />
                   <div className="absolute right-0 top-full z-50 mt-1 flex w-56 flex-col gap-1 rounded-card border border-slate-200 bg-white p-2 shadow-lg" role="menu" data-testid="dwg-kebab-menu">
                     <span className="px-2 py-1.5">
                       <Switch on={showStruct} label="Tampilkan Struktur" onChange={onShowStructChange} testId="show-struct" title="Tampilkan kolom, cakar ayam, sloof dan balok" />
@@ -4982,9 +4977,13 @@ export function PlanFullscreenEditor({
                   <Ruler className="h-5 w-5" />
                 </button>
           )}
-          {mobile && notifOpen === 'help' && <HelpPanel stepCm={stepCm} joined={floorContacts.length} mobile view3d={canvasView === '3D'} onGuide={openGuide} onClose={() => setNotifOpen(null)} />}
+          {mobile && notifOpen === 'help' && (
+            <div ref={notifRef} className="contents">
+              <HelpPanel stepCm={stepCm} joined={floorContacts.length} mobile view3d={canvasView === '3D'} onGuide={openGuide} onClose={() => setNotifOpen(null)} />
+            </div>
+          )}
           {!mobile && (
-            <div className="flex flex-col items-end gap-1.5" data-testid="canvas-notif-buttons">
+            <div ref={notifRef} className="flex flex-col items-end gap-1.5" data-testid="canvas-notif-buttons">
               {fixes.length > 0 && (
                 <div className="relative flex items-center">
                   {notifOpen === 'fix' && (

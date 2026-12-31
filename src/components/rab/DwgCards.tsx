@@ -5,6 +5,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { ChevronDown, Download, FileDown, FileText, Layers, Maximize2 } from 'lucide-react';
+import { useClickAway } from '@/components/useClickAway';
 import { downloadPlanDxf, siteDimModes } from '@/lib/rab/planDxf';
 import { useFinishAssets } from '@/lib/rab/rabAssets';
 import { floorsOf } from '@/lib/rab/rabPlan';
@@ -71,6 +72,7 @@ const Mark = ({ at }: { at: string }) => (
 function DwgCard({ r, onAsk }: { r: DwgRow; onAsk: (k: 'pdf' | 'work') => void }) {
   const { project, header, site } = r;
   const [open, setOpen] = useState(false);
+  const menuRef = useClickAway(open, () => setOpen(false));
   // Putaran terakhir di editor (localStorage) baru dibaca setelah tampil supaya sama dengan render server.
   const [angle, setAngle] = useState(0);
   useEffect(() => setAngle(savedPlanAngle(header.id)), [header.id]);
@@ -168,13 +170,12 @@ function DwgCard({ r, onAsk }: { r: DwgRow; onAsk: (k: 'pdf' | 'work') => void }
           <Maximize2 /> {site ? 'Buka DWG Editor' : 'Mulai isi ruangan'}
         </Link>
         {site && (
-          <div className="relative shrink-0" onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
+          <div ref={menuRef} className="relative shrink-0">
             <button type="button" className={`${btnSecondary} !min-h-[44px] !px-4`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} data-testid="dwg-download">
               <Download /> Unduh <ChevronDown />
             </button>
             {open && (
               <>
-                <button type="button" aria-label="Tutup" tabIndex={-1} className="fixed inset-0 z-30 cursor-default" onClick={() => setOpen(false)} />
                 <div role="menu" className="absolute bottom-full right-0 z-40 mb-1 w-52 overflow-hidden rounded-card border border-slate-200 bg-white py-1 shadow-lg">
                   <button type="button" role="menuitem" className={item} onClick={pick(() => onAsk('pdf'))} data-testid="dwg-dl-pdf">
                     <FileText /> Unduh PDF

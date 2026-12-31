@@ -3,6 +3,7 @@
 /** Live RaB.Ku: siapa yang sedang membuka RAB ini (klik = ikuti pandangannya) + tombol Bagikan. */
 import React, { useState } from 'react';
 import { Eye, UserPlus } from 'lucide-react';
+import { useClickAway } from '@/components/useClickAway';
 import { setFollow, type LivePeer } from '@/lib/live/session';
 import { useLive } from '@/lib/live/hooks';
 import { useAppData } from '@/context/AppDataContext';
@@ -26,12 +27,13 @@ export function whereIs(p: LivePeer): string {
 export function LiveAvatars({ max = 4 }: { max?: number }) {
   const { peers, follow, me } = useLive();
   const [more, setMore] = useState(false);
+  const ref = useClickAway(more, () => setMore(false));
   if (!me || !peers.length) return null;
   const shown = peers.length > max ? peers.slice(0, max - 1) : peers;
   const rest = peers.slice(shown.length);
   const tip = (p: LivePeer) => `${p.name} (${p.level < 2 ? 'melihat' : 'mengedit'}) · ${whereIs(p)}. ${follow === p.cid ? 'Klik untuk berhenti mengikuti' : 'Klik untuk mengikuti'}`;
   return (
-    <div className="relative flex shrink-0 items-center -space-x-1.5" data-testid="live-avatars">
+    <div ref={ref} className="relative flex shrink-0 items-center -space-x-1.5" data-testid="live-avatars">
       {shown.map((p) => (
         <button
           key={p.cid}
@@ -59,7 +61,6 @@ export function LiveAvatars({ max = 4 }: { max?: number }) {
       )}
       {more && rest.length > 0 && (
         <>
-          <button type="button" aria-label="Tutup" tabIndex={-1} className="fixed inset-0 z-40 cursor-default" onClick={() => setMore(false)} />
           <ul className="absolute right-0 top-10 z-50 w-60 rounded-card border border-slate-200 bg-white py-1 shadow-lg">
             {rest.map((p) => (
               <li key={p.cid}>

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { FileSpreadsheet, History, PenLine, Sparkles } from 'lucide-react';
+import { useClickAway } from '@/components/useClickAway';
 import type { ImportInfo } from '@/types/database';
 import {
   IMPORT_FILTER_LABEL,
@@ -17,19 +18,7 @@ import {
  */
 export function ImportBadge({ info, className = '' }: { info: ImportInfo | null | undefined; className?: string }) {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent | TouchEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', close);
-    document.addEventListener('touchstart', close);
-    return () => {
-      document.removeEventListener('mousedown', close);
-      document.removeEventListener('touchstart', close);
-    };
-  }, [open]);
+  const ref = useClickAway<HTMLSpanElement>(open, () => setOpen(false));
   if (!info) return null;
   const quick = info.source === 'QUICK_CREATE';
   const isLink = /^https?:\/\//i.test(info.source_label);

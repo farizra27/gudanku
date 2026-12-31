@@ -8,6 +8,7 @@
  */
 import React from 'react';
 import { Anchor, ChevronDown, Layers, Move, MoveHorizontal, Pencil, Plus, RotateCcw, Ruler, Save, Scissors, Trash2, Undo2, X } from 'lucide-react';
+import { useClickAway } from '@/components/useClickAway';
 import type { AreaColumn } from '@/lib/rab/rabAreaStruct';
 import type { BeamFilter, ColumnPoint } from '@/lib/rab/rabStructure';
 import type { RebarPiece } from '@/lib/rab/rabRebar';
@@ -652,15 +653,7 @@ export function autoMenuIcon(label: string): React.ReactNode {
 /** Tombol toolbar dengan menu dropdown mengambang (Kolom / Sloof / Balok). */
 export function ToolMenu({ label, icon, items, active, testId, btnClass, iconOnly, alignRight }: { label: string; icon: React.ReactNode; items: ToolMenuItem[]; active: boolean; testId: string; btnClass?: string; iconOnly?: boolean; alignRight?: boolean }) {
   const [open, setOpen] = React.useState(false);
-  const ref = React.useRef<HTMLDivElement>(null);
-  React.useEffect(() => {
-    if (!open) return;
-    const close = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    window.addEventListener('pointerdown', close);
-    return () => window.removeEventListener('pointerdown', close);
-  }, [open]);
+  const ref = useClickAway(open, () => setOpen(false));
   return (
     <div className="relative" ref={ref}>
       <button type="button" className={active ? (btnClass ? `${btnClass} !border-primary !bg-primary/15 !text-slate-900 [&_svg]:!text-slate-900` : btnPrimary) : btnClass || btnGhostSm} onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} data-testid={testId} title={iconOnly ? label : undefined} aria-label={iconOnly ? label : undefined}>

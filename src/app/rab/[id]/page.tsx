@@ -12,6 +12,7 @@
  * Data Gudangku hanya dibaca dari snapshot; semua tulis lewat rabStore (tabel rab_* saja).
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useClickAway } from '@/components/useClickAway';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
@@ -142,18 +143,10 @@ export default function RabWorksheetPage() {
   const [nameAsk, setNameAsk] = useState<null | { kind: 'NEW_VERSION' | 'RENAME_VERSION' | 'NEW_TAB' | 'RENAME_TAB'; id?: string; value: string }>(null);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [copilotPhase, setCopilotPhase] = useState<string | null>(null);
-  useEffect(() => {
-    if (!menuOpen && !verOpen && !dlOpen && !tabMenu) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      setMenuOpen(false);
-      setVerOpen(false);
-      setDlOpen(false);
-      setTabMenu(null);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [menuOpen, verOpen, dlOpen, tabMenu]);
+  const verRef = useClickAway(verOpen, () => setVerOpen(false));
+  const menuRef = useClickAway(menuOpen, () => setMenuOpen(false));
+  const dlRef = useClickAway(dlOpen, () => setDlOpen(false));
+  const tabMenuRef = useClickAway(!!tabMenu, () => setTabMenu(null), { keep: '[data-tab-menu]' });
 
   // Tinggi top bar → posisi sticky tab (section 2) + pop-up feedback
   const barRef = useRef<HTMLElement | null>(null);
@@ -322,7 +315,6 @@ export default function RabWorksheetPage() {
       {active && <Check className="text-primary" />}
     </button>
   );
-  const Backdrop = ({ onClose }: { onClose: () => void }) => <button type="button" aria-label="Tutup" tabIndex={-1} className="fixed inset-0 z-30 cursor-default" onClick={onClose} />;
 
   return (
     <div className="flex flex-col gap-3">
@@ -363,7 +355,7 @@ export default function RabWorksheetPage() {
             <ShareButton projectId={header.project_id} projectName={project?.project_name || header.rab_code} rabId={header.id} compact={false} className={shareCls} />
             <NotificationBell />
             {/* Dropdown versi + tombol tambah versi */}
-            <div className="relative flex min-w-0 items-center gap-1 max-sm:flex-1">
+            <div ref={verRef} className="relative flex min-w-0 items-center gap-1 max-sm:flex-1">
               <button
                 type="button"
                 data-testid="version-dropdown"
@@ -388,7 +380,6 @@ export default function RabWorksheetPage() {
               </button>}
               {verOpen && (
                 <>
-                  <Backdrop onClose={() => setVerOpen(false)} />
                   <div role="listbox" className="absolute right-0 top-12 z-40 w-[min(24rem,calc(100vw-1.5rem))] overflow-hidden rounded-card border border-slate-200 bg-white py-1 shadow-lg">
                     <div className="px-3 pb-1 pt-2 text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-500">Versi / draft RAB proyek ini</div>
                     {[...versions].reverse().map((v) => (
@@ -416,13 +407,12 @@ export default function RabWorksheetPage() {
               )}
             </div>
             {/* Menu hamburger */}
-            <div className="relative">
+            <div ref={menuRef} className="relative">
               <button type="button" data-testid="rab-hamburger" aria-label="Menu" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)} className="grid h-10 w-10 place-items-center rounded-control border-[1.5px] border-slate-200 bg-white text-slate-800">
                 <Menu className="h-5 w-5" />
               </button>
               {menuOpen && (
                 <>
-                  <Backdrop onClose={() => setMenuOpen(false)} />
                   <div role="menu" className="absolute right-0 top-12 z-40 w-[min(20rem,calc(100vw-1.5rem))] overflow-hidden rounded-card border border-slate-200 bg-white py-1 shadow-lg">
                     <MenuItem testid="menu-rap" icon={<Wallet />} label="Modal Internal (RAP)" hint="Harga modal, margin, rincian & saran" active={page === 'LEMBAR' && view === 'RAP'} onClick={() => { setView((v) => (v === 'RAP' ? 'RAB' : 'RAP')); go('LEMBAR'); }} />
                     <MenuItem icon={<Workflow />} label="Tampilkan Kolom Fase" hint={unlinked ? `${unlinked} baris belum terhubung ke fase` : 'Fase Gudangku ditebak otomatis'} active={showPhase} onClick={() => { setShowPhase((v) => !v); go('LEMBAR'); }} />
@@ -499,13 +489,12 @@ export default function RabWorksheetPage() {
           >
             {page === 'RUANGAN' ? <FileSpreadsheet /> : <Ruler />} <span className="max-sm:hidden">{page === 'RUANGAN' ? 'RAB Klien' : 'Ruangan dan Ukuran'}</span>
           </button>
-          <div className="relative">
+          <div ref={dlRef} className="relative">
             <button type="button" data-testid="btn-download" aria-haspopup="menu" aria-expanded={dlOpen} aria-label="Download" title="Download" className={btnSecondary} onClick={() => setDlOpen((v) => !v)}>
               <Download /> <span className="max-sm:hidden">Download</span> <ChevronDown className="max-sm:hidden" />
             </button>
             {dlOpen && (
               <>
-                <Backdrop onClose={() => setDlOpen(false)} />
                 <div role="menu" className="absolute right-0 top-12 z-40 w-56 overflow-hidden rounded-card border border-slate-200 bg-white py-1 shadow-lg">
                   <MenuItem testid="dl-xlsx" icon={<FileSpreadsheet />} label="Download ke Excel" onClick={() => exportDoc('xlsx')} />
                   <MenuItem testid="dl-pdf" icon={<FileDown />} label="Download ke PDF" onClick={() => exportDoc('pdf')} />
@@ -537,6 +526,9 @@ export default function RabWorksheetPage() {
                       <button
                         type="button"
                         aria-label={`Menu ${t.name}`}
+                        aria-haspopup="menu"
+                        aria-expanded={tabMenu === t.id}
+                        data-tab-menu=""
                         onClick={(e) => {
                           const r = e.currentTarget.getBoundingClientRect();
                           setTabMenu(tabMenu === t.id ? null : t.id);
@@ -584,8 +576,7 @@ export default function RabWorksheetPage() {
           </section>
           {tabMenu && tabMenuPos && (
             <>
-              <Backdrop onClose={() => setTabMenu(null)} />
-              <div role="menu" style={{ left: tabMenuPos.left, top: tabMenuPos.top }} className="fixed z-40 w-44 overflow-hidden rounded-card border border-slate-200 bg-white py-1 shadow-lg">
+              <div ref={tabMenuRef} role="menu" style={{ left: tabMenuPos.left, top: tabMenuPos.top }} className="fixed z-40 w-44 overflow-hidden rounded-card border border-slate-200 bg-white py-1 shadow-lg">
                 <MenuItem icon={<Pencil />} label="Rename" onClick={() => { const t = tabs.find((x) => x.id === tabMenu); setTabMenu(null); if (t) setNameAsk({ kind: 'RENAME_TAB', id: t.id, value: t.name }); }} />
                 <button
                   type="button"
