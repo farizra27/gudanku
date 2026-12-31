@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "next lint",
     "test:pustaka": "node --experimental-strip-types --test tests/pustaka.test.mjs tests/pustakaApp.test.mjs",
+    "test:jalan": "node --experimental-strip-types --test tests/jalan.test.mjs",
     "test:dropdown": "node --test tests/dropdown.test.mjs",
     "test:kasku": "node --experimental-strip-types --test tests/kasku-hitung.test.mjs tests/kasku-analisa.test.mjs",
     "test:upahku": "node --experimental-strip-types --test tests/upahku-hitung.test.mjs tests/upahku-draf.test.mjs tests/upahku-import.test.mjs tests/upahku-kasbon.test.mjs tests/upahku-bayar.test.mjs tests/upahku-borongan.test.mjs tests/upahku-biaya.test.mjs tests/upahku-proyek.test.mjs",

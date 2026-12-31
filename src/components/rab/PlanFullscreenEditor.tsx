@@ -4805,6 +4805,9 @@ export function PlanFullscreenEditor({
               onEditStep={editStep3d}
               onMoveFurn={readOnly ? undefined : (f) => onChange({ ...siteRef.current, furniture: (siteRef.current.furniture || []).map((o) => (o.id === f.id ? { ...o, x: f.x, y: f.y, rot: f.rot } : o)) })}
               locked={editLock}
+              onWalkFloor={(f) => {
+                if (f !== floor && floors.includes(f)) onFloorChange(f);
+              }}
               onSite={readOnly ? undefined : onChange}
               camRef={cam3dRef}
               liveCam={liveCamRef}

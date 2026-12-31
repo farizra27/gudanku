@@ -4,6 +4,7 @@
  * Mode 3D Editor DWG: tampilan Wireframe, Hidden Line & Realistis (PBR + bayangan), kamera bebas (freeroam).
  * Kontrol: WASD = maju/mundur/kiri/kanan · Q = turun · E = naik · Shift = cepat ·
  * tahan roda scroll (atau klik kanan) + gerak mouse = putar/tilting · putar roda = maju/mundur searah pandangan.
+ * Mode Jalan: kaki menempel di lantai, tangga & tanah (rabWalk); panah / WASD = berjalan, seret = menoleh, klik lantai = pindah ke sana.
  * Filter dinding ala Sims: Tegak / Potong / Rendah. Klik lantai ruangan = pilih ruangan (Edit Ruangan).
  */
 import type { LiveCam } from '@/components/live/LiveCanvasLayer';
@@ -27,7 +28,7 @@ import { Land3D } from './LandTools';
 import { Roster3D } from './RosterTools';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
-import { Box, BrickWall, Camera, ChevronDown, ChevronUp, Columns3, PlugZap, DoorOpen, Download, House, Info, Keyboard, Moon, PaintRoller, PencilLine, RotateCcw, RotateCw, Share2, SunMedium, SwatchBook, Waves, X } from 'lucide-react';
+import { Box, BrickWall, Camera, ChevronDown, ChevronUp, Columns3, PlugZap, DoorOpen, Download, Footprints, House, Info, Keyboard, Moon, PaintRoller, PencilLine, RotateCcw, RotateCw, Share2, SunMedium, SwatchBook, Waves, X } from 'lucide-react';
 import { useClickAway } from '@/components/useClickAway';
 import type { RabFurniture, RabSiteModel } from '@/types/rab';
 import { REBAR3_COLOR, REBAR3_LABEL, type Rebar3Type } from '@/lib/rab/rab3dRebar';
@@ -57,6 +58,9 @@ import { FLOW_PICKS, flowsOf, traceFlow, type FlowKind, type FlowPick } from '@/
 import { FlowLayer } from './dwg3dFlow';
 import { FlowPanel } from './FlowPanel';
 import { modalKeys } from './useModalKeys';
+import { groundZ, walkKind, walkWorldOf } from './dwg3dWalk';
+import { WALK_EYE, type Foot, type WalkWorld } from '@/lib/rab/rabWalk';
+import { WalkBar } from './WalkBar';
 
 /** REAL = Realistis: material PBR bertekstur, matahari + bayangan, langit & tanah rumput. */
 /** SUPER = Super Realistis: Realistis + semak & rumput 3D, perabot model sungguhan, lantai per jenis ruangan, Render Foto kualitas tinggi. */
@@ -253,6 +257,11 @@ function Stick({ onMove, label, testId }: { onMove: (x: number, y: number) => vo
 }
 
 const MOVE_KEYS = new Set(['w', 'a', 's', 'd', 'q', 'e']);
+/** Mode Jalan: tombol panah = W A S D. */
+const ARROWS: Record<string, string> = { arrowup: 'w', arrowdown: 's', arrowleft: 'a', arrowright: 'd' };
+/** Kecepatan berjalan & berlari (m/detik). */
+const WALK_SPEED = 2;
+const RUN_SPEED = 4.5;
 /** Batas bawah kamera (m dari ±0,00). */
 const MIN_Y = 0.3;
 
@@ -301,7 +310,7 @@ function stepPart(site: RabSiteModel, key?: string | null): { name: string; edit
 export function Dwg3DView({
   site,
   showStruct,
-  floor,
+  floor: floorSet,
   level: levelSet,
   selectedRoomId,
   dotsRoomId,
@@ -314,7 +323,8 @@ export function Dwg3DView({
   onPickOpening,
   onEditRoom,
   renderRoomInfo,
-  locked = false,
+  locked: lockedSet = false,
+  onWalkFloor,
   onSite,
   lispKey,
   lispDot = null,
@@ -401,6 +411,8 @@ export function Dwg3DView({
   lispKey?: string | null;
   lispDot?: number | null;
   onLisp?: (key: string | null, dot: number | null) => void;
+  /** Mode Jalan: pejalan berpindah lantai (lewat tangga, klik, atau tombol lantai). */
+  onWalkFloor?: (floor: number) => void;
   /** Update 22 Des malam: ubah dinding langsung di 3D (kosong = hanya lihat). */
   onSite?: (s: RabSiteModel) => void;
   site: RabSiteModel;
@@ -495,11 +507,18 @@ export function Dwg3DView({
   /** Mode Struktur / MEP: seluruh rumah dengan gaya gambarnya sendiri. */
   const only = frame || mep;
   const show = frame ? FRAME_SHOW : mep ? MEP_SHOW : showSet;
-  const level: Level3 = only ? 'ALL' : levelSet;
+  /** Mode Jalan: selalu mulai dari mode terbang; seluruh rumah tampil dengan dinding utuh, dan tidak ada yang bisa diedit. */
+  const [walkSet, setWalk] = useState(false);
+  const walk = walkSet && levelSet !== 'GROUND';
+  const locked = lockedSet || walk;
+  /** Lantai untuk tampilan. Saat berjalan tetap, supaya model tidak dibangun ulang di tengah tangga. */
+  const topMost = useMemo(() => Math.max(...site.rooms.map((r) => r.floor ?? 1), 1), [site]);
+  const floor = walk ? topMost : floorSet;
+  const level: Level3 = only || walk ? 'ALL' : levelSet;
   // Filter Besi Tulangan: selalu Hidden Line tanpa cat supaya beton tembus pandang & besinya terlihat.
   const besi = !!show?.besi;
   const render: Render3 = besi || only ? 'HIDDEN' : renderSet;
-  const wallMode: WallMode3 = besi || only ? 'UP' : wallSet;
+  const wallMode: WallMode3 = besi || only || walk ? 'UP' : wallSet;
   const paintMode: PaintMode3 = besi || only ? 'OFF' : paintSet;
   /** Revisi 20 Des: ruangan yang baru diklik di 3D → kartu kecil Edit Ruangan / Informasi di titik klik. */
   const [roomPop, setRoomPop] = useState<{ id: string; x: number; y: number; info: boolean } | null>(null);
@@ -659,6 +678,8 @@ export function Dwg3DView({
     /** Garis berjalan Lihat aliran. */
     flow?: FlowLayer | null;
     flowRun?: boolean;
+    /** Mode Jalan: pijakan, posisi kaki, dan tinggi mata yang sedang bergerak halus. */
+    walk: { world: WalkWorld; foot: Foot } | null;
   } | null>(null);
   // Nilai terbaru untuk loop animasi (tanpa memasang ulang loop).
   const step = stepPart(site, stepPop?.key);
@@ -673,8 +694,18 @@ export function Dwg3DView({
   };
   /** Furniture yang diklik di 3D: bisa langsung diputar. */
   const turnF = stepPop?.key.startsWith('furn:') ? site.furniture?.find((f) => f.id === stepPop.key.slice(5)) : undefined;
-  const live = useRef({ site, model, render, wallMode, roofMode, floor, level, selectedRoomId, onPickRoom, lockRooms, onPickOpening, placing, doorMode, setShot, show, setRoomPop, setStepPop, onMoveFurn, paint: paintMode === 'ON', locked, switches, swPop, setSwPop, toggleMain, flow, pickFlow });
-  live.current = { site, model, render, wallMode, roofMode, floor, level, selectedRoomId, onPickRoom, lockRooms, onPickOpening, placing, doorMode, setShot, show, setRoomPop, setStepPop, onMoveFurn, paint: paintMode === 'ON', locked, switches, swPop, setSwPop, toggleMain, flow, pickFlow };
+  /** Mode Jalan: tempat pejalan untuk panel (lantai, ruangan / tangga, kepala menembus dak). */
+  const [walkAt, setWalkAt] = useState<{ floor: number; id?: string; kind: Foot['kind']; bump: boolean } | null>(null);
+  const walkFloorT = useRef(0);
+  const onWalkFloorRef = useRef(onWalkFloor);
+  onWalkFloorRef.current = onWalkFloor;
+  const noteFoot = (f: Foot) => {
+    setWalkAt((v) => (v && v.floor === f.floor && v.id === f.id && v.kind === f.kind && v.bump === !!f.bump ? v : { floor: f.floor, ...(f.id ? { id: f.id } : {}), kind: f.kind, bump: !!f.bump }));
+    window.clearTimeout(walkFloorT.current);
+    walkFloorT.current = window.setTimeout(() => onWalkFloorRef.current?.(f.floor), 250);
+  };
+  const live = useRef({ site, model, render, wallMode, roofMode, floor, level, selectedRoomId, onPickRoom, lockRooms, onPickOpening, placing, doorMode, setShot, show, setRoomPop, setStepPop, onMoveFurn, paint: paintMode === 'ON', locked, switches, swPop, setSwPop, toggleMain, flow, pickFlow, walk, setWalk, flash, noteFoot });
+  live.current = { site, model, render, wallMode, roofMode, floor, level, selectedRoomId, onPickRoom, lockRooms, onPickOpening, placing, doorMode, setShot, show, setRoomPop, setStepPop, onMoveFurn, paint: paintMode === 'ON', locked, switches, swPop, setSwPop, toggleMain, flow, pickFlow, walk, setWalk, flash, noteFoot };
   /** Progres buka tiap pintu (0..1), bertahan saat model dibangun ulang. */
   const doorP = useRef(new Map<string, number>());
   /** Kran & ball valve yang tuasnya diputar dari keadaan awal (kran tertutup, ball valve terbuka). */
@@ -690,6 +721,75 @@ export function Dwg3DView({
   }, []);
 
   const lowestOf = (m: Model3) => (m.base.size ? Math.min(...m.base.keys()) : 1);
+
+  /** Berdiri di titik awal satu lantai: ruang tamu / keluarga dulu, Area paling akhir. */
+  const goFloor = (f: number) => {
+    const c = ctx.current;
+    if (!c?.walk) return;
+    const s = c.walk.world.start(f, (id) => {
+      const r = site.rooms.find((x) => x.id === id);
+      return r?.area ? 2 : /tamu|keluarga/i.test(r?.name ?? '') ? 0 : 1;
+    });
+    if (!s) return flash('Belum ada lantai yang bisa diinjak di sana');
+    c.walk.foot = s.foot;
+    c.camera.position.set(s.foot.x, s.foot.z + WALK_EYE, s.foot.y);
+    c.yaw = Math.atan2(-s.dir[0], -s.dir[1]);
+    c.pitch = -0.05;
+    c.dirty = true;
+    noteFoot(s.foot);
+  };
+  const goFloorRef = useRef(goFloor);
+  goFloorRef.current = goFloor;
+  // Pijakan dihitung dari bangunan yang utuh, juga saat Mode Struktur / MEP / Besi Tulangan hanya menampilkan sebagian.
+  const walkBase = useMemo(() => {
+    if (!walk) return null;
+    if (!only && !besi) return model;
+    try {
+      return buildModel3(site, { struct: true, show: {} });
+    } catch {
+      return model;
+    }
+  }, [walk, only, besi, model, site]);
+  useEffect(() => {
+    const c = ctx.current;
+    if (!c) return;
+    if (!walkBase) {
+      c.walk = null;
+      setWalkAt(null);
+      window.clearTimeout(walkFloorT.current);
+      return;
+    }
+    const world = walkWorldOf(walkBase, (site.plots || []).map((p) => p.pts as [number, number][]));
+    const p = c.camera.position;
+    // Denah berubah saat berjalan: tetap di tempat. Dari mode terbang: turun ke lantai di bawah kamera bila kamera di dalam rumah.
+    const old = c.walk?.foot;
+    const foot = old ? world.at(old.x, old.y, old.z, 0.5) : world.land(p.x, p.z, p.y);
+    c.walk = { world, foot: foot ?? { x: p.x, y: p.z, z: 0, floor: floorSet, kind: 'GROUND' } };
+    if (!foot || (!old && foot.kind === 'GROUND')) goFloorRef.current(old?.floor ?? (levelSet === 'ALL' ? lowestOf(walkBase) : floorSet));
+    else {
+      if (!old) c.pitch = Math.max(-0.5, Math.min(0.5, c.pitch));
+      noteFoot(foot);
+    }
+    c.dirty = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [walkBase]);
+  // Tab lantai editor ditekan saat berjalan → pindah ke titik awal lantai itu.
+  useEffect(() => {
+    const w = ctx.current?.walk;
+    if (w && w.foot.floor !== floorSet) goFloorRef.current(floorSet);
+  }, [floorSet, levelSet]);
+  useEffect(() => {
+    if (levelSet === 'GROUND') setWalk(false);
+  }, [levelSet]);
+  useEffect(() => () => window.clearTimeout(walkFloorT.current), []);
+  const startWalk = (on: boolean) => {
+    setRoomPop(null);
+    setStepPop(null);
+    setWallEdit(null);
+    if (on && levelSet === 'GROUND') return flash('Pilih salah satu lantai dulu');
+    setWalk(on);
+    flash(on ? 'Mode Jalan' : 'Mode Terbang');
+  };
 
   /** Kamera awal: dari tenggara atas, memandang ke tengah bangunan. */
   const resetCamera = () => {
@@ -732,12 +832,16 @@ export function Dwg3DView({
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 2000);
     camera.rotation.order = 'YXZ';
-    const c = { renderer, scene, camera, yaw: 0, pitch: -0.5, keys: new Set<string>(), built: null as Built | null, grid: null as THREE.GridHelper | null, dirty: true, kit: null as RealKit | null, lawn: null as GrassLayer | null, photo: null as PhotoRender | null, stickMove: [0, 0] as [number, number], stickLook: [0, 0] as [number, number], sup: null as SuperKit | null, lampDark: new THREE.MeshBasicMaterial({ color: 0x64748b, side: THREE.DoubleSide, userData: { kit: true } }), swRing: null as THREE.Group | null, flow: null as FlowLayer | null, flowRun: true };
+    const c = { renderer, scene, camera, yaw: 0, pitch: -0.5, keys: new Set<string>(), built: null as Built | null, grid: null as THREE.GridHelper | null, dirty: true, kit: null as RealKit | null, lawn: null as GrassLayer | null, photo: null as PhotoRender | null, stickMove: [0, 0] as [number, number], stickLook: [0, 0] as [number, number], sup: null as SuperKit | null, lampDark: new THREE.MeshBasicMaterial({ color: 0x64748b, side: THREE.DoubleSide, userData: { kit: true } }), swRing: null as THREE.Group | null, flow: null as FlowLayer | null, flowRun: true, walk: null as { world: WalkWorld; foot: Foot } | null };
     ctx.current = c;
     if (liveCamOut.current)
       liveCamOut.current.current = {
         get: () => [camera.position.x, camera.position.y, camera.position.z, c.yaw, c.pitch],
         set: ([x, y, z, yaw, pitch]) => {
+          if (c.walk) {
+            c.walk = null;
+            live.current.setWalk(false);
+          }
           camera.position.set(x, y, z);
           c.yaw = yaw;
           c.pitch = pitch;
@@ -766,7 +870,14 @@ export function Dwg3DView({
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (modalKeys.open || e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
-      const k = e.key.toLowerCase();
+      const k0 = e.key.toLowerCase();
+      if (c.walk && k0 === 'escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        live.current.setWalk(false);
+        return;
+      }
+      const k = (c.walk && ARROWS[k0]) || k0;
       if (MOVE_KEYS.has(k)) {
         c.keys.add(k);
         e.preventDefault();
@@ -775,7 +886,7 @@ export function Dwg3DView({
     };
     const onKeyUp = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
-      c.keys.delete(k);
+      c.keys.delete(ARROWS[k] ?? k);
       if (k === 'shift') c.keys.delete('shift');
     };
     const onBlur = () => c.keys.clear();
@@ -787,6 +898,7 @@ export function Dwg3DView({
     const el = renderer.domElement;
     let look: { id: number; x: number; y: number } | null = null;
     let down: { x: number; y: number; t: number } | null = null;
+    let drag: { x: number; y: number } | null = null;
     // Revisi 22 Des #2: HP — tekan & tahan membuka menu edit; ketukan singkat tidak melakukan apa-apa (kecuali saklar).
     let holdT = 0;
     let held = false;
@@ -796,7 +908,7 @@ export function Dwg3DView({
     };
     const startHold = (x: number, y: number) => {
       stopHold();
-      if (live.current.locked || live.current.flow) return;
+      if (live.current.locked || live.current.flow || c.walk) return;
       const ring = holdRef.current;
       if (ring) {
         const r = box.getBoundingClientRect();
@@ -849,6 +961,12 @@ export function Dwg3DView({
         if (tipRef.current) tipRef.current.style.display = 'none';
       } else if (e.button === 0) {
         down = { x: e.clientX, y: e.clientY, t: Date.now() };
+        // Mode Jalan: seret tombol kiri = menoleh.
+        if (c.walk) {
+          drag = { x: e.clientX, y: e.clientY };
+          el.setPointerCapture?.(e.pointerId);
+          return;
+        }
         if (grabFurn(e.clientX, e.clientY, false, e.pointerId)) el.setPointerCapture?.(e.pointerId);
       }
     };
@@ -895,6 +1013,14 @@ export function Dwg3DView({
         }
       }
       if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) down = null;
+      if (drag) {
+        if (!down) {
+          rotateBy(e.clientX - drag.x, e.clientY - drag.y);
+          drag = { x: e.clientX, y: e.clientY };
+          el.style.cursor = 'grabbing';
+        }
+        return;
+      }
       hover(e.clientX, e.clientY);
     };
     const onPointerUp = (e: PointerEvent) => {
@@ -907,11 +1033,21 @@ export function Dwg3DView({
           const ok = e.type === 'pointerup';
           if (!dropFurn(ok) && ok) pick(x0, y0, true);
         }
-        if (down && touches.size === 0 && e.type === 'pointerup') tapSwitch(e.clientX, e.clientY, true);
+        if (down && touches.size === 0 && e.type === 'pointerup') {
+          if (c.walk) walkTap(e.clientX, e.clientY, true);
+          else tapSwitch(e.clientX, e.clientY, true);
+        }
         if (touches.size === 0) down = null;
         return;
       }
       if (mv && (e.button === 0 || e.type !== 'pointerup') && dropFurn(e.type === 'pointerup')) return;
+      if (drag && (e.button === 0 || e.type !== 'pointerup')) {
+        drag = null;
+        el.style.cursor = 'default';
+        if (down && c.walk && e.type === 'pointerup') walkTap(e.clientX, e.clientY, false);
+        down = null;
+        return;
+      }
       if (look && e.pointerId === look.id) look = null;
       else if (down && e.button === 0 && !tapSwitch(e.clientX, e.clientY, false)) pick(e.clientX, e.clientY, false, e.shiftKey);
       down = null;
@@ -922,6 +1058,7 @@ export function Dwg3DView({
       const sp = speedOf();
       const amt = -Math.sign(e.deltaY) * Math.min(3, Math.abs(e.deltaY) / 100) * sp * 0.12;
       const f = new THREE.Vector3();
+      if (c.walk) return walkBy(0, -Math.sign(e.deltaY) * Math.min(0.6, Math.abs(e.deltaY) / 200));
       camera.getWorldDirection(f);
       camera.position.addScaledVector(f, amt);
       c.dirty = true;
@@ -958,10 +1095,60 @@ export function Dwg3DView({
       // dx: kanan (+), dz: maju (+) di bidang datar menurut arah pandang.
       const fw = new THREE.Vector3(-Math.sin(c.yaw), 0, -Math.cos(c.yaw));
       const rt = new THREE.Vector3(Math.cos(c.yaw), 0, -Math.sin(c.yaw));
+      if (c.walk) return walkBy(dx, dz);
       camera.position.addScaledVector(fw, dz).addScaledVector(rt, dx);
       c.dirty = true;
     }
+    /** Mode Jalan: kaki melangkah dx ke kanan & dz ke depan; mata menyusul di loop. */
+    function walkBy(dx: number, dz: number) {
+      const w = c.walk;
+      if (!w) return;
+      const [s, k] = [Math.sin(c.yaw), Math.cos(c.yaw)];
+      const f = w.world.move(w.foot, dx * k - dz * s, -dx * s - dz * k);
+      if (f === w.foot) return;
+      w.foot = f;
+      c.dirty = true;
+      live.current.noteFoot(f);
+    }
+    /** Pijakan di titik layar ini: hanya sisi atas lantai, dak, anak tangga & tanah yang benar-benar terlihat. */
+    function footAt(x: number, y: number): Foot | null {
+      const w = c.walk;
+      if (!w) return null;
+      const r = el.getBoundingClientRect();
+      ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      // Kaca, railing & plafon dari atas ditembus; benda lain menghalangi.
+      const parts = (c.built?.parts || []).filter((p) => p.mesh.userData.shown && p.it.kind !== 'GLASS' && p.it.kind !== 'RAIL' && p.it.kind !== 'PIPE' && p.it.kind !== 'CABLE' && p.it.mep !== 'SHELL');
+      const h = ray.intersectObjects(parts.map((p) => p.mesh), false)[0];
+      const { origin: o, direction: d } = ray.ray;
+      // Tanah: bidang datar / landai (dua putaran cukup untuk kelandaian kecil).
+      const gz = groundZ(live.current.model);
+      let t = Infinity;
+      if (d.y < -1e-3) {
+        t = (gz(o.x, o.z) - o.y) / d.y;
+        for (let i = 0; i < 6; i++) t = (gz(o.x + d.x * t, o.z + d.z * t) - o.y) / d.y;
+      }
+      if (h && h.distance < t) {
+        const it = parts.find((p) => p.mesh === h.object)!.it;
+        const k = walkKind(it, new Set());
+        const n = h.face?.normal;
+        if ((k !== 'SLAB' && k !== 'STEP' && k !== 'LAND') || !n || Math.abs(n.y) < 0.7 || d.y >= 0) return null;
+        return w.world.place(h.point.x, h.point.z, h.point.y);
+      }
+      return t > 0 && t < 200 ? w.world.place(o.x + d.x * t, o.z + d.z * t, o.y + d.y * t) : null;
+    }
+    /** Ketuk / klik saat berjalan: saklar & kran tetap berfungsi, selain itu pindah ke titik itu. */
+    function walkTap(x: number, y: number, touch: boolean) {
+      const tap = !!hitAt(x, y, touch)?.tap;
+      if (tapSwitch(x, y, touch) || tap) return;
+      const f = footAt(x, y);
+      if (!f) return live.current.flash('Klik lantai, tanah, atau anak tangga');
+      c.walk!.foot = f;
+      c.dirty = true;
+      live.current.noteFoot(f);
+    }
     function moveLocal(dx: number, dy: number, dz: number) {
+      if (c.walk) return walkBy(dx, dz);
       const f = new THREE.Vector3();
       camera.getWorldDirection(f);
       camera.position.addScaledVector(f, dz);
@@ -1300,6 +1487,11 @@ export function Dwg3DView({
           live.current.placing.onAim(wallHit(x, y));
           return;
         }
+        if (c.walk) {
+          tip.style.display = 'none';
+          el.style.cursor = footAt(x, y) ? 'pointer' : 'grab';
+          return;
+        }
         if (live.current.flow) {
           const on = !!hitAt(x, y)?.op;
           tip.style.display = on ? 'block' : 'none';
@@ -1342,7 +1534,7 @@ export function Dwg3DView({
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       if (c.keys.size) {
-        const sp = speedOf() * (c.keys.has('shift') ? 3 : 1) * dt;
+        const sp = (c.walk ? (c.keys.has('shift') ? RUN_SPEED : WALK_SPEED) : speedOf() * (c.keys.has('shift') ? 3 : 1)) * dt;
         let dx = 0;
         let dz = 0;
         let dy = 0;
@@ -1353,17 +1545,35 @@ export function Dwg3DView({
         if (c.keys.has('e')) dy += 1;
         if (c.keys.has('q')) dy -= 1;
         if (dx || dz) moveFlat(dx * sp, dz * sp);
-        if (dy) {
+        if (dy && !c.walk) {
           camera.position.y += dy * sp;
           c.dirty = true;
         }
       }
       // Revisi 20 Des: analog kanan = gerak (seperti WASD), analog kiri = putar/tilting kamera.
-      if (c.stickMove[0] || c.stickMove[1]) moveFlat(c.stickMove[0] * speedOf() * dt, c.stickMove[1] * speedOf() * dt);
+      if (c.stickMove[0] || c.stickMove[1]) {
+        const sp = (c.walk ? WALK_SPEED * 1.25 : speedOf()) * dt;
+        moveFlat(c.stickMove[0] * sp, c.stickMove[1] * sp);
+      }
       if (c.stickLook[0] || c.stickLook[1]) {
         c.yaw -= c.stickLook[0] * 1.9 * dt;
         c.pitch = Math.max(-1.55, Math.min(1.55, c.pitch + c.stickLook[1] * 1.3 * dt));
         c.dirty = true;
+      }
+      // Mode Jalan: mata menyusul kaki dengan halus, termasuk naik turun anak tangga.
+      if (c.walk) {
+        const { x, y, z } = c.walk.foot;
+        const p = camera.position;
+        const to = new THREE.Vector3(x, z + WALK_EYE, y);
+        if (!p.equals(to)) {
+          const far = Math.hypot(p.x - x, p.z - y);
+          const k = far > 0.5 ? 1 - Math.exp(-9 * dt) : 1 - Math.exp(-22 * dt);
+          p.x += (x - p.x) * k;
+          p.z += (y - p.z) * k;
+          p.y += (to.y - p.y) * (1 - Math.exp(-(far > 0.5 ? 9 : 12) * dt));
+          if (p.distanceTo(to) < 0.002) p.copy(to);
+          c.dirty = true;
+        }
       }
       camera.rotation.set(c.pitch, c.yaw, 0);
       // Revisi 3D 17 Des: animasi buka/tutup pintu (putar di engsel / geser) menurut mode Pintu & jarak kamera.
@@ -1382,7 +1592,7 @@ export function Dwg3DView({
       }
       // Kamera tidak menembus tanah (tetap bisa setinggi mata di dalam ruangan lantai dasar).
       const minY = live.current.level === 'GROUND' ? -8 : MIN_Y;
-      if (camera.position.y < minY) camera.position.y = minY;
+      if (!c.walk && camera.position.y < minY) camera.position.y = minY;
       // Render Foto: hitung sampel path tracing; kamera bergerak = batal, kembali ke tampilan real time.
       if (c.photo) {
         camera.updateMatrixWorld();
@@ -1561,8 +1771,13 @@ export function Dwg3DView({
           const dir = new THREE.Vector3(t[0], t[2], t[1]).sub(camera.position).normalize();
           c.yaw = Math.atan2(-dir.x, -dir.z);
           c.pitch = Math.asin(dir.y);
+          if (c.walk) {
+            const f = c.walk.world.land(p[0], p[1], p[2]);
+            if (f) c.walk.foot = f;
+          }
           c.dirty = true;
         };
+      if (localStorage.getItem('rabku.dwg3d.debug') === '1') (window as unknown as { __dwg3dFoot?: () => unknown }).__dwg3dFoot = () => c.walk && { ...c.walk.foot, eye: camera.position.y, yaw: c.yaw };
     } catch {
       /* abaikan */
     }
@@ -2370,7 +2585,7 @@ export function Dwg3DView({
           ))}
       </div>
       {/* Label nama ruangan */}
-      <div ref={labelsRef} className="pointer-events-none absolute inset-0 overflow-hidden" style={shot ? { display: 'none' } : undefined}>
+      <div ref={labelsRef} className="pointer-events-none absolute inset-0 overflow-hidden" style={shot || walk ? { display: 'none' } : undefined}>
         {model.labels
           .filter((l) => l.floor === topFloor)
           .map((l) => (
@@ -2707,6 +2922,9 @@ export function Dwg3DView({
           </div>
         )}
       </div>
+      {walk && walkAt && !shot && (
+        <WalkBar site={site} at={walkAt} floors={[...model.base.keys()].sort((a, b) => a - b)} low={mep} mobile={mobile} onFloor={goFloor} />
+      )}
       {toast && (
         <div className="pointer-events-none absolute left-1/2 top-3 z-30 -translate-x-1/2 rounded-full bg-slate-900/85 px-3 py-1.5 text-xs font-semibold text-white shadow-lg" role="status" data-testid="dwg3d-toast">
           {toast}
@@ -2823,13 +3041,34 @@ export function Dwg3DView({
         <button
           type="button"
           className={mobile ? 'grid h-10 w-10 place-items-center rounded-card border border-slate-200 bg-white/95 text-slate-700 shadow-md hover:bg-slate-50' : 'inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-slate-200 bg-white/95 px-3 text-xs font-semibold text-slate-700 shadow-md hover:bg-slate-50'}
-          onClick={resetCamera}
-          title="Reset kamera"
+          onClick={() => (walk ? goFloor(walkAt?.floor ?? floorSet) : resetCamera())}
+          title={walk ? 'Kembali ke titik awal lantai ini' : 'Reset kamera'}
           aria-label="Reset kamera"
           data-testid="dwg3d-reset"
         >
           <RotateCcw className={mobile ? 'h-[1.125rem] w-[1.125rem]' : 'h-3.5 w-3.5'} /> {!mobile && 'Reset kamera'}
         </button>
+        {mobile ? (
+          <button
+            type="button"
+            className={`grid h-10 w-10 place-items-center rounded-card border bg-white/95 text-slate-700 shadow-md hover:bg-slate-50 ${walk ? 'border-primary ring-2 ring-primary/60' : 'border-slate-200'}`}
+            onClick={() => startWalk(!walk)}
+            aria-pressed={walk}
+            aria-label={walk ? 'Mode Jalan menyala. Ketuk untuk kembali terbang' : 'Jalan: berjalan kaki di dalam rumah'}
+            data-testid="dwg3d-walk"
+          >
+            <Footprints className="h-[1.125rem] w-[1.125rem]" />
+          </button>
+        ) : (
+          <div className="inline-flex rounded-full border border-slate-200 bg-white/95 p-0.5 text-xs font-semibold shadow-md" role="group" aria-label="Cara bergerak">
+            <button type="button" className={`min-h-[30px] rounded-full px-3 ${walk ? 'text-slate-600 hover:bg-slate-100' : 'bg-primary/20 text-slate-900 ring-1 ring-primary'}`} aria-pressed={!walk} onClick={() => walk && startWalk(false)} title="Kamera bebas, juga untuk melihat rumah dari luar" data-testid="dwg3d-fly">
+              Terbang
+            </button>
+            <button type="button" className={`inline-flex min-h-[30px] items-center gap-1.5 rounded-full px-3 ${walk ? 'bg-primary/20 text-slate-900 ring-1 ring-primary' : 'text-slate-600 hover:bg-slate-100'}`} aria-pressed={walk} onClick={() => !walk && startWalk(true)} title="Berjalan kaki: naik turun tangga, dinding menahan" data-testid="dwg3d-walk">
+              <Footprints className="h-3.5 w-3.5" /> Jalan
+            </button>
+          </div>
+        )}
         {isReal && !shot && (
           <button
             type="button"
@@ -2851,11 +3090,25 @@ export function Dwg3DView({
                   <X className="h-3.5 w-3.5" />
                 </button>
               </div>
-              <div><b>W A S D</b> maju · kiri · mundur · kanan</div>
-              <div><b>Q / E</b> turun / naik</div>
-              <div><b>Shift</b> bergerak lebih cepat</div>
-              <div><b>Tahan roda scroll</b> + gerak mouse = putar &amp; tilting (atau klik kanan)</div>
-              <div><b>Putar roda</b> maju/mundur searah pandangan</div>
+              {walk ? (
+                <>
+                  <div><b>Panah / W A S D</b> berjalan</div>
+                  <div><b>Shift</b> berlari</div>
+                  <div><b>Seret</b> menoleh</div>
+                  <div><b>Klik lantai, tanah, atau anak tangga</b> pindah ke sana</div>
+                  <div><b>Tombol lantai</b> pindah ke titik awal lantai itu</div>
+                  <div><b>Esc</b> kembali ke mode Terbang</div>
+                </>
+              ) : (
+                <>
+                  <div><b>W A S D</b> maju · kiri · mundur · kanan</div>
+                  <div><b>Q / E</b> turun / naik</div>
+                  <div><b>Shift</b> bergerak lebih cepat</div>
+                  <div><b>Tahan roda scroll</b> + gerak mouse = putar &amp; tilting (atau klik kanan)</div>
+                  <div><b>Putar roda</b> maju/mundur searah pandangan</div>
+                  <div><b>Jalan</b> berjalan kaki, naik turun tangga</div>
+                </>
+              )}
               {!locked && (
                 <>
                   <div><b>Klik lantai ruangan</b> pilih ruangan → tombol Edit Ruangan / Informasi</div>
@@ -2888,7 +3141,7 @@ export function Dwg3DView({
             />
           </div>
           <div className="absolute bottom-4 right-3 z-10 flex items-end gap-1.5" data-testid="dwg3d-pad">
-            <div className="flex flex-col gap-1.5">
+            <div className={walk ? 'hidden' : 'flex flex-col gap-1.5'}>
               {padBtn('e', <ChevronUp className="h-4 w-4" />, 'Naik')}
               {padBtn('q', <ChevronDown className="h-4 w-4" />, 'Turun')}
             </div>
