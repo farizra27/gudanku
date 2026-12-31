@@ -15,7 +15,7 @@ const f = (v: number) => r2(v).toLocaleString('id-ID', { maximumFractionDigits: 
 interface Rule {
   child: RegExp;
   /** Kunci baris tujuan, urut pilihan. `all` = masuk ke semua yang ada (plester & acian). */
-  into: RegExp[];
+  into: RegExp[] | ((child: string) => string[]);
   all?: boolean;
   /** Volumenya menambah volume baris tujuan. */
   add?: boolean;
@@ -54,6 +54,8 @@ const RULES: Rule[] = [
   { child: /^CAT\|(pengamplasan|cat alkali) lisplang beton$/, into: [/^CAT\|cat lisplang beton$/] },
   { child: /^CAT\|(pengamplasan|cat alkali) parapet$/, into: [/^CAT\|cat parapet$/, CAT] },
   { child: /^CAT\|(pengamplasan|cat alkali) dinding kuda-kuda & ampig$/, into: [/^CAT\|cat dinding kuda-kuda & ampig$/, CAT] },
+  // Knee & T masuk ke pipa yang jenis & ukurannya sama.
+  { child: /^SANITASI\|(knee \d+°|t) pipa .+$/, into: (c) => [c.replace(/\|(knee \d+°|t) /, '|')] },
   { child: /^CAT\|(pengamplasan|cat alkali) sloof & pondasi tampak luar$/, into: [/^CAT\|cat sloof & pondasi tampak luar$/] },
 ];
 
@@ -63,9 +65,10 @@ function plan(refs: string[], keep: Set<string>): Map<string, { to: string[]; ad
   for (const r of RULES) {
     for (const c of refs) {
       if (out.has(c) || keep.has(c) || !r.child.test(c)) continue;
-      const to = r.into.map((re) => refs.find((x) => x !== c && !out.has(x) && re.test(x))).filter((x): x is string => !!x);
+      const into = typeof r.into === 'function' ? r.into(c) : r.into;
+      const to = into.map((re) => refs.find((x) => x !== c && !out.has(x) && (typeof re === 'string' ? re === x : re.test(x)))).filter((x): x is string => !!x);
       // Plester & acian: bila salah satunya tidak ada, anaknya tetap sendiri supaya tidak ada pekerjaan yang hilang.
-      if (r.all ? to.length === r.into.length : to.length) out.set(c, { to: r.all ? to : [to[0]], add: !!r.add });
+      if (r.all ? to.length === into.length : to.length) out.set(c, { to: r.all ? to : [to[0]], add: !!r.add });
     }
   }
   return out;

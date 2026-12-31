@@ -7,6 +7,7 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, ListTree, SquareArrowOutUpRight } from 'lucide-react';
 import { partOfItem, sheetFold } from '@/lib/rab/rabFold';
+import { isEstimate } from '@/lib/rab/rabSheetStyle';
 import { fmt } from '@/lib/rab/rabRooms';
 import { buildSheet, type SheetRow } from '@/lib/rab/rabSheet';
 import { rowTabId } from '@/lib/rab/rabVersions';
@@ -109,6 +110,7 @@ export function RabDetailPanel({
                           <span className="block min-w-0 flex-1 text-slate-900">
                             {l.row.no}. {l.item.work_name}
                             {l.parts.length > 0 && <span className="ml-2 whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">{l.parts.length} rincian</span>}
+                            {isEstimate(l.item) && <span className="ml-2 whitespace-nowrap rounded-full bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-800">taksiran</span>}
                           </span>
                           <span className="block shrink-0 text-xs tabular-nums text-slate-500 sm:w-28 sm:text-right sm:text-sm sm:text-slate-700">
                             {fmt(Number(l.item.volume))} {l.item.unit}

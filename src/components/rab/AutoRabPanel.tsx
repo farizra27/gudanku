@@ -12,7 +12,8 @@ import { formatRupiah } from '@/lib/inventoryEngine';
 import { buildAutoRab, makePriceFinder, sectionTotal } from '@/lib/rab/autoRab';
 import { fmt } from '@/lib/rab/rabRooms';
 import { addMissingRows, addPaintPrep, appendDraftSections, applyAutoVolumes, missingPaintPrep, updateRabFromDwg, updateSite } from '@/lib/rab/rabStore';
-import { foldDraft, samePartsText, syncSpec } from '@/lib/rab/rabFold';
+import { estimateGone, sheetDraft } from '@/lib/rab/rabSheetStyle';
+import { samePartsText, syncSpec } from '@/lib/rab/rabFold';
 import { syncCoats } from '@/lib/rab/rabPaintCoats';
 import { syncWallName } from '@/lib/rab/rabWallMat';
 import { missingRows } from '@/lib/rab/rabMissing';
@@ -33,7 +34,7 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
   const specs = useMaterialSpecs();
   // Hitungan rinci (untuk bahan) dan bentuk gaya RAB lama yang masuk ke lembar.
   const raw = useMemo(() => (site ? buildAutoRab(site, priceOf, specs) : []), [site, priceOf, specs]);
-  const sections = useMemo(() => foldDraft(raw, rows.flatMap((r) => r.dwg_source_ref || []), priceOf), [raw, rows, priceOf]);
+  const sections = useMemo(() => (site ? sheetDraft(raw, site, rows.flatMap((r) => r.dwg_source_ref || []), priceOf) : []), [raw, site, rows, priceOf]);
   const [off, setOff] = useState<Set<string>>(() => new Set());
   const [open, setOpen] = useState(false);
   const [needs, setNeeds] = useState(false);
@@ -58,7 +59,8 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
   // Batch 22: ukuran keramik baru yang belum ada di lembar & ukuran lama yang tidak dipakai lagi.
   const tiles = tileSync(rows.map((r) => r.dwg_source_ref), sections);
   const gateGone = panelGone(rows.map((r) => r.dwg_source_ref), sections);
-  const tileGone = rows.filter((r) => (tiles.gone.has(r.dwg_source_ref || '') || gateGone.has(r.dwg_source_ref || '')) && Number(r.volume) > 0).length;
+  const estGone = estimateGone(rows, sections);
+  const tileGone = rows.filter((r) => (estGone.has(r.dwg_source_ref || '') || tiles.gone.has(r.dwg_source_ref || '') || gateGone.has(r.dwg_source_ref || '')) && Number(r.volume) > 0).length;
   const outdatedCount = sections.reduce((a, s) => a + s.rows.filter((r) => rowState(r.ref, r.volume, r.name, r.parts)?.outdated).length, 0) + tiles.add.length + tileGone;
   // Pekerjaan denah yang belum ada di lembar; keramik ukuran baru sudah ditangani tileSync.
   const tileAdd = new Set(tiles.add.map((r) => r.ref));
