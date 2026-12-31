@@ -14,7 +14,7 @@ import { archTotals } from './rabArch';
 import { wallBeamTotals } from './rabWallBeam';
 import { baseArea, baseOn, exposedBase } from './rabBaseFace';
 import { kudaVoid, rooftopQty, TOP_ROOF_LABEL } from './rabRooftop';
-import type { MasterMaterialSpec, RabOpeningType, RabRowType, RabSiteModel, RabWorkItem, RabWorkMaster } from '@/types/rab';
+import type { MasterMaterialSpec, RabItemPart, RabOpeningType, RabRowType, RabSiteModel, RabWorkItem, RabWorkMaster } from '@/types/rab';
 import { normalizeWorkName } from './rabCalc';
 import { normUnit } from './rabCoefficients';
 import { sameWallMat, WALL_MAT, wallMatOfSite } from './rabWallMat';
@@ -90,6 +90,8 @@ export interface DraftRow {
   explain: string;
   price: number;
   priceFrom: string | null;
+  /** Rincian yang diringkas ke baris ini (rabFold.ts). */
+  parts?: RabItemPart[];
 }
 
 export interface DraftSection {

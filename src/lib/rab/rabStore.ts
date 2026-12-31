@@ -23,6 +23,7 @@ import type {
   RabRapBreakdown,
   RabWorkItem,
   RabWorkMaster,
+  RabItemPart,
   RabRowType,
   RabSiteModel,
   RapMode,
@@ -33,6 +34,7 @@ import { DEFAULT_COMPANION_RULES, NON_SCALING_UNITS } from './rabDefaults';
 import { normalizeWorkName, rinciUnitPrice, round2, roundUpTo, type PhaseRef } from './rabCalc';
 import { sectionBlock, headingContextFor, legacyToSheet, rowTypeOf } from './rabSheet';
 import { autoVolumeFor, volumeModeOf } from './rabRooms';
+import { compactPlan, samePartsText, syncSpec } from './rabFold';
 import { coatsOf, paintStepOf, syncCoats, withCoats } from './rabPaintCoats';
 import { syncWallName } from './rabWallMat';
 import { dwgRefOf } from './autoRab';
@@ -1205,7 +1207,7 @@ export async function deleteCompanionRule(user: UserRecord | null, id: string) {
 export async function appendDraftSections(
   user: UserRecord | null,
   rabId: string,
-  sections: { key?: string; title: string; rows: { ref?: string; explain?: string; type: RabRowType; name: string; unit: string; volume: number; price: number }[] }[]
+  sections: { key?: string; title: string; rows: { ref?: string; explain?: string; type: RabRowType; name: string; unit: string; volume: number; price: number; parts?: RabItemPart[] }[] }[]
 ): Promise<number> {
   assertOwner(user);
   const h = await assertEditable(rabId);
@@ -1238,7 +1240,7 @@ export async function appendDraftSections(
         out.push(mk({ ...HEADING_DEFAULTS, work_name: r.name, row_type: r.type }));
         continue;
       }
-      const a = autoVolumeFor({ work_name: r.name, unit: r.unit }, s.title, h.site);
+      const a = autoVolumeFor({ work_name: r.name, unit: r.unit, detail: r.parts }, s.title, h.site);
       const mode: 'AUTO' | 'MANUAL' = a && Math.abs(a.value - r.volume) < 0.005 ? 'AUTO' : 'MANUAL';
       out.push(
         mk({
@@ -1248,6 +1250,7 @@ export async function appendDraftSections(
           unit_price_rab: r.price,
           row_type: 'ITEM',
           volume_mode: mode,
+          ...(r.parts?.length ? { detail: r.parts } : {}),
           ...(r.ref ? { dwg_source_ref: r.ref, volume_formula_text: r.explain || null, previous_volume: null, is_volume_updated: false } : {}),
         })
       );
@@ -1273,7 +1276,7 @@ export async function addMissingRows(user: UserRecord | null, rabId: string, mis
     const near = list[at - 1];
     const base = { rab_id: rabId, sort_order: 0, rap_mode: 'CEPAT' as const, unit_price_rap: 0, is_discountable: true, created_at: ts, updated_at: ts, tab_id: near?.tab_id ?? null };
     const made = s.rows.map(({ row }): RabWorkItem => {
-      const a = autoVolumeFor({ work_name: row.name, unit: row.unit }, s.title, h.site);
+      const a = autoVolumeFor({ work_name: row.name, unit: row.unit, detail: row.parts }, s.title, h.site);
       return {
         ...base,
         id: rabUid(),
@@ -1290,6 +1293,7 @@ export async function addMissingRows(user: UserRecord | null, rabId: string, mis
         volume_formula_text: row.explain || null,
         previous_volume: null,
         is_volume_updated: false,
+        ...(row.parts?.length ? { detail: row.parts } : {}),
       };
     });
     const title: RabWorkItem[] = newSection
@@ -1310,11 +1314,11 @@ export async function addMissingRows(user: UserRecord | null, rabId: string, mis
 export async function updateRabFromDwg(
   user: UserRecord | null,
   rabId: string,
-  sections: { rows: { ref?: string; name?: string; unit?: string; price?: number; explain?: string; volume: number }[] }[]
+  sections: { rows: { ref?: string; name?: string; unit?: string; price?: number; explain?: string; volume: number; parts?: RabItemPart[] }[] }[]
 ): Promise<number> {
   assertOwner(user);
   const h = await assertEditable(rabId);
-  const draft = new Map<string, { name?: string; explain?: string; volume: number }>();
+  const draft = new Map<string, { name?: string; explain?: string; volume: number; parts?: RabItemPart[] }>();
   for (const s of sections) for (const r of s.rows) if (r.ref) draft.set(r.ref, r);
   const rows = await sheetItems(rabId);
   let changed = 0;
@@ -1330,7 +1334,12 @@ export async function updateRabFromDwg(
     const changedVol = Math.abs(vol - Number(it.volume)) >= 0.005;
     // Update 22 Des: jumlah lapis cat diganti di Ringkasan bangunan → uraian "(n lapis)" ikut.
     const wall = d.name ? syncWallName(it.work_name, d.name) : null;
-    const rename = wall ?? (d.name ? syncCoats(it.work_name, d.name) : null);
+    const rename = wall ?? (d.name ? syncCoats(it.work_name, d.name) : null) ?? syncSpec(it, d.parts);
+    const parts = samePartsText(it.detail, d.parts) ? null : { detail: d.parts || null };
+    if (parts) {
+      await T.items().update(it.id, { ...parts, updated_at: nowIso() });
+      if (!changedVol && !rename) changed++;
+    }
     if (rename) {
       await T.items().update(it.id, { work_name: rename, updated_at: nowIso(), ...(wall ? { highlight_status: 'CEK_HARGA' as const } : {}) });
       if (!changedVol) changed++;
@@ -1341,7 +1350,7 @@ export async function updateRabFromDwg(
       next.previous_volume = Number(it.volume);
       next.volume = vol;
       next.is_volume_updated = true;
-      const a = autoVolumeFor(it, headingContextFor(rows, it.id), h.site);
+      const a = autoVolumeFor({ ...it, detail: d.parts }, headingContextFor(rows, it.id), h.site);
       next.volume_mode = a && Math.abs(a.value - vol) < 0.005 ? 'AUTO' : volumeModeOf(it);
       if (it.rap_mode === 'RINCI') {
         const bds = await T.breakdowns().where('work_item_id').equals(it.id).toArray();
@@ -1401,7 +1410,8 @@ export function missingPaintPrep(rows: RabWorkItem[]): { first: RabWorkItem; vol
     group = [];
     const wall = items.filter((i) => paintStepOf(i.work_name) === 'CAT' && !/plafon|gypsum|dinding area|sloof|pondasi|parapet|kuda-kuda|ampig/i.test(i.work_name) && /^m(2|²)$/i.test((i.unit || '').trim()));
     // Harga "cat + alkali" jadi satu: alkali tidak ditambah lagi.
-    const need = wall.filter((i) => !/alkali|cat dasar|sealer|primer/i.test(i.work_name));
+    // Baris dari denah: amplas & alkalinya masuk ke rincian barisnya lewat Update RAB.
+    const need = wall.filter((i) => !/alkali|cat dasar|sealer|primer/i.test(i.work_name) && !i.detail?.length && i.dwg_source_ref !== 'CAT|pengecatan dinding');
     if (!need.length) return;
     const amplas = !items.some((i) => /amplas/i.test(i.work_name));
     const alkali = !items.some((i) => paintStepOf(i.work_name) === 'ALKALI');
@@ -1459,6 +1469,29 @@ export async function addPaintPrep(user: UserRecord | null, rabId: string): Prom
   }
   if (added) await db.transaction('rw', [T.items()], async () => renumber(next));
   return added;
+}
+
+/** 31 Des: ringkas lembar yang sudah ada menjadi gaya RAB lama (hitungannya di rabFold.compactPlan). */
+export async function compactSheet(user: UserRecord | null, rabId: string): Promise<number> {
+  assertOwner(user);
+  await assertEditable(rabId);
+  const list = await sheetItems(rabId);
+  const bds = new Set((await T.breakdowns().where('work_item_id').anyOf(list.map((i) => i.id)).toArray()).map((b) => b.work_item_id));
+  const p = compactPlan(list, (id) => bds.has(id));
+  if (!p.removed.length && !p.changed.length) return 0;
+  const gone = new Set(p.removed.map((r) => r.id));
+  const next = new Map(p.changed.map((r) => [r.id, r]));
+  const ts = nowIso();
+  await db.transaction('rw', [T.items(), T.breakdowns()], async () => {
+    for (const r of p.changed) {
+      // Mode Rinci: harga modal dihitung ulang dari rinciannya dengan volume baru.
+      const own = r.rap_mode === 'RINCI' ? await T.breakdowns().where('work_item_id').equals(r.id).toArray() : [];
+      next.set(r.id, { ...r, ...(own.length ? { unit_price_rap: rinciUnitPrice(Number(r.volume), own) } : {}), updated_at: ts });
+    }
+    await T.items().bulkDelete([...gone]);
+    await renumber(list.filter((r) => !gone.has(r.id)).map((r) => next.get(r.id) || r));
+  });
+  return gone.size;
 }
 
 /**
