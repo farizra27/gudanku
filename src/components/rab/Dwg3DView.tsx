@@ -56,6 +56,7 @@ import { makeSeams, makeUnionEdges } from './dwg3dEdges';
 import { FLOW_PICKS, flowsOf, traceFlow, type FlowKind, type FlowPick } from '@/lib/rab/rabFlow';
 import { FlowLayer } from './dwg3dFlow';
 import { FlowPanel } from './FlowPanel';
+import { modalKeys } from './useModalKeys';
 
 /** REAL = Realistis: material PBR bertekstur, matahari + bayangan, langit & tanah rumput. */
 /** SUPER = Super Realistis: Realistis + semak & rumput 3D, perabot model sungguhan, lantai per jenis ruangan, Render Foto kualitas tinggi. */
@@ -764,7 +765,7 @@ export function Dwg3DView({
       return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
+      if (modalKeys.open || e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
       const k = e.key.toLowerCase();
       if (MOVE_KEYS.has(k)) {
         c.keys.add(k);

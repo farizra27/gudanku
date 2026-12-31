@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PUSTAKA, PUSTAKA_CATS, findPustaka } from '../src/lib/rab/rabPustaka.ts';
 
-const files = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(path.join(d, e.name)) : /\.tsx?$/.test(e.name) && !/rabPustaka|patchNotes|HelpPanel|PustakaPanel/.test(e.name) ? [path.join(d, e.name)] : []));
+const files = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(path.join(d, e.name)) : /\.tsx?$/.test(e.name) && !/rabPustaka|patchNotes|HelpPanel|PustakaPanel/.test(e.name) && !/praktek/.test(d) ? [path.join(d, e.name)] : []));
 const src = [...files('src/components/rab'), ...files('src/lib/rab')].map((f) => fs.readFileSync(f, 'utf8')).join('\n').replaceAll('&amp;', '&');
 const texts = (p) => [p.sum, ...(p.how || []), ...(p.logic || []), ...(p.calc || []), ...(p.note || []), p.rab || ''];
 
@@ -27,4 +27,9 @@ test('pencarian', () => {
   assert.equal(findPustaka('begel universal')[0].id, 'begel');
   assert.ok(findPustaka('kunci tidak bisa klik').some((p) => p.id === 'kunci'));
   assert.equal(findPustaka('zzzz').length, 0);
+});
+test('setiap topik punya praktek', () => {
+  const dir = 'src/components/rab/praktek';
+  const has = new Set(fs.readdirSync(dir).filter((f) => /^d\d+\.tsx$/.test(f)).flatMap((f) => [...fs.readFileSync(path.join(dir, f), 'utf8').matchAll(/^  '?([a-z0-9-]+)'?: \{/gm)].map((m) => m[1])));
+  assert.deepEqual(PUSTAKA.map((p) => p.id).filter((id) => !has.has(id)), []);
 });
