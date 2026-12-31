@@ -10,7 +10,7 @@ const TABS = [
   { id: 'rebar', label: 'Besi Tulangan' },
 ] as const;
 
-export function StructTabs({ site, readOnly, onChange }: { site: RabSiteModel; readOnly: boolean; onChange: (p: { structure?: RabStructure; wall_t?: number }) => void }) {
+export function StructTabs({ site, readOnly, onChange }: { site: RabSiteModel; readOnly: boolean; onChange: (p: { structure?: RabStructure; wall_t?: number; wall_mat?: RabSiteModel['wall_mat'] }) => void }) {
   const [tab, setTab] = React.useState<(typeof TABS)[number]['id']>('size');
   const id = React.useId();
   return (
@@ -25,7 +25,7 @@ export function StructTabs({ site, readOnly, onChange }: { site: RabSiteModel; r
             aria-selected={tab === t.id}
             aria-controls={`${id}-panel`}
             onClick={() => setTab(t.id)}
-            className={`min-h-[40px] flex-1 rounded-[6px] px-2 text-sm font-semibold ${tab === t.id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+            className={`min-h-[40px] flex-1 rounded-[6px] px-2 text-sm font-semibold ${tab === t.id ? 'tab-on' : 'text-slate-500 hover:text-slate-800'}`}
             data-testid={`struct-tab-${t.id}`}
           >
             {t.label}

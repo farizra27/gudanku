@@ -4659,7 +4659,7 @@ export function PlanFullscreenEditor({
                   onSelPipe={setSelPipe}
                 />
               ) : sidebarTab === 'struct' ? (
-                <StructTabs site={site} readOnly={readOnly} onChange={(p) => onChange({ ...site, ...(p.structure ? { structure: p.structure } : {}), ...(p.wall_t != null ? { wall_t: p.wall_t } : {}) })} />
+                <StructTabs site={site} readOnly={readOnly} onChange={(p) => onChange({ ...site, ...(p.structure ? { structure: p.structure } : {}), ...(p.wall_t != null ? { wall_t: p.wall_t } : {}), ...(p.wall_mat ? { wall_mat: p.wall_mat } : {}) })} />
               ) : sidebarTab === 'finish' ? (
                 <FinishingSection site={site} floor={floor} readOnly={readOnly} onSave={onChange} selKey={finishSel} onSel={setFinishSel} assets={finishAssets.rows.filter((a) => !a.target)} toPlan={toPlan} toFurn={toPlanAny} onAimEdge={setAimEdge} anchor={{ x: (d.bounds.x0 + d.bounds.x1) / 2, y: (d.bounds.y0 + d.bounds.y1) / 2 }} />
               ) : sidebarTab === 'units' ? (

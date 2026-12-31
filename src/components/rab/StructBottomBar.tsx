@@ -104,14 +104,17 @@ export function StructBottomBar({ menus, panelRef }: { menus: StructMenu[]; /** 
     };
   }, [open]);
 
-  // Posisi: tengah bawah kanvas; bergeser ke kanan panel inspektor bila panelnya sampai ke sana.
+  // Posisi: tengah LAYAR (bukan tengah kanvas), jadi sama saat sidebar terbuka atau tertutup; bergeser hanya bila panel inspektor sampai ke sana.
   React.useLayoutEffect(() => {
     const el = ref.current;
     const host = el?.offsetParent as HTMLElement | null;
     if (!el || !host) return;
     const place = () => {
       const panel = panelRef.current;
-      const mid = (host.clientWidth - el.offsetWidth) / 2;
+      const box = host.getBoundingClientRect();
+      // Skala UI: ukuran layar dikembalikan ke ukuran di dalam kanvas.
+      const k = box.width > 0 && host.offsetWidth > 0 ? box.width / host.offsetWidth : 1;
+      const mid = (window.innerWidth / 2 - box.left) / k - el.offsetWidth / 2;
       const edge = panel && panel.offsetHeight > 0 && panel.offsetWidth > 0 ? panel.offsetLeft + panel.offsetWidth + 12 : 0;
       setLeft(Math.round(Math.max(12, Math.min(Math.max(mid, edge), host.clientWidth - el.offsetWidth - 12))));
     };
@@ -120,7 +123,11 @@ export function StructBottomBar({ menus, panelRef }: { menus: StructMenu[]; /** 
     ro.observe(host);
     ro.observe(el);
     if (panelRef.current) ro.observe(panelRef.current);
-    return () => ro.disconnect();
+    window.addEventListener('resize', place);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', place);
+    };
   }, [panelRef]);
 
   return (

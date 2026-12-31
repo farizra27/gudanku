@@ -91,6 +91,8 @@ const FEATURES: SearchHit[] = [
   F('Gagang/Handle Pintu', 'Finishing', { tab: 'finish', fin: 'handle' }, 'handle lever level tuas knob kenop pull tarik smart door lock kunci digital universal hardware'),
   F('Furniture', 'Finishing', { tab: 'finish', fin: 'furn' }, 'mebel perabot aset gambar barang putar rotate geser'),
   F('Beton non-Struktur (meja beton)', 'Finishing', { tab: 'finish', fin: 'beton' }, 'meja dapur'),
+  F('Bahan dinding: hebel, bata merah, batako', 'Struktur, Dinding', { tab: 'struct', find: 'Bahan Dinding' }, 'ganti bahan bata ringan setengah bata 1/2 bata pasangan material'),
+  F('Tebal dinding jadi', 'Struktur, Dinding', { tab: 'struct', find: 'Tebal Dinding Jadi' }, 'tebal dinding plester acian'),
   F('Ukuran kolom, sloof, balok, dak, pondasi', 'Struktur', { tab: 'struct' }, 'dimensi beton cakar ayam ring balok kolom praktis induk tebal dinding'),
   F('Besi Tulangan & jarak begel', 'Struktur', { tab: 'struct', find: 'Besi Tulangan' }, 'pembesian sengkang diameter hook hak kait sni anchorage'),
   F('Tanah: kelandaian & arah turun', 'Tanah & Jalan', { tab: 'ground', find: 'Tanah' }, 'ground miring kontur'),

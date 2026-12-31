@@ -146,7 +146,7 @@ export function FinishingOverview({ site, readOnly, onSave, onOpen }: Props) {
             role="tab"
             aria-selected={tab === k}
             onClick={() => setTab(k)}
-            className={`min-h-[40px] rounded-full border px-4 text-sm font-semibold ${tab === k ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}
+            className={`min-h-[40px] rounded-full border px-4 text-sm font-semibold ${tab === k ? 'border-transparent tab-on' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}
             data-testid={`finishing-tab-${k}`}
           >
             {label}

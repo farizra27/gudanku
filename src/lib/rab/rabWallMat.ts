@@ -2,10 +2,10 @@
 import type { RabSiteModel } from '@/types/rab';
 
 export type WallMat = 'HEBEL' | 'BATA_MERAH' | 'BATAKO';
-export const WALL_MAT: Record<WallMat, { label: string; size: string; row: string; perM2: number; t: number; note: string }> = {
-  HEBEL: { label: 'Hebel / bata ringan', size: '60×20×10 cm', row: 'Pasangan dinding bata ringan', perM2: 8.75, t: 0.1, note: 'termasuk ± 5% cadangan potong' },
-  BATA_MERAH: { label: 'Bata merah', size: 'pasangan ½ bata', row: 'Pasangan dinding bata merah', perM2: 70, t: 0.11, note: '70 buah per m²' },
-  BATAKO: { label: 'Batako', size: '40×20×10 cm', row: 'Pasangan dinding batako', perM2: 12.5, t: 0.1, note: 'belum termasuk cadangan pecah' },
+export const WALL_MAT: Record<WallMat, { label: string; size: string; row: string; perM2: number; t: number; note: string; /** Penjelasan istilah untuk pengguna awam. */ about: string }> = {
+  HEBEL: { label: 'Hebel / bata ringan', size: '60×20×10 cm', row: 'Pasangan dinding bata ringan', perM2: 8.75, t: 0.1, note: 'termasuk ± 5% cadangan potong', about: 'Blok ringan panjang 60 cm, tinggi 20 cm, tebal 10 cm, dipasang dengan perekat tipis.' },
+  BATA_MERAH: { label: 'Bata merah', size: 'tebal 11 cm (½ bata)', row: 'Pasangan dinding bata merah', perM2: 70, t: 0.11, note: '70 buah per m²', about: 'Pasangan ½ bata = satu lapis bata yang ditidurkan memanjang searah dinding. Tebal dindingnya sama dengan lebar satu bata, sekitar 11 cm, yaitu setengah dari panjang bata. Batanya tetap utuh, tidak dipotong dua. Pasangan 1 bata tebalnya dua kali lipat, sekitar 22 cm.' },
+  BATAKO: { label: 'Batako', size: '40×20×10 cm', row: 'Pasangan dinding batako', perM2: 12.5, t: 0.1, note: 'belum termasuk cadangan pecah', about: 'Blok semen panjang 40 cm, tinggi 20 cm, tebal 10 cm, dipasang dengan adukan semen.' },
 };
 export const WALL_MATS = Object.keys(WALL_MAT) as WallMat[];
 
