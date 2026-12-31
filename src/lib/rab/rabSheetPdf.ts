@@ -110,10 +110,12 @@ export async function buildSheetPdf(pages: SheetPage[], title: string, mono = fa
         const [cs, sn] = [Math.cos(-a), Math.sin(-a)];
         c.push(`${rgb(mono ? [0, 0, 0] : o.c)} rg BT /${o.bold ? 'F2' : 'F1'} ${f(fontPt(h))} Tf ${f(cs)} ${f(sn)} ${f(-sn)} ${f(cs)} ${X(o.x - off * Math.cos(a))} ${Y(o.y - off * Math.sin(a))} Tm (${ansi(s)}) Tj ET`);
       } else if (o.t === 'img') {
-        let data = o.data;
+        // Dibaca sekali saja: isometri membuat pikselnya saat diminta.
+        const src = o.data;
+        let data = src;
         if (mono) {
-          data = new Uint8Array(o.data.length);
-          for (let i = 0; i < data.length; i += 3) data[i] = data[i + 1] = data[i + 2] = Math.round(o.data[i] * 0.3 + o.data[i + 1] * 0.59 + o.data[i + 2] * 0.11);
+          data = new Uint8Array(src.length);
+          for (let i = 0; i < data.length; i += 3) data[i] = data[i + 1] = data[i + 2] = Math.round(src[i] * 0.3 + src[i + 1] * 0.59 + src[i + 2] * 0.11);
         }
         const id = await stream(`/Type /XObject /Subtype /Image /Width ${o.pw} /Height ${o.ph} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Interpolate true`, data);
         imgs.push(id);
