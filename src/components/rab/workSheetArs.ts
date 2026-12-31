@@ -12,6 +12,7 @@ import { areaGrass } from '@/lib/rab/rabGrass';
 import { allLamps, LAMP_META, lampSymbol, type PlacedLamp } from '@/lib/rab/rabLamp';
 import { coatsOf } from '@/lib/rab/rabPaintCoats';
 import { drawWallT, floorKey, floorsOf, layoutSite, roomPolyOf, type Prim } from '@/lib/rab/rabPlan';
+import { hasWallTiles, roomWallTile, wallTileH } from '@/lib/rab/rabWallTile';
 import { isWetRoom, plintRoom } from '@/lib/rab/rabPlint';
 import { gutterEdges, downpipes } from '@/lib/rab/rabRoofFrame';
 import { planeLabel, planeMat, roofPlanesOf, type RoofPlane } from '@/lib/rab/rabRoofMaterial';
@@ -504,14 +505,15 @@ export function finishTable(site: RabSiteModel, U: { w: number; h: number }, th:
       const h = roomHeights(site, r, bases);
       const t = roomTile(site, r);
       const g = areaGrass(r);
-      const wet = !r.area && isWetRoom(r.name);
+      const wt = !r.area && hasWallTiles(site) ? roomWallTile(site, r) : null;
+      const wet = !r.area && isWetRoom(r.name) && !hasWallTiles(site);
       const q = roomQty(r, site);
       const ceil = !on ? (r.area ? 'Terbuka' : 'Tanpa plafon') : h.ceiling > 0.001 ? `Gypsum, tinggi ${num2(h.clear)} m${h.clearLow < h.clear ? ` (terendah ${num2(h.clearLow)} m)` : ''}` : 'Dak terbuka';
       rows.push([
         { s: r.name, bold: true }, f2(q.LANTAI || roomArea(r)), lev(h.elevFinish),
         g ? 'Rumput' : t ? tileLabel(t) : r.area ? 'Belum dipilih' : `${roomFinishType(site, r).name} (jenis belum dipilih)`,
         !r.area && plintRoom(r) ? 'Ya' : '-',
-        r.sides.every((s) => s === 'TERBUKA') ? '-' : wet ? `${kmTile ? kmTile.name : 'Keramik dinding'} sampai 1,8 m, atasnya cat` : `Cat ${coatsOf(site, 'DINDING')} lapis`,
+        r.sides.every((s) => s === 'TERBUKA') ? '-' : wt ? `${tileLabel(wt)} sampai ${num2(wallTileH(wt))} m, atasnya cat` : wet ? `${kmTile ? kmTile.name : 'Keramik dinding'} sampai 1,8 m, atasnya cat` : `Cat ${coatsOf(site, 'DINDING')} lapis`,
         ceil,
       ]);
     }

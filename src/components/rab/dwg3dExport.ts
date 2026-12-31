@@ -299,7 +299,7 @@ interface Part {
 }
 
 async function collect(site: RabSiteModel, o: Export3DOpts, kit: RealKit, book: MatBook) {
-  const model = buildModel3(site, { struct: true, show: { gantung: true }, plaster: true });
+  const model = buildModel3(site, { struct: true, show: { gantung: true }, plaster: true, tiles: true });
   const paint = makePaint3(site, model, true);
   const plaster = kit.matOf(WALL_ITEM, false);
   const parts = new Map<string, Part>();
@@ -579,7 +579,7 @@ export async function renderViews(site: RabSiteModel, views: ViewKey[], w = 1400
   const out = new Map<ViewKey, Blob>();
   try {
     await kit.load();
-    const model = buildModel3(site, { struct: true, show: { gantung: true }, plaster: true });
+    const model = buildModel3(site, { struct: true, show: { gantung: true }, plaster: true, tiles: true });
     const scene = new THREE.Scene();
     const bound = new THREE.Box3();
     for (const m of await realMeshes(site, model, kit, mats)) {

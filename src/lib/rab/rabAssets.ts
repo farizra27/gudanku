@@ -366,7 +366,7 @@ async function meanColor(src: string): Promise<string> {
   return `#${sum.map((v) => Math.round((v * 4) / px.length).toString(16).padStart(2, '0')).join('')}`;
 }
 
-export async function importTileDesign(file: File, name: string, tile: Pick<RabFloorTile, 'kind' | 'p_cm' | 'l_cm' | 'pack'>): Promise<MasterFinishingAsset> {
+export async function importTileDesign(file: File, name: string, tile: Pick<RabFloorTile, 'kind' | 'p_cm' | 'l_cm' | 'pack' | 'surface'>): Promise<MasterFinishingAsset> {
   if (!/\.(jpe?g|png)$/i.test(file.name) && !/^image\/(jpeg|png)$/.test(file.type)) throw new Error('Pakai gambar JPG atau PNG.');
   const obj = URL.createObjectURL(file);
   try {
@@ -381,7 +381,7 @@ export async function importTileDesign(file: File, name: string, tile: Pick<RabF
       w_m: tile.p_cm / 100,
       l_m: tile.l_cm / 100,
       image: shr.url,
-      tile: { kind: tile.kind, p_cm: tile.p_cm, l_cm: tile.l_cm, ...(tile.pack ? { pack: tile.pack } : {}), color: await meanColor(shr.url) },
+      tile: { kind: tile.kind, p_cm: tile.p_cm, l_cm: tile.l_cm, ...(tile.pack ? { pack: tile.pack } : {}), ...(tile.surface ? { surface: tile.surface } : {}), color: await meanColor(shr.url) },
       created_at: new Date().toISOString(),
     };
     await db.master_finishing_assets.put(row);

@@ -25,7 +25,7 @@ export interface SearchGo {
   /** Artikel Pustaka yang dibuka (tab 'guide'). */
   guide?: string;
   /** Sub-tab Finishing. */
-  fin?: 'light' | 'elec' | 'pipe' | 'ceiling' | 'paint' | 'railing' | 'handle' | 'furn' | 'beton';
+  fin?: 'light' | 'elec' | 'pipe' | 'ceiling' | 'tile' | 'paint' | 'railing' | 'handle' | 'furn' | 'beton';
   area?: 'ruangan' | 'area' | 'vegetasi';
   /** Teks yang disorot di panel sesudah tab terbuka. */
   find?: string;
@@ -85,6 +85,7 @@ const FEATURES: SearchHit[] = [
   F('Kelistrikan: saklar, stopkontak, MCB, meteran', 'Finishing', { tab: 'finish', fin: 'elec' }, 'listrik kabel pln kwh ac daya'),
   F('Pemipaan: pengaturan tinggi & ukuran pipa', 'Finishing', { tab: 'finish', fin: 'pipe' }, 'kran ball valve elevasi'),
   F('Ceiling: plafon & plafon bertingkat', 'Finishing', { tab: 'finish', fin: 'ceiling' }, 'gypsum tinggi plafon drop ceiling'),
+  F('Keramik: motif lantai & dinding universal', 'Finishing', { tab: 'finish', fin: 'tile' }, 'keramik dinding kamar mandi motif upload marmer teraso glossy matt timbul permukaan backsplash'),
   F('Pengecatan: warna & lapis cat', 'Finishing', { tab: 'finish', fin: 'paint' }, 'cat alkali amplas warna dinding luar dalam plester aci waterproofing'),
   F('Tipe Railing', 'Finishing', { tab: 'finish', fin: 'railing' }, 'pagar balkon parapet kaca guardrail'),
   F('Gagang/Handle Pintu', 'Finishing', { tab: 'finish', fin: 'handle' }, 'handle lever level tuas knob kenop pull tarik smart door lock kunci digital universal hardware'),

@@ -11,6 +11,7 @@ import { calcView } from './rabAreaRoom';
 import { seedFor } from './rabCoefficients';
 import { freeWallQty, roomQty, unitCount } from './rabRooms';
 import { ROOF_NEED_ROWS, roofNeeds, roofParts } from './rabRoofFrame';
+import { hasWallTiles, wallTileRows } from './rabWallTile';
 import { hasFloorTiles, tileColorText, tileLabel, tileProducts, tileRef, tileRowName } from './rabFloorTile';
 import { DECOR_NEED_ROWS, decorNeeds } from './rabWallDecor';
 import { rosterBuy, rosterRows } from './rabRoster';
@@ -119,6 +120,8 @@ export function materialNeeds(sections: DraftSection[], mat: WallMat = 'HEBEL', 
   // Batch 22: keramik lantai per produk (dus) dari susunan kepingnya; unit duplikat menambah sebanding volumenya.
   const cv = site && hasFloorTiles(site) ? calcView(site) : null;
   const tiles = cv ? tileProducts(cv, (r) => roomQty(r, cv).LANTAI, (r) => unitCount(cv.unit_types, r.unit_type_id)) : [];
+  const wcv = site && hasWallTiles(site) ? calcView(site) : null;
+  const wallRows = wcv ? wallTileRows(wcv, (r) => roomQty(r, wcv).KELILING) : [];
   const tiled = new Set<string>();
   const rosters = site ? rosterRows(calcView(site)) : [];
   const corners = site ? cornerRows(calcView(site)) : [];
@@ -149,10 +152,10 @@ export function materialNeeds(sections: DraftSection[], mat: WallMat = 'HEBEL', 
       // "Plester & acian …" = dua pekerjaan dalam satu baris.
       if (/plester/.test(t) && /\baci(an)?\b/.test(t)) seeds.push(seedFor('Acian', row.unit));
       const lines = seeds.flatMap((x) => (x ? x.lines : []));
-      if (!lines.length) skipped.push(row.name);
+      if (!lines.length && !wallRows.some((w) => w.ref === row.ref)) skipped.push(row.name);
       const rs = rosters.find((x) => x.name === row.name);
       if (rs) map.set(rs.size, { name: rs.size, unit: 'keping', qty: rosterBuy(rs, row.volume), from: [row.name] });
-      const own = tiles.filter((p) => tileRef(tileRowName(p.tile)) === row.ref);
+      const own = wallRows.find((w) => w.ref === row.ref)?.products ?? tiles.filter((p) => tileRef(tileRowName(p.tile)) === row.ref);
       if (own.length && !tiled.has(row.ref!)) {
         tiled.add(row.ref!);
         const k = row.volume / own.reduce((a, p) => a + p.m2, 0);

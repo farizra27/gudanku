@@ -60,6 +60,7 @@ import { roofMaterialQty } from './rabRoofMaterial';
 import { FASCIA_BAR, GUTTER_BAR, roofParts, STEEL_BAR } from './rabRoofFrame';
 import { tileQty } from './rabPieceQty';
 import { hasFloorTiles, sameTile, tileDetail, tileProducts, tileRef, tileRows } from './rabFloorTile';
+import { hasWallTiles, wallTileRows } from './rabWallTile';
 import { extraWallBeton } from './rabExtraWall';
 import { furnitureRab, towerRows } from './rabFurniture';
 
@@ -418,7 +419,14 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   rule(D, 'Plester & acian lisplang beton', 'm2', LP.face, lpWhy);
   rule(D, 'Plester & acian kantilever jendela', 'm2', KT.face, `muka dalam + muka luar + bibir · ${KT.why}`);
   rule(D, 'Pasang list profil lisplang klasik', "m'", LP.list, `panjang muka luar lisplang berprofil ${f(LP.list)} m'`);
-  if (wet.length) {
+  // 31 Des: keramik dinding yang diatur (Finishing › Keramik) = satu baris per bahan & ukuran; belum diatur = baris lama.
+  if (hasWallTiles(site)) {
+    for (const w of wallTileRows(site, (r) => roomQty(r, site).KELILING)) {
+      rule(D, w.name, 'm2', w.m2, w.explain);
+      const row = D.rows.find((x) => x.name === w.name);
+      if (row) row.ref = w.ref;
+    }
+  } else if (wet.length) {
     const kmWall = wet.reduce((a, r) => a + roomQty(r, site).KELILING * 1.8, 0);
     const tq = site.mat_pick?.dinding_km ? tileQty(kmWall, site.mat_pick.dinding_km, specs) : null;
     rule(D, 'Pasang keramik dinding kamar mandi 25x40 (t=1,8m)', 'm2', kmWall, `keliling kamar mandi × 1,8 m${tq ? ` · beli ≈ ${tq.detail}` : ''}`);

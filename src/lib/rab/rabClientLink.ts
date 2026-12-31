@@ -20,6 +20,7 @@ const KLIEN: Record<keyof RabSiteModel, boolean> = {
   road: true,
   floor_finish_types: true,
   floor_tile: true,
+  wall_tile: true,
   floor_tile_spare: false,
   universal: true,
   pipe_edits: true,
