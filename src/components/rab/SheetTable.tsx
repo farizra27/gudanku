@@ -535,7 +535,8 @@ export function SheetTable({
   );
 
   const nameInput = (item: RabWorkItem, itemIndex: number, cls: string) => (
-    <>
+    <div className="flex items-center gap-1.5">
+      <div className="min-w-0 flex-1">
     <WorkNameInput
       value={item.work_name}
       masters={masters}
@@ -553,12 +554,13 @@ export function SheetTable({
       }
       className={cls}
     />
+      </div>
     {isEstimate(item) && (
-      <span className="ml-2 inline-block rounded-full bg-sky-50 px-2 text-[0.6875rem] font-semibold text-sky-800" title={item.volume_formula_text || undefined} data-testid="est-mark">
+      <span className="shrink-0 rounded-full bg-sky-50 px-2 text-[0.6875rem] font-semibold text-sky-800" title={item.volume_formula_text || undefined} data-testid="est-mark">
         taksiran
       </span>
     )}
-    </>
+    </div>
   );
 
   // ---------- Seret & lepas ----------
