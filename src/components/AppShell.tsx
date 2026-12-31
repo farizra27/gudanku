@@ -1,7 +1,8 @@
 'use client';
 
-import { KASKU_HOME, RAB_HOME, UPAHKU_HOME, canUseUpahku, isKaskuOnlyRole, isLogoutRequest, isOwnerLike, isPathAllowedForRabOnly, isRabOnlyRole, isUpahkuPath, roleLabel } from '@/lib/roles';
+import { KASKU_HOME, RAB_HOME, UPAHKU_HOME, canUseRabApp, canUseUpahku, isKaskuOnlyRole, isLogoutRequest, isOwnerLike, isPathAllowedForRabOnly, isRabOnlyRole, isUpahkuPath, roleLabel } from '@/lib/roles';
 import React, { useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -29,6 +30,7 @@ import {
   Search,
   PanelLeft,
   ScrollText,
+  BookOpen,
 } from 'lucide-react';
 import { canViewPrices } from '@/lib/inventoryEngine';
 import { getOpenDiscrepancies, getPendingCrosscheckBatches } from '@/lib/crosscheckEngine';
@@ -46,6 +48,8 @@ import { pageToRestore, rememberPage } from '@/lib/lastPage';
 import { ULTRAWIDE_QUERY } from '@/lib/uiScale';
 import { useLencanaUpahku } from '@/components/upahku/useLencana';
 import { UPAHKU_BAR_BAWAH, UPAHKU_MENU, pakaiDesainBaru } from '@/lib/upahku/menu';
+
+const RabSearchDialog = dynamic(() => import('@/components/rab/RabSearchDialog').then((m) => m.RabSearchDialog), { ssr: false });
 
 interface NavItem {
   href: string;
@@ -81,9 +85,13 @@ const LOCATION_MENU: NavItem[] = [
 // RaB.Ku (/rab) — menu aplikasi RAB (khusus OWNER), tampil saat App-Switcher berada di RaB.Ku
 const PATCH_NOTE = '/settings/patch-note';
 
+/** Penjelasan semua fitur RaB.Ku dan DWG Editor (bukan Pustaka Harga). */
+const RAB_GUIDE = '/rab/pustaka';
+
 const RAB_MENU: NavItem[] = [
   { href: '/rab', label: 'Daftar Proyek & RAB', shortLabel: 'RAB', icon: Calculator },
   { href: '/rab/dwg', label: 'DWG Editor', shortLabel: 'DWG', icon: DraftingCompass },
+  { href: RAB_GUIDE, label: 'Pustaka', shortLabel: 'Pustaka', icon: BookOpen },
   { href: '/rab?aksi=impor', label: 'Impor Excel RAB Lama', shortLabel: 'Impor', icon: FileSpreadsheet },
   { href: '/rab?aksi=aturan', label: 'Aturan Saran Item', shortLabel: 'Aturan', icon: Lightbulb },
   { href: PATCH_NOTE, label: 'Patch Note', shortLabel: 'Patch', icon: ScrollText },
@@ -278,13 +286,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // UpahKu hanya untuk OWNER & ADMIN. Role lain yang membuka /upahku melihat "Akses Ditolak" (layout /upahku) di kerangka GudanKu.
   const isUpahku = !isRab && canUseUpahku(activeUser) && (onUpahkuPath || (isSharedPath(pathname) && lastApp === 'upahku'));
   const lencanaUpahku = useLencanaUpahku(isUpahku);
+  // Cari di seluruh RaB.Ku (1 Jan 2027). Ctrl + K tidak dipakai selama ada jendela lain atau Editor DWG terbuka.
+  const canSearch = isRab && !!activeUser?.is_active && canUseRabApp(activeUser);
+  const [searchOpen, setSearchOpen] = useState(false);
+  useEffect(() => {
+    if (!canSearch) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'k' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+      if (document.querySelector('[aria-modal="true"], [data-testid="dwg-side-panel"]')) return;
+      e.preventDefault();
+      setSearchOpen(true);
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [canSearch]);
   const kerangka = KERANGKA[isRab ? 'rab' : isUpahku ? 'upahku' : 'gudanku'];
   // Revisi 11 Des: monitor ultrawide kembali memakai bar menu di top bar (juga RaB.Ku); rail ikon hanya non-ultrawide
   const wide = ultrawide;
   const railShown = isRab && !wide && railOpen;
   const railPush = railShown && railDocked;
   // Lembar Kerja RAB (/rab/[id]) punya top bar sendiri; breadcrumbs dihapus di halaman ini.
-  const ownTopBar = /^\/rab\/(?!dwg$)[^/]+$/.test(pathname);
+  const ownTopBar = /^\/rab\/(?!(?:dwg|pustaka)$)[^/]+$/.test(pathname);
   useEffect(() => {
     const root = document.documentElement;
     root.setAttribute('data-gk-shell', isRab ? (railPush ? 'rail' : 'top') : wide ? 'top' : '1');
@@ -306,7 +328,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [drawerOpen]);
   const isActivePath = (href: string) => {
     if (/[?#]/.test(href)) return false;
-    if (href === RAB_HOME && pathname === '/rab/dwg') return false;
+    if (href === RAB_HOME && (pathname === '/rab/dwg' || pathname === RAB_GUIDE)) return false;
     if (href === '/settings' && isRab && pathname === PATCH_NOTE) return false;
     if (href === '/' || href === UPAHKU_HOME) return pathname === href; // beranda: tidak ikut menyala di halaman lain
     return pathname === href || pathname.startsWith(`${href}/`);
@@ -403,6 +425,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {isRab ? (
         <nav aria-label="Menu RaB.Ku" className="flex flex-col gap-1">
+          <button
+            type="button"
+            data-testid="nav-search"
+            onClick={() => {
+              onNavigate?.();
+              setSearchOpen(true);
+            }}
+            className="flex min-h-[44px] w-full items-center gap-3 rounded-control px-3.5 py-2 text-left text-sm font-medium text-white/80 transition-colors hover:bg-white/5 hover:text-white"
+          >
+            <Search className="h-4.5 w-4.5 shrink-0" />
+            <span className="flex-1">Cari</span>
+          </button>
           {RAB_MENU.map((item) => renderMenuItem(item, onNavigate))}
         </nav>
       ) : isUpahku ? (
@@ -483,6 +517,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <Link href="/rab?aksi=baru" onClick={onNavigate} title="Buat RAB Baru" aria-label="Buat RAB Baru" className="mb-1 grid h-11 w-11 place-items-center rounded-control bg-primary text-primary-fg shadow-sm hover:bg-primary-hover">
         <Plus className="h-5 w-5" />
       </Link>
+      <button
+        type="button"
+        title="Cari (Ctrl + K)"
+        aria-label="Cari di RaB.Ku"
+        data-testid="nav-search"
+        onClick={() => {
+          onNavigate();
+          setSearchOpen(true);
+        }}
+        className={railBtn(false)}
+      >
+        <Search className="h-5 w-5" />
+      </button>
       {RAB_MENU.map((item) => {
         const Icon = item.icon;
         const active = item.href.includes('?') ? false : pathname === item.href;
@@ -529,7 +576,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <nav aria-label="Menu utama" className="bg-brand">
       <div className={`mx-auto flex items-center gap-1 overflow-x-auto px-3 py-1.5 [scrollbar-width:none] md:px-6 ${kerangka.lebar}`}>
         {isRab ? (
-          RAB_MENU.map(renderWideItem)
+          <>
+            <button
+              type="button"
+              title="Cari (Ctrl + K)"
+              aria-label="Cari di RaB.Ku"
+              data-testid="nav-search"
+              onClick={() => setSearchOpen(true)}
+              className="inline-flex h-11 shrink-0 items-center gap-2 rounded-control px-3 text-sm text-white/75 transition-colors hover:bg-white/10 hover:text-white"
+            >
+              <Search className="h-5 w-5 shrink-0" />
+              <span>Cari</span>
+            </button>
+            {RAB_MENU.map(renderWideItem)}
+          </>
         ) : isUpahku ? (
           UPAHKU_MENU.map((kelompok, i) => (
             <React.Fragment key={kelompok.nama}>
@@ -765,9 +825,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
             <div className={`flex shrink-0 items-center ${isRab ? 'gap-1 md:gap-2' : 'gap-2'}`}>
               {isRab && (
-                <Link href="/rab?cari=1" aria-label="Cari proyek" className="grid h-11 w-9 place-items-center rounded-control text-slate-700 hover:bg-slate-100 md:hidden">
+                <button type="button" aria-label="Cari di RaB.Ku" onClick={() => setSearchOpen(true)} className="grid h-11 w-9 place-items-center rounded-control text-slate-700 hover:bg-slate-100 md:hidden">
                   <Search className="h-5 w-5" />
-                </Link>
+                </button>
               )}
               <OnlineStatusChip compact={isRab} />
 
@@ -876,6 +936,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         })}
       </nav>
     </div>
+    {canSearch && searchOpen && <RabSearchDialog onClose={() => setSearchOpen(false)} />}
     </ShellProvider>
   );
 }

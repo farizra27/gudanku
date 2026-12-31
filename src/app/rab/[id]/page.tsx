@@ -112,7 +112,10 @@ export default function RabWorksheetPage() {
   const { rab, saveState, run } = useRabData();
   const { railOpen, toggleRail, wideNav } = useShell();
   /** Dari halaman DWG Editor: 1 = langsung editor layar penuh, 0 = Ruangan & Ukuran. */
-  const dwg = useSearchParams().get('dwg');
+  const search = useSearchParams();
+  const dwg = search.get('dwg');
+  /** Dari Cari: baris yang dituju. */
+  const wantRow = search.get('baris');
   // Halaman Ruangan & Ukuran disiapkan setelah lembar tampil, supaya terbuka tanpa menunggu unduhan.
   useEffect(() => {
     const t = window.setTimeout(() => void loadRooms().catch(() => undefined), 2500);
@@ -165,6 +168,17 @@ export default function RabWorksheetPage() {
   });
 
   const header = useMemo(() => rab?.rab_headers.find((h) => h.id === rabId) || null, [rab, rabId]);
+  useEffect(() => {
+    if (!wantRow || !header || !rab) return;
+    const r = rab.rab_work_items.find((x) => x.id === wantRow);
+    if (r) {
+      setActiveTab(rowTabId(r));
+      setQuery(r.work_name.trim());
+      setView('RAB');
+      setPage('LEMBAR');
+    }
+    router.replace(`/rab/${header.id}`, { scroll: false });
+  }, [wantRow, header, rab, router]);
   // Live & Bagikan
   const level = useProjectLevel(header?.project_id);
   useLiveSession(header?.id || null, level);
