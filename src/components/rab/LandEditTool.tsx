@@ -18,6 +18,7 @@ import { LAND_COLOR, PlotFrameLayer } from './PlotFrameSection';
 import { RebarInfo } from './RebarInfo';
 import { BeamInspector, ColumnInspector } from './StructureTools';
 import { btnGhostSm, btnPrimary, DraftNumber } from './RabUi';
+import { modalKeys } from './useModalKeys';
 
 export type LandPart = 'KOLOM' | 'SLOOF' | 'INDUK' | 'ANAK' | 'PONDASI';
 type XY = { x: number; y: number };
@@ -241,7 +242,7 @@ export function LandEditLayer({ site, tool, toWorld, k, angle, onSite }: { site:
   };
   React.useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (modalKeys.open || typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
       const d = ({ ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] } as Record<string, Pt>)[e.key];
       if (e.key === 'Delete' || e.key === 'Backspace') act.current.del();
       else if (d) act.current.nudge(d);

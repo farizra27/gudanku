@@ -820,21 +820,23 @@ export const PUSTAKA: Pustaka[] = [
 ];
 
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9.,]+/g, ' ').trim();
-let index: { p: Pustaka; t: string; k: string; all: string }[] | null = null;
+type Topic = Omit<Pustaka, 'cat'>;
+const indexes = new WeakMap<readonly Topic[], { p: Topic; t: string; k: string; all: string }[]>();
 
 /** Semua kata harus ada; yang cocok di judul tampil dulu, lalu kata kunci, lalu isi. */
-export function findPustaka(q: string): Pustaka[] {
+export function findPustaka<T extends Topic = Pustaka>(q: string, items: readonly T[] = PUSTAKA as readonly Topic[] as readonly T[]): T[] {
   const words = norm(q).split(' ').filter(Boolean);
   if (!words.length) return [];
-  index ||= PUSTAKA.map((p) => {
+  let index = indexes.get(items);
+  if (!index) indexes.set(items, (index = items.map((p) => {
     const t = norm(p.title);
     const k = `${t} ${norm(`${p.kw || ''} ${p.sum}`)}`;
     return { p, t, k, all: `${k} ${norm([...(p.how || []), ...(p.logic || []), ...(p.calc || []), ...(p.note || []), p.rab || '', ...(p.num || []).flat(), ...(p.keys || []).map((x) => x[1])].join(' '))}` };
-  });
+  })));
   const has = (s: string) => words.every((w) => s.includes(w));
   return index
     .filter((x) => has(x.all))
     .map((x, i) => ({ x, i, s: x.t.startsWith(words.join(' ')) ? 0 : has(x.t) ? 1 : has(x.k) ? 2 : 3 }))
     .sort((a, b) => a.s - b.s || a.i - b.i)
-    .map((r) => r.x.p);
+    .map((r) => r.x.p as T);
 }

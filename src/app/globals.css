@@ -689,6 +689,11 @@ html[data-dwg-full] .gk-app :is([role='dialog'], [data-over-dwg]) {
 /* 1 Jan: tab yang sedang dibuka = hitam dengan teks putih (Mode Malam: terbalik). */
 .tab-on, .tab-on:hover { background-color: #141414; color: #fff; }
 .dark .tab-on, .dark .tab-on:hover { background-color: #f4f4f5; color: #18181b; }
+/* Praktek di Pustaka: sasaran langkah yang sedang diminta. */
+.prak-target { filter: drop-shadow(0 0 2.5px #f59e0b) drop-shadow(0 0 1px #b8860b); animation: prak-denyut 1.3s ease-in-out infinite; }
+.prak-want { outline: 2px solid #b8860b; outline-offset: 5px; border-radius: 8px; }
+@keyframes prak-denyut { 50% { filter: drop-shadow(0 0 5px #f59e0b) drop-shadow(0 0 2px #b8860b); } }
+@media (prefers-reduced-motion: reduce) { .prak-target { animation: none; } }
 /* Pilihan yang menyala: kuning pucatnya diberi garis tepi yang lebih gelap supaya jelas. */
 html:not(.dark) .border-primary:is(.bg-primary\/10, .bg-primary\/15, .bg-primary\/20),
 html:not(.dark) .\!border-primary.\!bg-primary\/15 { border-color: #b8860b !important; box-shadow: inset 0 0 0 1px #b8860b; }
