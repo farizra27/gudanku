@@ -6,7 +6,7 @@ import type { RabSiteModel } from '@/types/rab';
 import { calcView } from './rabAreaRoom';
 import { floorsOf, layoutSite } from './rabPlan';
 import { rebarPieces } from './rabRebar';
-import { beamFiltersFor, columnsOf, footCenter, structureOf } from './rabStructure';
+import { beamFiltersFor, belowRooftop, columnsOf, footCenter, structureOf } from './rabStructure';
 
 export type MemberKind = 'CAKAR' | 'SLOOF' | 'K1' | 'KP' | 'INDUK' | 'ANAK' | 'RING';
 export const MEMBER: Record<MemberKind, { label: string; code: string; color: string }> = {
@@ -78,15 +78,25 @@ export function mainBeams(site: RabSiteModel, floor: number): Member[] {
   return allMembers(site).filter((m) => !!m.b && (m.kind === 'RING' ? m.slab && m.floor === src : (m.kind === 'INDUK' || m.kind === 'ANAK') && m.floor === (m.slab ? src : floor)));
 }
 
-/** Semua elemen di satu tab lantai. */
-export function structMembers(site: RabSiteModel, floor: number): Member[] {
+export interface StructLayers {
+  /** Milik lantai ini: kolomnya dan balok di puncak kolom itu. */
+  own: Member[];
+  /** Balok di bawah dak lantai ini (milik lantai bawahnya): abu-abu transparan. */
+  dak: Member[];
+  /** Balok yang memikul Rooftop: berwarna di tab Rooftop, di tab lantai bawahnya hanya bila diminta. */
+  roof: Member[];
+}
+/** Elemen satu tab Denah Struktur 2D. Tiap balok berwarna di satu tab saja. */
+export function structLayers(site: RabSiteModel, floor: number): StructLayers {
   const all = allMembers(site);
-  if (floor === STRUCT_GROUND) return all.filter((m) => m.kind === 'CAKAR' || m.kind === 'SLOOF');
-  const beams = mainBeams(site, floor);
-  const ids = new Set(beams.map((m) => m.id));
-  // Ring di bawah lantai berikutnya sudah tampil di tab lantai itu (mis. Rooftop).
-  const above = beamFiltersFor(site, floor + 1).includes('BALOK');
-  return [...all.filter((m) => (m.kind === 'K1' || m.kind === 'KP') && m.floor === floor), ...beams, ...all.filter((m) => m.kind === 'RING' && m.floor === floor && !ids.has(m.id) && !(above && m.slab))];
+  if (floor === STRUCT_GROUND) return { own: all.filter((m) => m.kind === 'CAKAR' || m.kind === 'SLOOF'), dak: [], roof: [] };
+  const cols = all.filter((m) => (m.kind === 'K1' || m.kind === 'KP') && m.floor === floor);
+  const beams = all.filter((m) => !!m.b && m.kind !== 'SLOOF');
+  const own = beams.filter((m) => m.floor === floor);
+  const under = beams.filter((m) => m.slab && m.floor === floor - 1);
+  if (site.rooftop?.floor === floor) return { own: [...cols, ...own, ...under], dak: [], roof: [] };
+  const roofed = belowRooftop(calcView(site), floor) != null;
+  return { own: [...cols, ...own.filter((m) => !(roofed && m.slab))], dak: under, roof: roofed ? own.filter((m) => m.slab) : [] };
 }
 
 export interface MemberType {

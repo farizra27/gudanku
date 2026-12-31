@@ -192,6 +192,7 @@ export function ColumnInspector({
   defaults,
   onPatch,
   onReset,
+  onClearPar,
   onClose,
   onAttach,
   footAnchor,
@@ -219,6 +220,8 @@ export function ColumnInspector({
   defaults: { w: number; l: number };
   onPatch: (p: { kind?: 'K1' | 'KP'; rot?: number; w?: number; l?: number; h?: number; x?: number; y?: number; removed?: boolean; foot_anchor?: number | null }) => void;
   onReset: () => void;
+  /** Hapus semua KP parapet otomatis di lantai ini. */
+  onClearPar?: (all: boolean) => void;
   onClose: () => void;
   onAttach?: () => void;
   /** Notulen 02: letak kolom di cakar ayam saat ini (K1 lantai terbawah). */
@@ -296,6 +299,8 @@ export function ColumnInspector({
       <div className="rounded-control bg-slate-50 px-2 py-1.5 text-slate-600" data-testid="column-history">
         {land
           ? { AUTO: 'Kolom tanah buatan sistem.', EDITED: 'Kolom tanah buatan sistem, sudah diubah.', ADDED: 'Kolom tanah tambahan.' }[land] + ' Seret di denah untuk menggeser.'
+          : col.auto_par
+          ? `Kolom Praktis otomatis Dinding Parapet setinggi ${cm(col.height)} cm: di tiap ujung dan tiap jarak maks. kolom. Drag untuk menggeser.`
           : col.manual_id
           ? 'Kolom tambahan user (bukan saran sistem). Drag untuk menggeser di sepanjang dinding.'
           : col.suggested
@@ -303,6 +308,11 @@ export function ColumnInspector({
             : `Saran sistem: ${KIND_NAME[col.kind]}. Drag untuk menggeser di sepanjang dinding.`}
         {lowest && <span className="mt-0.5 block text-slate-500">{col.kind === 'K1' ? 'Di Lt. 1, K1 memakai cakar ayam.' : 'KP tidak memakai cakar ayam.'}</span>}
       </div>
+      {!readOnly && col.auto_par && onClearPar && (
+        <button type="button" className={`${btnGhostSm} self-start text-red-700`} onClick={() => onClearPar(true)} data-testid="par-col-clear">
+          <Trash2 /> Hapus semua KP parapet lantai ini
+        </button>
+      )}
       {readOnly && info}
       {!readOnly && (
         <>
@@ -728,7 +738,7 @@ export function BeamInspector({
     <div className="pointer-events-auto flex max-h-[62dvh] w-full max-w-md flex-col gap-2 overflow-y-auto rounded-card border border-fuchsia-200 bg-white/95 p-3 text-xs shadow-lg backdrop-blur" data-testid="beam-inspector">
       <div className="flex items-center justify-between gap-2">
         <span className="font-bold text-slate-900">
-          {title ?? (beam.kind === 'SLOOF' ? 'Sloof' : beam.layer === 'RING' ? 'Ring Balok' : `Balok ${beam.kind === 'ANAK' ? 'Anak' : 'Induk'}`)} · {title ? `${(Math.round(len * 100) / 100).toLocaleString('id-ID')} m` : `${Math.round(len * 100)}×${Math.round(w * 100)}×${Math.round(h * 100)} cm`}
+          {title ?? (beam.kind === 'SLOOF' ? 'Sloof' : beam.kind === 'RING' ? 'Ring Balok' : `Balok ${beam.kind === 'ANAK' ? 'Anak' : 'Induk'}`)} · {title ? `${(Math.round(len * 100) / 100).toLocaleString('id-ID')} m` : `${Math.round(len * 100)}×${Math.round(w * 100)}×${Math.round(h * 100)} cm`}
           <span className="ml-1.5 font-semibold text-slate-500" data-testid="beam-origin">{beam.auto ? 'asli sistem' : beam.key ? 'asli, sudah diubah' : 'tambahan'}</span>
         </span>
         <button type="button" aria-label="Tutup inspektor balok" className="grid h-7 w-7 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={onClose}>
@@ -771,10 +781,10 @@ export function BeamInspector({
             </>
           )}
           <div className="flex flex-wrap gap-1.5">
-            {!beam.fixed && beam.kind !== 'SLOOF' && beam.layer !== 'RING' && <div role="radiogroup" aria-label="Jenis balok" className="inline-flex rounded-control border border-slate-200 bg-slate-50 p-0.5">
-              {(['INDUK', 'ANAK'] as const).map((k) => (
+            {!beam.fixed && beam.kind !== 'SLOOF' && !title && <div role="radiogroup" aria-label="Jenis balok" className="inline-flex rounded-control border border-slate-200 bg-slate-50 p-0.5">
+              {(['INDUK', 'ANAK', 'RING'] as const).map((k) => (
                 <button key={k} type="button" role="radio" aria-checked={beam.kind === k} onClick={() => beam.kind !== k && onPatch({ kind: k })} className={`min-h-[28px] rounded-[6px] px-2.5 font-semibold ${beam.kind === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>
-                  Balok {k === 'INDUK' ? 'Induk' : 'Anak'}
+                  {k === 'INDUK' ? 'Balok Induk' : k === 'ANAK' ? 'Balok Anak' : 'Ring Balok'}
                 </button>
               ))}
             </div>}

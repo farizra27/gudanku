@@ -20,6 +20,7 @@ import { depthAt, hasPeil } from './rabPeil';
 import { beamDimsAt, buildingCenter, elev0, floorWallH, groundAt, isRingFloor, ringDims } from './rabElevation';
 import { stairCenter, stairGeometry, stairSloofLen, stairsOn } from './rabStairs';
 import { calcView, rawView } from './rabAreaRoom';
+import { rabUid } from './rabId';
 import { mergeIntervals, subtractIntervals } from './rabRooms';
 import { shiftCornerCols } from './rabCornerGlass';
 import { lintelDims } from './rabTopian';
@@ -132,6 +133,8 @@ export interface ColumnPoint {
   free?: boolean;
   /** Update 22 Des malam: tinggi Dinding Parapet tempat kolom ini berdiri (m), bila bukan di dinding penuh. */
   par?: number;
+  /** 1 Jan: Kolom Praktis otomatis Dinding Parapet; baru menjadi kolom user saat diubah. */
+  auto_par?: boolean;
   /** Update 22 Des malam: tinggi yang diisi user (m) & tinggi penuh mengikuti dinding ruangan. */
   own_h?: number;
   full_h?: number;
@@ -319,7 +322,7 @@ export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(si
       freeH.set(`${j.x},${j.y}`, r2(j.h));
     }
   }
-  const ovs = (site.column_overrides || []).filter((o) => o.floor === floor);
+  const ovs = (site.column_overrides || []).filter((o) => o.floor === floor && !o.par);
   const mans = (site.manual_columns || []).filter((m) => m.floor === floor);
   // Revisi 17 Des: kolom tanam hanya di bawah K1 lantai terbawah (posisi akhir setelah digeser).
   const withTanam = (list: ColumnPoint[]): ColumnPoint[] =>
@@ -381,7 +384,7 @@ export function setColumnKind(site: RabSiteModel, floor: number, x: number, y: n
   const base = columnsOf({ ...site, column_overrides: [], manual_columns: [] }, floor).find(
     (c) => Math.abs(c.x - x) < EPS && Math.abs(c.y - y) < EPS
   );
-  const cur = (site.column_overrides || []).find((o) => o.floor === floor && Math.abs(o.x - x) < EPS && Math.abs(o.y - y) < EPS);
+  const cur = (site.column_overrides || []).find((o) => o.floor === floor && !o.par && Math.abs(o.x - x) < EPS && Math.abs(o.y - y) < EPS);
   const rest = (site.column_overrides || []).filter((o) => o !== cur);
   const extra = cur ? { ...(cur.removed ? { removed: true } : {}), ...(cur.rot ? { rot: cur.rot } : {}), ...(cur.w ? { w: cur.w } : {}), ...(cur.l ? { l: cur.l } : {}), ...(cur.h ? { h: cur.h } : {}), ...(cur.to ? { to: cur.to } : {}) } : {};
   if (!base) return { ...site, column_overrides: rest.length ? rest : undefined };
@@ -399,6 +402,13 @@ export function patchColumn(
   col: ColumnPoint,
   p: { kind?: 'K1' | 'KP'; rot?: number; w?: number; l?: number; h?: number; x?: number; y?: number; removed?: boolean; foot_anchor?: number | null }
 ): RabSiteModel {
+  if (col.auto_par) {
+    // KP parapet otomatis: aslinya dicoret, penggantinya kolom user biasa di titik yang sama / baru.
+    const off = removeParapetCols(site, [col]);
+    if (p.removed) return off;
+    const m = { id: rabUid(), floor, x: r3(p.x ?? col.x), y: r3(p.y ?? col.y), ...(p.kind === 'K1' ? { kind: 'K1' as const } : {}), ...(p.rot ? { rot: norm360(p.rot) } : {}), ...(p.w ? { w: p.w } : {}), ...(p.l ? { l: p.l } : {}), ...(p.h ? { h: r3(p.h) } : {}) };
+    return { ...off, manual_columns: [...(off.manual_columns || []), m] };
+  }
   let next: RabSiteModel = site;
   const moved = p.x != null && p.y != null && (Math.abs(p.x - col.x) > 1e-4 || Math.abs(p.y - col.y) > 1e-4);
   if (col.manual_id) {
@@ -427,7 +437,7 @@ export function patchColumn(
   } else {
     const k = col.key ?? { x: col.x, y: col.y };
     const base = columnsOf({ ...site, column_overrides: [], manual_columns: [] }, floor).find((c) => Math.abs(c.x - k.x) < EPS && Math.abs(c.y - k.y) < EPS);
-    const cur = (site.column_overrides || []).find((o) => o.floor === floor && Math.abs(o.x - k.x) < EPS && Math.abs(o.y - k.y) < EPS);
+    const cur = (site.column_overrides || []).find((o) => o.floor === floor && !o.par && Math.abs(o.x - k.x) < EPS && Math.abs(o.y - k.y) < EPS);
     const rest = (site.column_overrides || []).filter((o) => o !== cur);
     const suggested = base?.kind ?? col.suggested ?? col.kind;
     const o = { ...(cur || { floor, x: r3(k.x), y: r3(k.y), kind: col.kind, suggested }) };
@@ -455,6 +465,22 @@ export function patchColumn(
     };
   }
   return next;
+}
+
+/** 1 Jan: Kolom Praktis otomatis Dinding Parapet di lantai ini, sebagai kolom yang bisa dipilih di denah. */
+export function parapetCols(site: RabSiteModel, floor: number, pos = layoutSite(site)): ColumnPoint[] {
+  const view = calcView(site);
+  const fr = parapetFrames(view, pos, parapetSkip(view, pos)).find((x) => x.floor === floor);
+  return (fr?.kp || []).map((k) => ({ x: r3(k.p[0]), y: r3(k.p[1]), kind: 'KP', floor, height: r2(k.h), par: k.h, auto_par: true }));
+}
+/** Coret KP parapet otomatis di titik-titik ini. */
+export function removeParapetCols(site: RabSiteModel, cols: Pick<ColumnPoint, 'x' | 'y' | 'floor'>[]): RabSiteModel {
+  return { ...site, column_overrides: [...(site.column_overrides || []), ...cols.map((c) => ({ floor: c.floor, x: c.x, y: c.y, kind: 'KP' as const, suggested: 'KP' as const, removed: true, par: true }))] };
+}
+/** Kembalikan semua KP parapet otomatis di lantai ini. */
+export function restoreParapetCols(site: RabSiteModel, floor: number): RabSiteModel {
+  const rest = (site.column_overrides || []).filter((o) => !(o.par && o.floor === floor));
+  return { ...site, column_overrides: rest.length ? rest : undefined };
 }
 
 const norm360 = (d: number) => {
@@ -769,11 +795,19 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
   };
 }
 
+/**
+ * Balok tambahan ini berada di puncak dinding lantai `b.floor` sendiri? Selain itu di bawah dak lantai `b.floor`, yaitu di
+ * puncak dinding lantai bawahnya. Bawaan: ring balok di puncak; induk/anak di bawah dak (bangunan satu lantai: di puncak).
+ */
+export const beamAtTop = (b: Pick<RabBeamAdded, 'kind' | 'at'>, single: boolean): boolean => (b.at ? b.at === 'TOP' : b.kind === 'RING' || single);
+/** Lantai yang puncak dindingnya memikul balok ini. */
+export const beamTopFloor = (b: Pick<RabBeamAdded, 'kind' | 'at' | 'floor'>, single: boolean): number => (beamAtTop(b, single) ? b.floor : b.floor - 1);
+
 /** QA 18 Des: balok manual yang ikut dihitung — balok induk/anak di lantai terbawah (bangunan bertingkat) tidak tampil
  * di denah (lantai terbawah tidak punya Balok Struktur Lantai) dan tidak digambar 3D, jadi tidak dihitung. */
 export function countedBeams(site: RabSiteModel) {
   const fl = floorsOf(site);
-  return (site.beams_added || []).filter((b) => b.kind === 'RING' || fl.length < 2 || b.floor !== fl[0]);
+  return (site.beams_added || []).filter((b) => beamAtTop(b, fl.length < 2) || b.floor !== fl[0]);
 }
 function beamAddLen(site: RabSiteModel): number {
   return countedBeams(site).reduce((a, b) => a + Math.hypot(b.x2 - b.x1, b.y2 - b.y1), 0);
@@ -1304,7 +1338,8 @@ export function manualBeamH(site: RabSiteModel, kind: 'INDUK' | 'ANAK' | 'RING')
 }
 
 /** Lapisan gambar balok manual: ring balok tambahan = RING; balok induk/anak = BALOK (lantai teratas tanpa BALOK = RING, data lama). */
-export function manualBeamLayer(site: RabSiteModel, floor: number, b: Pick<RabBeamAdded, 'kind'>): 'RING' | 'BALOK' {
+export function manualBeamLayer(site: RabSiteModel, floor: number, b: Pick<RabBeamAdded, 'kind' | 'at'>): 'RING' | 'BALOK' {
+  if (b.at) return b.at === 'TOP' ? 'RING' : 'BALOK';
   if (b.kind === 'RING') return 'RING';
   return manualBeamKind(site, floor) === 'RING' ? 'RING' : 'BALOK';
 }
@@ -1382,7 +1417,8 @@ export function parapetSkip(site: RabSiteModel, pos = layoutSite(site)): (floor:
   // Update 22 Des: ruas parapet Dinding Tambahan yang bertemu kolom lantai ini (sudut ruangan / ruas dinding penuh) memakai kolom itu.
   const own = new Map<number, ColumnPoint[]>();
   const colsAt = (f: number) => own.get(f) ?? (own.set(f, columnsOf(site, f, pos)), own.get(f)!);
-  return (f, p, extra) => (f === rf && below.some((c) => Math.hypot(c.x - p[0], c.y - p[1]) < 0.25)) || (!!extra && f !== rf && colsAt(f).some((c) => Math.hypot(c.x - p[0], c.y - p[1]) < 0.1)) ||
+  const off = (site.column_overrides || []).filter((o) => o.par);
+  return (f, p, extra) => off.some((o) => o.floor === f && Math.hypot(o.x - p[0], o.y - p[1]) < 0.05) || (f === rf && below.some((c) => Math.hypot(c.x - p[0], c.y - p[1]) < 0.25)) || (!!extra && f !== rf && colsAt(f).some((c) => Math.hypot(c.x - p[0], c.y - p[1]) < 0.1)) ||
     // Update 22 Des malam: kolom yang sudah ditaruh user di garis parapet menggantikan KP parapet otomatis di titik itu.
     ((site.manual_columns?.length || site.column_overrides?.length) ? colsAt(f).some((c) => !!c.par && Math.hypot(c.x - p[0], c.y - p[1]) < 0.1) : false);
 }

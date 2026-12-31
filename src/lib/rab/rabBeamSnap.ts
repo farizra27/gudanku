@@ -16,25 +16,25 @@ export function snapAngleStep(from: Pt, p: Pt, step = 45): { u: Pt; deg: number;
   return { u, deg, t };
 }
 
-/** Segmen acuan di lantai: as dinding + balok manual (lantai ini & lantai bawah). */
-function refSegments(site: RabSiteModel, floor: number, pos = layoutSite(site)): [Pt, Pt][] {
+/** Segmen acuan: as dinding `floor` + balok manual milik `beamFloor`. */
+function refSegments(site: RabSiteModel, floor: number, beamFloor = floor, pos = layoutSite(site)): [Pt, Pt][] {
   const out: [Pt, Pt][] = [];
   for (const w of frameLines(site, floor, pos)) {
     const ang = w.ang ?? (w.o === 'V' ? 90 : 0);
     out.push([linePoint(w.o, w.c, w.a, ang), linePoint(w.o, w.c, w.b, ang)]);
   }
   for (const b of site.beams_added || []) {
-    if (b.floor !== floor) continue;
+    if (b.floor !== beamFloor) continue;
     out.push([[b.x1, b.y1], [b.x2, b.y2]]);
   }
   return out;
 }
 
 /** Ujung kedua balok dengan kunci sudut. Menempel ke perpotongan terdekat (≤ tol m) dengan dinding/balok; selain itu grid 5 cm sepanjang arah. */
-export function beamAngleEnd(site: RabSiteModel, floor: number, from: Pt, p: Pt, tol = 0.5): { q: Pt; deg: number } {
+export function beamAngleEnd(site: RabSiteModel, floor: number, from: Pt, p: Pt, beamFloor = floor, tol = 0.5): { q: Pt; deg: number } {
   const { u, deg, t } = snapAngleStep(from, p);
   let best: { q: Pt; d: number } | null = null;
-  for (const [A, B] of refSegments(site, floor)) {
+  for (const [A, B] of refSegments(site, floor, beamFloor)) {
     const ex = B[0] - A[0];
     const ey = B[1] - A[1];
     const den = u[0] * ey - u[1] * ex;
@@ -57,18 +57,18 @@ export function beamAngleEnd(site: RabSiteModel, floor: number, from: Pt, p: Pt,
  * QA 18 Des: mode "Buat Secara Bebas" — ujung balok tidak menempel ke kolom, hanya ke sesama balok
  * (ujung balok manual lain, lalu titik terdekat di balok manual / balok di as dinding). Selain itu grid 5 cm.
  */
-export function beamFreeSnap(site: RabSiteModel, floor: number, p: Pt, excludeId?: string, tolEnd = 0.3, tolLine = 0.2): Pt {
+export function beamFreeSnap(site: RabSiteModel, floor: number, p: Pt, excludeId?: string, beamFloor = floor, tolEnd = 0.3, tolLine = 0.2): Pt {
   const r3 = (v: number) => Math.round(v * 1000) / 1000;
   let best: { q: Pt; d: number } | null = null;
   for (const b of site.beams_added || []) {
-    if (b.floor !== floor || b.id === excludeId) continue;
+    if (b.floor !== beamFloor || b.id === excludeId) continue;
     for (const q of [[b.x1, b.y1], [b.x2, b.y2]] as Pt[]) {
       const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
       if (d <= tolEnd && (!best || d < best.d)) best = { q, d };
     }
   }
   if (best) return [r3(best.q[0]), r3(best.q[1])];
-  const segs = refSegments(site, floor);
+  const segs = refSegments(site, floor, beamFloor);
   const own = (site.beams_added || []).find((b) => b.id === excludeId);
   for (const [A, B] of segs) {
     if (own && ((A[0] === own.x1 && A[1] === own.y1 && B[0] === own.x2 && B[1] === own.y2) || (A[0] === own.x2 && A[1] === own.y2 && B[0] === own.x1 && B[1] === own.y1))) continue;

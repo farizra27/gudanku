@@ -78,7 +78,7 @@ export function voidEdgeBeams(site: RabSiteModel, pos: Map<string, Rect> = layou
     };
     const walls = [
       ...frames,
-      ...(site.beams_added || []).filter((b) => !b.unit_k && b.kind !== 'RING' && b.floor === target && !fromVoid(b.auto_key)).map((b) => [[b.x1, b.y1], [b.x2, b.y2]] as [Pt, Pt]),
+      ...(site.beams_added || []).filter((b) => !b.unit_k && (b.at ? (b.at === 'TOP' ? b.floor === at : b.floor === target) : b.kind !== 'RING' && b.floor === target) && !fromVoid(b.auto_key)).map((b) => [[b.x1, b.y1], [b.x2, b.y2]] as [Pt, Pt]),
     ];
     // Tepi void: tiap tepi poligon void manual, ditambah tepi dak dalam (void otomatis dari bentuk dak) yang tidak
     // berimpit dengan sisi ruangan. inward = arah ke tengah lubang (balok digeser ke arah dak).

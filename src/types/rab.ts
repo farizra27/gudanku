@@ -1298,6 +1298,8 @@ export interface RabColumnOverride {
   suggested: 'K1' | 'KP';
   /** Notulen 02 (F): kolom saran sistem dihapus user. */
   removed?: boolean;
+  /** 1 Jan: titik ini Kolom Praktis otomatis Dinding Parapet (bukan kolom lantai); selalu bersama `removed`. */
+  par?: boolean;
   /** Notulen 02 (F): rotasi (derajat), ukuran P × L sendiri (m), dan posisi baru bila digeser. */
   rot?: number;
   w?: number;
@@ -1443,6 +1445,8 @@ export interface RabBeamAdded {
   /** Revisi 14 Des: ujung balok menumpu kolom lantai ini (SAME, bawaan) atau kolom lantai di bawahnya (BELOW).
    * QA 18 Des: FREE = dibuat bebas (tidak menempel kolom, hanya ke sesama balok). */
   attach?: 'SAME' | 'BELOW' | 'FREE';
+  /** 1 Jan: letak balok yang jenisnya diganti: di puncak dinding `floor` (TOP) atau di bawah daknya (BELOW). Kosong = bawaan jenisnya (lihat beamAtTop). */
+  at?: 'TOP' | 'BELOW';
   /** Update 10 Des: milik unit berbeda ke-k. Kosong = unit asli. */
   unit_k?: number;
 }

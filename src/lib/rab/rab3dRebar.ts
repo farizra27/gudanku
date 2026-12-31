@@ -22,6 +22,8 @@ export interface Rebar3Cage {
   floor: number;
   /** Kolom yang menerus ke pondasi: ikut tampil di tab Ground. */
   deep?: boolean;
+  /** Balok di bawah dak lantai atasnya. */
+  slab?: boolean;
   bars: { type: Rebar3Type; a: P3; b: P3; r: number }[];
 }
 
@@ -231,7 +233,7 @@ export function rebar3(site: RabSiteModel, items: Item3[], base: Map<number, num
       line('UTAMA', ...run);
     }
     for (const q of p.spans) stirrups(bars, q.begel, (i) => at(q.from + ((i + 0.5) * q.len) / q.begel, 0, 0), v, UP, p.w, p.h, cover, q.d / 1000, L.begel_hook);
-    out.push({ kind: p.kind, floor: p.kind === 'SLOOF' ? GROUND : p.floor, bars });
+    out.push({ kind: p.kind, floor: p.kind === 'SLOOF' ? GROUND : p.floor, ...(p.slab ? { slab: true } : {}), bars });
   }
   // Pelat: anyaman dua arah di dalam cakar ayam & dak; topian: lihat cantileverBars.
   const mat = (kind: 'CAKAR' | 'DAK', floor: number, poly: Pt[], holes: Pt[][], u: Pt, zs: [number, number], dz: (x: number, y: number) => number = () => 0) => {
