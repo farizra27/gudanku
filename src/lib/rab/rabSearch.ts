@@ -92,7 +92,7 @@ const FEATURES: SearchHit[] = [
   F('Furniture', 'Finishing', { tab: 'finish', fin: 'furn' }, 'mebel perabot aset gambar barang putar rotate geser'),
   F('Beton non-Struktur (meja beton)', 'Finishing', { tab: 'finish', fin: 'beton' }, 'meja dapur'),
   F('Ukuran kolom, sloof, balok, dak, pondasi', 'Struktur', { tab: 'struct' }, 'dimensi beton cakar ayam ring balok kolom praktis induk tebal dinding'),
-  F('Besi Tulangan & jarak begel', 'Struktur', { tab: 'struct', find: 'Besi Tulangan' }, 'pembesian sengkang diameter hook anchorage'),
+  F('Besi Tulangan & jarak begel', 'Struktur', { tab: 'struct', find: 'Besi Tulangan' }, 'pembesian sengkang diameter hook hak kait sni anchorage'),
   F('Tanah: kelandaian & arah turun', 'Tanah & Jalan', { tab: 'ground', find: 'Tanah' }, 'ground miring kontur'),
   F('Jalan: sisi, lebar, jarak, elevasi', 'Tanah & Jalan', { tab: 'ground', find: 'Jalan' }, 'road aspal'),
   F('Alat Pemipaan', 'Pemipaan', { tab: 'pipe' }, 'pipa air septictank resapan bak kontrol sumur bor pompa meteran pdam floor drain roof drain got selokan ground tank'),

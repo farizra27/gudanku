@@ -4,7 +4,7 @@
  */
 import type { RabRebarKind, RabSiteModel } from '@/types/rab';
 import { GROUND, type Item3, type P3 } from './rab3d';
-import { barLayout, coverAt, rebarLengths, rebarPieces, rebarSpec, stairRebar, topianRebar, type RebarPiece, type RebarSpan } from './rabRebar';
+import { barLayout, coverAt, hookLen, kindLengths, rebarLengths, rebarPieces, rebarSpec, stairRebar, topianRebar, type RebarPiece, type RebarSpan } from './rabRebar';
 import { meshLines } from './rabRebarMat';
 import { tiltAt } from './rab3dGeom';
 import { floorBases } from './rabElevation';
@@ -123,6 +123,7 @@ export function rebar3(site: RabSiteModel, items: Item3[], base: Map<number, num
   const inBeam = (q: P3) => beams.some((it) => { const z = zAtPoint(it, q[0], q[1]); return !!z && q[2] > z[0] && q[2] < z[1] + 0.16; });
   for (const p of rebarPieces(site)) {
     if (!p.a) continue;
+    const L = kindLengths(site, p.kind);
     // Tulangan utama menempel di begel terbesar bila ruasnya memakai diameter berbeda.
     const s = { ...rebarSpec(site, p.kind), begel_d: Math.max(...p.spans.map((q) => q.d)) };
     const r = s.d / 2000;
@@ -202,6 +203,7 @@ export function rebar3(site: RabSiteModel, items: Item3[], base: Map<number, num
     }
     const [a, b] = [p.a, p.b];
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const [e0, e1] = p.ends ?? [0, 0];
     if (len < 0.02) continue;
     const u: V3 = [(b[0] - a[0]) / len, (b[1] - a[1]) / len, 0];
     const v: V3 = [-u[1], u[0], 0];
@@ -227,9 +229,9 @@ export function rebar3(site: RabSiteModel, items: Item3[], base: Map<number, num
     const at = (t: number, x: number, z: number, i = Math.max(0, Math.min(N - 1, Math.floor((t / len) * N)))): P3 => [a[0] + u[0] * t + v[0] * x, a[1] + u[1] * t + v[1] * x, zTop[i] - p.h / 2 + z];
     for (const [x, z] of barLayout(p.kind, s, p.w, p.h, cover)) {
       const d = Math.min(L.hook, p.h - 2 * cover[1]) * (z > 0.001 ? -1 : 1);
-      const run: P3[] = [at(0, x, z + d, 0), at(0, x, z, 0)];
+      const run: P3[] = [at(-e0, x, z + d, 0), at(-e0, x, z, 0)];
       for (let i = 1; i < N; i++) if (Math.abs(zTop[i] - zTop[i - 1]) > 0.005) run.push(at((i * len) / N, x, z, i - 1), at((i * len) / N, x, z, i));
-      run.push(at(len, x, z, N - 1), at(len, x, z + d, N - 1));
+      run.push(at(len + e1, x, z, N - 1), at(len + e1, x, z + d, N - 1));
       line('UTAMA', ...run);
     }
     for (const q of p.spans) stirrups(bars, q.begel, (i) => at(q.from + ((i + 0.5) * q.len) / q.begel, 0, 0), v, UP, p.w, p.h, cover, q.d / 1000, L.begel_hook);
@@ -239,10 +241,11 @@ export function rebar3(site: RabSiteModel, items: Item3[], base: Map<number, num
   const mat = (kind: 'CAKAR' | 'DAK', floor: number, poly: Pt[], holes: Pt[][], u: Pt, zs: [number, number], dz: (x: number, y: number) => number = () => 0) => {
     const s = rebarSpec(site, kind);
     const [r, rb] = [s.d / 2000, s.begel_d / 2000];
+    const hook = hookLen(site, s.d);
     const bars: Rebar3Cage['bars'] = [];
     // Cakar ayam: anyaman bawah menekuk ke atas (mangkok), anyaman atas menekuk ke bawah (penutup), setinggi pelatnya.
     const cup = kind === 'CAKAR';
-    const h = cup ? Math.max(0.03, zs[1] - zs[0] - 2 * L.cover - s.d / 1000) : Math.min(L.hook, zs[1] - zs[0] - 2 * L.cover);
+    const h = cup ? Math.max(0.03, zs[1] - zs[0] - 2 * L.cover - s.d / 1000) : Math.min(hook, zs[1] - zs[0] - 2 * L.cover);
     for (let i = 0; i < Math.max(1, Math.min(2, s.n)); i++) {
       const up = i === 1;
       const e = up ? -1 : 1;
@@ -254,8 +257,8 @@ export function rebar3(site: RabSiteModel, items: Item3[], base: Map<number, num
           const [a, b]: Pt[] = [a0, b0].map(([x, y]): Pt => [x - dir[1] * o, y + dir[0] * o]);
           const P = (q: Pt, k = 0): P3 => [q[0], q[1], zz + dz(q[0], q[1]) + k * e];
           if (h > 0.01) bars.push({ type, a: P(a, h), b: P(a), r: rr }, { type, a: P(b), b: P(b, h), r: rr });
-          if (cup && L.hook > 0) {
-            const k = Math.min(L.hook, 0.4 * Math.hypot(b[0] - a[0], b[1] - a[1]));
+          if (cup && hook > 0) {
+            const k = Math.min(hook, 0.4 * Math.hypot(b[0] - a[0], b[1] - a[1]));
             bars.push({ type, a: P(a, h), b: P([a[0] + dir[0] * k, a[1] + dir[1] * k], h), r: rr }, { type, a: P(b, h), b: P([b[0] - dir[0] * k, b[1] - dir[1] * k], h), r: rr });
           }
           bars.push({ type, a: P(a), b: P(b), r: rr });

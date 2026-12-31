@@ -12,7 +12,7 @@
  *   antar kolom, dan jarak begel tiap ruas bisa dilepas dari pengaturan universal (`RabRebar.own`).
  * - Cakar ayam, tangga, dak & topian: tulangan utama + tulangan bagi; tiap anak tangga ditambah tulangan siku (lihat rabRebarMat).
  */
-import type { RabColJoin, RabRebar, RabRebarKind, RabRebarMatKind, RabRebarSpec, RabSiteModel, RabStair } from '@/types/rab';
+import type { RabColJoin, RabHookStd, RabRebar, RabRebarKind, RabRebarMatKind, RabRebarSpec, RabSiteModel, RabStair } from '@/types/rab';
 import { calcView, rawView } from './rabAreaRoom';
 import { landFrame } from './rabPlotFrame';
 import { areaColumnPoints, areaStructTotals } from './rabAreaStruct';
@@ -52,7 +52,7 @@ export const BAR_DIAS = [6, 8, 10, 12, 13, 16, 19, 22];
 /** Sambungan lewatan untuk tulangan yang lebih panjang dari satu batang: 40 × diameter. */
 const LAP_D = 40;
 
-export type RebarLengths = Required<Omit<RabRebar, 'spec' | 'own' | 'own_d' | 'begel_uni' | 'col_join' | 'kp_stek'>>;
+export type RebarLengths = Required<Omit<RabRebar, 'spec' | 'own' | 'own_d' | 'begel_uni' | 'col_join' | 'kp_stek' | 'hook_std' | 'begel_std'>>;
 export const REBAR_LEN_DEFAULT: RebarLengths = { hook: 0.05, anchor: 0.3, stek: 0.5, stek_roof: 0.2, kp_beam: 0.3, kp_out: 0.5, begel_hook: 0.05, cover: 0.025 };
 export const REBAR_SPEC_DEFAULT: Record<RabRebarKind, RabRebarSpec> = {
   K1: { n: 8, d: 12, begel_d: 8, begel_s: 0.15 },
@@ -79,8 +79,37 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
 export function rebarLengths(site: RabSiteModel): RebarLengths {
-  const { spec: _spec, own: _own, own_d: _ownD, begel_uni: _uni, col_join: _join, kp_stek: _old, ...own } = site.structure?.rebar || {};
+  const { spec: _spec, own: _own, own_d: _ownD, begel_uni: _uni, col_join: _join, kp_stek: _old, hook_std: _hook, begel_std: _begel, ...own } = site.structure?.rebar || {};
   return { ...REBAR_LEN_DEFAULT, ...own };
+}
+/** Pilihan panjang hak SNI 2847:2019 (Tabel 25.3.1 & 25.3.2): `m` dari diameter besi (mm). */
+export const HOOK_STD: Record<RabHookStd, { label: string; m: (d: number) => number }> = {
+  SNI90: { label: 'SNI kait 90°: 12 × diameter', m: (d) => (12 * d) / 1000 },
+  SNI180: { label: 'SNI kait 180°: 4 × diameter, min. 6,5 cm', m: (d) => Math.max((4 * d) / 1000, 0.065) },
+  SNI135: { label: 'SNI kait 135°: 6 × diameter, min. 7,5 cm', m: (d) => Math.max((6 * d) / 1000, 0.075) },
+};
+/** Hak ujung satu batang berdiameter `d` mm (m). */
+export const hookLen = (site: RabSiteModel, d: number): number => {
+  const std = site.structure?.rebar?.hook_std;
+  return std && HOOK_STD[std] ? r3(HOOK_STD[std].m(d)) : rebarLengths(site).hook;
+};
+/** Hak begel berdiameter `d` mm (m). */
+export const begelHookLen = (site: RabSiteModel, d: number): number => {
+  const std = site.structure?.rebar?.begel_std;
+  return std && HOOK_STD[std] ? r3(HOOK_STD[std].m(d)) : rebarLengths(site).begel_hook;
+};
+/** Panjang-panjang untuk satu jenis elemen: haknya sudah mengikuti diameter besi & begel jenis itu. */
+export function kindLengths(site: RabSiteModel, k: RabRebarKind): RebarLengths {
+  const s = rebarSpec(site, k);
+  return { ...rebarLengths(site), hook: hookLen(site, s.d), begel_hook: begelHookLen(site, s.begel_d) };
+}
+/** `std` kosong = memakai angka cm (bawaan 5 cm atau isian sendiri). */
+export function setHookStd(site: RabSiteModel, k: 'hook' | 'begel_hook', std: RabHookStd | undefined): RabRebar | undefined {
+  const next: RabRebar = { ...site.structure?.rebar };
+  const at = k === 'hook' ? 'hook_std' : 'begel_std';
+  if (std) next[at] = std;
+  else delete next[at];
+  return clean(next);
 }
 /** Cara pasang besi kolom lantai atas. */
 export const colJoinOf = (site: RabSiteModel): RabColJoin => site.structure?.rebar?.col_join ?? 'DAK';
@@ -208,6 +237,8 @@ export interface RebarPiece {
   top?: number;
   a?: [number, number];
   b?: [number, number];
+  /** Balok: tulangan utama melewati ujung a & b sejauh ini, sampai sisi luar balok penumpunya dikurangi selimut (m). */
+  ends?: [number, number];
 }
 
 const total = (p: RebarPart[]) => r3(p.reduce((s, x) => s + x.m, 0));
@@ -234,7 +265,7 @@ type ColBar = Pick<RebarPiece, 'parts' | 'len' | 'stek' | 'bury' | 'sink' | 'beg
 
 /** Rincian panjang tulangan satu kolom. */
 export function columnBarParts(site: RabSiteModel, c: Col, x: ColCtx): ColBar {
-  const L = rebarLengths(site);
+  const L = kindLengths(site, c.kind);
   const inBeam = colJoinOf(site) === 'BALOK';
   const parts: RebarPart[] = [{ label: 'Hak', m: L.hook }];
   const put = (label: string, m: number) => {
@@ -352,6 +383,38 @@ function mergeSegs(list: Seg[]): Seg[] {
   return out;
 }
 
+interface Seat {
+  /** Dari muka dalam balok penumpu ke ujung balok ini, dan dari ujung itu ke besi terluar (sisi luar − selimut). */
+  near: number;
+  out: number;
+}
+/** Balok melintang yang menumpu satu ujung `s`. Ujungnya boleh di as atau di muka balok penumpu; null = tanpa penumpu. */
+function seatIn(s: Seg, end: 'a' | 'b', all: Seg[], cover: (k: RabRebarKind) => number): Seat | null {
+  const [p, q] = end === 'a' ? [s.a, s.b] : [s.b, s.a];
+  const len = Math.hypot(p[0] - q[0], p[1] - q[1]);
+  if (len < 0.02) return null;
+  const [ux, uy] = [(p[0] - q[0]) / len, (p[1] - q[1]) / len];
+  let best: { d: number; seat: Seat } | null = null;
+  for (const h of all) {
+    if (h === s || h.floor !== s.floor || (h.kind === 'SLOOF') !== (s.kind === 'SLOOF')) continue;
+    const hl = Math.hypot(h.b[0] - h.a[0], h.b[1] - h.a[1]);
+    if (hl < 0.02) continue;
+    const [vx, vy] = [(h.b[0] - h.a[0]) / hl, (h.b[1] - h.a[1]) / hl];
+    // Sudut pertemuan minimal 30°.
+    const sin = Math.abs(ux * vy - uy * vx);
+    if (sin < 0.5) continue;
+    const [dx, dy] = [p[0] - h.a[0], p[1] - h.a[1]];
+    const t = dx * vx + dy * vy;
+    if (t < -s.w / 2 - 0.03 || t > hl + s.w / 2 + 0.03) continue;
+    // Jarak ujung dari as penumpu, positif = sudah melewati asnya.
+    const n = (ux * -vy + uy * vx > 0 ? 1 : -1) * (dx * -vy + dy * vx);
+    if (Math.abs(n) > h.w / 2 + 0.03) continue;
+    const seat = { near: Math.max(0, r3((n + h.w / 2) / sin)), out: Math.max(0, r3((h.w / 2 - n) / sin - cover(h.kind))) };
+    if (seat.near < len / 2 && (!best || Math.abs(n) < best.d - 1e-6)) best = { d: Math.abs(n), seat };
+  }
+  return best && best.seat;
+}
+
 /** Ruas begel terpendek (m). */
 const SPAN_MIN = 0.3;
 const cmKey = (p: [number, number]) => p.map((v) => Math.round(v * 100)).join(',');
@@ -368,6 +431,8 @@ export function rebarPieces(full: RabSiteModel): RebarPiece[] {
   const site = calcView(full);
   const st = structureOf(site);
   const L = rebarLengths(site);
+  const lens = new Map<RabRebarKind, RebarLengths>();
+  const LK = (k: RabRebarKind) => lens.get(k) ?? lens.set(k, kindLengths(site, k)).get(k)!;
   const pos = layoutSite(site);
   const floors = floorsOf(site);
   const out: RebarPiece[] = [];
@@ -386,7 +451,7 @@ export function rebarPieces(full: RabSiteModel): RebarPiece[] {
       const gap = own[key] ?? s.begel_s;
       return { key, a: q, ...(r ? { b: r } : {}), from: ts[i], len, s: gap, own: own[key] != null, d: ownD[key] ?? s.begel_d, own_d: ownD[key] != null, begel: Math.ceil(len / Math.max(0.02, gap) - 1e-6) };
     });
-    out.push({ count: 1, ...p, len: r3(p.len), bar: total(p.parts), spans, begel: spans.reduce((n, x) => n + x.begel, 0), begel_len: begelLen(p.w, p.h, L, coverAt(site, p.kind, p.w, p.h)) });
+    out.push({ count: 1, ...p, len: r3(p.len), bar: total(p.parts), spans, begel: spans.reduce((n, x) => n + x.begel, 0), begel_len: begelLen(p.w, p.h, LK(p.kind), coverAt(site, p.kind, p.w, p.h)) });
   };
 
   /** Beton di bawah lantai `f`: sloof di lantai terbawah, selain itu balok & dak lantai di bawahnya. */
@@ -416,7 +481,7 @@ export function rebarPieces(full: RabSiteModel): RebarPiece[] {
   });
   for (const c of areaColumnPoints(site)) {
     const ground = c.floor === floors[0];
-    add({ kind: 'K1', floor: c.floor, w: st.col_size, h: Number(st.col_l) || st.col_size, len: c.h, parts: [{ label: 'Hak', m: L.hook }, ...(ground ? [{ label: 'Anchorage', m: L.anchor }] : []), { label: 'Tinggi kolom area', m: c.h }], a: c.p });
+    add({ kind: 'K1', floor: c.floor, w: st.col_size, h: Number(st.col_l) || st.col_size, len: c.h, parts: [{ label: 'Hak', m: LK('K1').hook }, ...(ground ? [{ label: 'Anchorage', m: L.anchor }] : []), { label: 'Tinggi kolom area', m: c.h }], a: c.p });
   }
 
   // Sloof & balok struktur.
@@ -440,7 +505,7 @@ export function rebarPieces(full: RabSiteModel): RebarPiece[] {
   // Balok lantai N berada di puncak lantai N − 1, sama dengan balok otomatis.
   for (const b of countedBeams(site)) segs.push({ kind: b.kind, slab: true, floor: beamTopFloor(b, floors.length < 2), w: Number(b.w) > 0 ? Number(b.w) : manualBeamW(site, b.kind), h: Number(b.h) > 0 ? Number(b.h) : manualBeamH(site, b.kind), a: [b.x1, b.y1], b: [b.x2, b.y2] });
   // Ring dinding parapet & dinding kuda-kuda memakai isi besi Ring Balok; kolomnya kolom praktis.
-  const smallCol = (floor: number, p: [number, number], h: number, w: number, bury = hostAt(floor, p[0], p[1]).beam) => add({ kind: 'KP', floor, w, h: w, len: h, parts: [{ label: 'Hak', m: L.hook }, { label: 'Tinggi dinding', m: r3(h) }], ...stekOf(L, bury, h), a: p });
+  const smallCol = (floor: number, p: [number, number], h: number, w: number, bury = hostAt(floor, p[0], p[1]).beam) => add({ kind: 'KP', floor, w, h: w, len: h, parts: [{ label: 'Hak', m: LK('KP').hook }, { label: 'Tinggi dinding', m: r3(h) }], ...stekOf(LK('KP'), bury, h), a: p });
   for (const fr of parapetFrames(site, pos, parapetSkip(site, pos))) {
     for (const g of fr.ring) segs.push({ kind: 'RING', floor: fr.floor, w: fr.ringW, h: g.rh, a: g.A, b: g.B });
     for (const k of fr.kp) smallCol(fr.floor, k.p, k.h, fr.kpW);
@@ -485,12 +550,21 @@ export function rebarPieces(full: RabSiteModel): RebarPiece[] {
   for (const c of LF.cols) {
     const below = r3(e0 - groundAt(full, c.p[0], c.p[1]));
     if (c.kind === 'KP') smallCol(floors[0], c.p, c.h, c.w, st.sloof_h);
-    else add({ kind: 'K1', floor: floors[0], w: c.w, h: c.l, len: c.h, sink: below, begel_from: below, top: r3(c.h - below), parts: [{ label: 'Hak', m: L.hook }, { label: 'Anchorage', m: L.anchor }, { label: 'Tinggi kolom tanah', m: c.h }], a: c.p });
+    else add({ kind: 'K1', floor: floors[0], w: c.w, h: c.l, len: c.h, sink: below, begel_from: below, top: r3(c.h - below), parts: [{ label: 'Hak', m: LK('K1').hook }, { label: 'Anchorage', m: L.anchor }, { label: 'Tinggi kolom tanah', m: c.h }], a: c.p });
   }
   for (const b of LF.beams) free.push({ kind: b.kind, floor: floors[0], w: b.w, h: b.h, a: b.a, b: b.b });
-  for (const s of [...mergeSegs(segs), ...free]) {
+  const joined = mergeSegs(segs);
+  const cover = new Map<RabRebarKind, number>();
+  const coverSide = (k: RabRebarKind) => cover.get(k) ?? cover.set(k, coverOf(site, k)[0]).get(k)!;
+  for (const s of [...joined, ...free]) {
     const len = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]);
-    add({ ...s, len, parts: [{ label: 'Hak', m: L.hook }, { label: 'Panjang balok', m: r3(len) }, { label: 'Hak', m: L.hook }] });
+    const hak: RebarPart = { label: 'Hak', m: LK(s.kind).hook };
+    const [A, B] = joined.includes(s) ? [seatIn(s, 'a', joined, coverSide), seatIn(s, 'b', joined, coverSide)] : [null, null];
+    if (!A && !B) add({ ...s, len, parts: [hak, { label: 'Panjang balok', m: r3(len) }, hak] });
+    else {
+      const seat = (q: Seat | null): RebarPart[] => (q ? [{ label: 'Masuk balok penumpu', m: r3(q.near + q.out) }] : []);
+      add({ ...s, len, ends: [A?.out ?? 0, B?.out ?? 0], parts: [hak, ...seat(A), { label: 'Panjang bersih', m: r3(len - (A?.near ?? 0) - (B?.near ?? 0)) }, ...seat(B), hak] });
+    }
   }
   for (const t of site.stairs || []) {
     if (t.view_only || t.kind === 'TRAP' || (t.floor ?? 1) !== floors[0]) continue;
@@ -498,7 +572,7 @@ export function rebarPieces(full: RabSiteModel): RebarPiece[] {
     if (!q) continue;
     const len = q.p;
     const mid = (i: number, j: number): [number, number] => [(q.poly[i][0] + q.poly[j][0]) / 2, (q.poly[i][1] + q.poly[j][1]) / 2];
-    add({ kind: 'SLOOF', floor: floors[0], w: t.sloof_w ?? st.sloof_w, h: t.sloof_h ?? st.sloof_h, len, parts: [{ label: 'Hak', m: L.hook }, { label: 'Panjang sloof tangga', m: r3(len) }, { label: 'Hak', m: L.hook }], a: mid(0, 3), b: mid(1, 2) });
+    add({ kind: 'SLOOF', floor: floors[0], w: t.sloof_w ?? st.sloof_w, h: t.sloof_h ?? st.sloof_h, len, parts: [{ label: 'Hak', m: LK('SLOOF').hook }, { label: 'Panjang sloof tangga', m: r3(len) }, { label: 'Hak', m: LK('SLOOF').hook }], a: mid(0, 3), b: mid(1, 2) });
   }
   cache.set(full, out);
   return out;
@@ -518,7 +592,7 @@ export interface MatPiece {
 export function stairRebar(site: RabSiteModel, t: RabStair): MatBar[] {
   if (t.view_only) return [];
   const L = rebarLengths(site);
-  return stairBars(t, floorToFloor(site, t.floor ?? 1, Number(t.height) || 3), rebarSpec(site, 'TANGGA'), rebarSpec(site, 'ANAK'), L.cover, L.begel_hook);
+  return stairBars(t, floorToFloor(site, t.floor ?? 1, Number(t.height) || 3), rebarSpec(site, 'TANGGA'), rebarSpec(site, 'ANAK'), L.cover, kindLengths(site, 'ANAK').begel_hook);
 }
 
 export interface TopianRebar {
@@ -534,7 +608,7 @@ export interface TopianRebar {
 /** Besi topian & pelat datar kantilever: ditambatkan ke balok gantung (pelat bawah: ke balok ambang). */
 export function topianRebar(site: RabSiteModel): TopianRebar[] {
   const pos = layoutSite(site);
-  const L = rebarLengths(site);
+  const L = kindLengths(site, 'TOPIAN');
   const s = rebarSpec(site, 'TOPIAN');
   const beam = rebarSpec(site, 'GANTUNG');
   const [cs, cb] = coverOf(site, 'GANTUNG').map((c) => c + beam.begel_d / 1000);
@@ -578,7 +652,7 @@ export function matPieces(full: RabSiteModel): MatPiece[] {
   const S = (k: RabRebarMatKind) => rebarSpec(site, k);
   const pair = (k: RabRebarMatKind, main: { len: number; n: number }[], sec: { len: number; n: number }[]): MatPiece['bars'] => {
     const s = S(k);
-    const of = (role: MatBar['role'], d: number, ulir: boolean, l: { len: number; n: number }[]) => l.filter((x) => x.len > 0 && x.n > 0).map((x) => ({ role, d, ulir, len: r3(x.len + 2 * L.hook), n: x.n * s.n }));
+    const of = (role: MatBar['role'], d: number, ulir: boolean, l: { len: number; n: number }[]) => l.filter((x) => x.len > 0 && x.n > 0).map((x) => ({ role, d, ulir, len: r3(x.len + 2 * hookLen(site, d)), n: x.n * s.n }));
     return [...of('UTAMA', s.d, !!s.ulir, main), ...of('BAGI', s.begel_d, false, sec)];
   };
   // Cakar ayam: satu di bawah tiap kolom induk yang bertanam.
@@ -594,7 +668,7 @@ export function matPieces(full: RabSiteModel): MatPiece[] {
   }
   for (const t of site.stairs || []) {
     const bars = stairRebar(site, t);
-    if (bars.length) out.push({ kind: 'TANGGA', floor: t.floor ?? 1, count: 1, m2: 0, bars: bars.map((b) => ({ role: b.role, d: b.d, ulir: b.ulir, len: r3(barLen(b) + (b.hook ? 2 * L.hook : 0)), n: 1 })) });
+    if (bars.length) out.push({ kind: 'TANGGA', floor: t.floor ?? 1, count: 1, m2: 0, bars: bars.map((b) => ({ role: b.role, d: b.d, ulir: b.ulir, len: r3(barLen(b) + (b.hook ? 2 * hookLen(site, b.d) : 0)), n: 1 })) });
   }
   // Dak: luas sama dengan baris beton dak; potongan sepanjang bentang tiap ruangan.
   const slabs = new Map(structureSummary(full).floors.map((x) => [x.floor, x.slab_area]));
@@ -876,6 +950,8 @@ export function setBegelSize(site: RabSiteModel, k: RabRebarKind, w: number, h: 
 }
 export function setRebarLen(site: RabSiteModel, k: keyof RebarLengths, v: number): RabRebar | undefined {
   const next: RabRebar = { ...site.structure?.rebar, [k]: v };
+  if (k === 'hook') delete next.hook_std;
+  if (k === 'begel_hook') delete next.begel_std;
   if (v === REBAR_LEN_DEFAULT[k]) delete next[k];
   return clean(next);
 }

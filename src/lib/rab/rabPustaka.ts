@@ -500,9 +500,9 @@ export const PUSTAKA: Pustaka[] = [
       go: { tab: 'struct', find: 'Besi Tulangan' }, kw: 'pembesian rebar tulangan', rel: ['hitung-besi', 'begel'],
     }],
     ['hitung-besi', 'Rumus berat besi dan begel', 'Cara sistem menghitung kilogram dan jumlah batang.', {
-      calc: ['Berat (kg/m) = d² ÷ 162, dengan d dalam mm', 'Contoh Ø12: 12² ÷ 162 = 0,889 kg/m, atau 10,67 kg per batang 12 m', 'Sambungan lewatan = 40 × diameter', 'Jumlah begel = panjang ruas ÷ jarak, dibulatkan ke atas', 'Panjang begel = 2 × ((lebar − 2 × selimut) + (tinggi − 2 × selimut)) + 2 × kait 5 cm'],
-      num: [['Panjang batang', '12 m'], ['Selimut beton', '2,5 cm'], ['Selimut KP dan balok gantung', '1 cm'], ['Penjangkaran', '30 cm'], ['Stek', '50 cm']],
-      logic: ['Begel dihitung per ruas antar kolom, bukan dari panjang total.'], kw: 'kg berat sengkang 162 lonjor', rel: ['besi'],
+      calc: ['Berat (kg/m) = d² ÷ 162, dengan d dalam mm', 'Contoh Ø12: 12² ÷ 162 = 0,889 kg/m, atau 10,67 kg per batang 12 m', 'Panjang 1 batang balok = jarak bersih antar balok penumpu + masuk ke tiap balok penumpu (lebarnya − selimut) + hak di kedua ujung', 'Contoh jarak bersih 4 m, balok penumpu 15 cm, selimut 2,5 cm, hak 5 cm: 400 + 12,5 + 12,5 + 5 + 5 = 435 cm', 'Sambungan lewatan = 40 × diameter', 'Jumlah begel = panjang ruas ÷ jarak, dibulatkan ke atas', 'Panjang begel = 2 × ((lebar − 2 × selimut) + (tinggi − 2 × selimut)) + 2 × hak begel'],
+      num: [['Panjang batang', '12 m'], ['Hak bawaan', '5 cm'], ['Selimut beton', '2,5 cm'], ['Selimut KP dan balok gantung', '1 cm'], ['Penjangkaran', '30 cm'], ['Stek', '50 cm']],
+      logic: ['Begel dihitung per ruas antar kolom, bukan dari panjang total.', 'Besi balok masuk sampai sisi luar balok yang menumpunya. Ujung tanpa balok penumpu berhenti di ujung baloknya.', 'Panjang hak dipilih di *Besi Tulangan*, *Hak (kait) besi*: 5 cm, isi sendiri, atau rumus SNI 2847:2019 menurut diameter besi.'], kw: 'kg berat sengkang 162 lonjor hak kait hook panjang batang', rel: ['besi'],
     }],
     ['begel', 'Ukuran Begel Universal', 'Menyamakan diameter besi begel di semua kolom dan balok.', {
       logic: ['Jarak begel tetap bisa berbeda per titik.', 'Tiap jenis atau tiap titik bisa diputus lalu disambungkan lagi.', 'Pelat tidak ikut: cakar ayam, dak, dan tangga.', 'Pengaturan per titik hilang bila dindingnya digeser.'],
@@ -513,8 +513,8 @@ export const PUSTAKA: Pustaka[] = [
       go: { tab: 'struct', find: 'Besi Tulangan' }, kw: 'stek anchorage sambungan', rel: ['besi'],
     }],
     ['semen', 'Mutu beton dan sak semen', 'Kebutuhan semen untuk seluruh cor struktur.', {
-      logic: ['Koefisien mengikuti SNI 7394:2008.', 'Belum termasuk cadangan.'], num: [['Mutu bawaan', 'K-225, 371 kg semen per m³'], ['Pilihan mutu', 'K-175 sampai K-300'], ['Isi sak', '50 atau 40 kg']],
-      calc: ['Sak = volume beton × kg semen per m³ ÷ isi sak, dibulatkan ke atas', 'Contoh 10 m³ K-225: 10 × 371 ÷ 50 = 75 sak'], go: { tab: 'struct' }, kw: 'cor beton k225 zak', rel: ['ukuran-struktur'],
+      logic: ['Koefisien mengikuti SNI 7394:2008.', 'Dak bisa memakai mutu sendiri lewat *Mutu beton dak*.', 'Mutu di bawah K-200 diberi peringatan, karena di bawah mutu minimal beton struktur.', 'Belum termasuk cadangan.'], num: [['Mutu bawaan', 'K-225, 371 kg semen per m³'], ['Pilihan mutu', 'K-100 sampai K-300'], ['Isi sak', '50 atau 40 kg']],
+      calc: ['Sak = volume beton × kg semen per m³ ÷ isi sak, dibulatkan ke atas', 'Contoh 10 m³ K-225: 10 × 371 ÷ 50 = 75 sak'], go: { tab: 'struct' }, kw: 'cor beton k100 k125 k150 k175 k225 zak dak', rel: ['ukuran-struktur'],
     }],
   ]),
 

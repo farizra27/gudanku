@@ -4,8 +4,8 @@
 import { floorName } from '@/lib/rab/rabFloors';
 import React, { useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
-import type { RabColJoin, RabRebar, RabRebarKind, RabRebarSpec, RabSiteModel, RabStructure } from '@/types/rab';
-import { BAR_DIAS, BAR_STOCK, REBAR_KINDS, REBAR_LABEL, REBAR_MIN_N, SIKU_N, barName, begelRange, begelSize, begelUni, colJoinOf, columnBarGroups, coverOf, isColKind, rebarLengths, rebarSpec, rebarSummary, setBegelSize, setColJoin, setRebarLen, setRebarSpec, setSpanGap, rebarPieces, kindText, type Cover, type RebarLengths } from '@/lib/rab/rabRebar';
+import type { RabColJoin, RabHookStd, RabRebar, RabRebarKind, RabRebarSpec, RabSiteModel, RabStructure } from '@/types/rab';
+import { BAR_DIAS, BAR_STOCK, REBAR_KINDS, REBAR_LABEL, REBAR_MIN_N, SIKU_N, barName, begelRange, begelSize, begelUni, colJoinOf, columnBarGroups, coverOf, isColKind, HOOK_STD, kindLengths, REBAR_LEN_DEFAULT, rebarLengths, setHookStd, rebarSpec, rebarSummary, setBegelSize, setColJoin, setRebarLen, setRebarSpec, setSpanGap, rebarPieces, kindText, type Cover, type RebarLengths } from '@/lib/rab/rabRebar';
 import { begelByFloor } from '@/lib/rab/rabRebarInfo';
 import { isMat, uLap } from '@/lib/rab/rabRebarMat';
 import { TOPIAN_T } from '@/lib/rab/rabTopian';
@@ -24,19 +24,79 @@ const lbl = 'flex min-w-0 flex-col gap-1 text-[0.6875rem] font-semibold text-sla
 const cm = (m: number) => Math.round(m * 1000) / 10;
 
 const LENS: { k: keyof RebarLengths; label: string; min?: number; max: number; join?: RabColJoin }[] = [
-  { k: 'hook', label: 'Hak (hook) ujung tulangan', max: 50 },
   { k: 'anchor', label: 'Anchorage di cakar ayam', min: 15, max: 30 },
   { k: 'stek', label: 'Stek kolom lantai atas', min: 50, max: 100, join: 'DAK' },
   { k: 'stek_roof', label: 'Tekukan ujung atas kolom teratas', max: 200, join: 'DAK' },
   { k: 'kp_beam', label: 'Kolom praktis masuk ke balok induk', min: 15, max: 30 },
   { k: 'kp_out', label: 'Stek kolom praktis di atas balok', min: 50, max: 60 },
-  { k: 'begel_hook', label: 'Hak begel', max: 20 },
   { k: 'cover', label: 'Selimut beton', max: 10 },
 ];
 const JOINS: { v: RabColJoin; label: string; hint: string }[] = [
   { v: 'BALOK', label: 'Ditanam di balok induk', hint: 'Besi kolom bawah berhenti di balok induk. Besi kolom lantai atas mulai dari dalam balok itu, tanpa stek.' },
   { v: 'DAK', label: 'Dipasang di atas dak', hint: 'Besi kolom bawah menembus dak sebagai stek. Besi kolom lantai atas berdiri di atas dak, disambung ke stek itu.' },
 ];
+
+/** Pilihan panjang hak: 5 cm, isian sendiri, atau rumus SNI menurut diameter besi. */
+const HOOKS: { k: 'hook' | 'begel_hook'; std: 'hook_std' | 'begel_std'; label: string; max: number; opts: RabHookStd[] }[] = [
+  { k: 'hook', std: 'hook_std', label: 'Hak ujung tulangan', max: 50, opts: ['SNI90', 'SNI180'] },
+  { k: 'begel_hook', std: 'begel_std', label: 'Hak begel', max: 20, opts: ['SNI135'] },
+];
+function HookCard({ site, readOnly, onSave }: { site: RabSiteModel; readOnly: boolean; onSave: (r: RabRebar | undefined) => void }) {
+  const L = rebarLengths(site);
+  /** Baru memilih "Isi sendiri" sementara angkanya masih 5 cm. */
+  const [typing, setTyping] = useState<Record<string, boolean>>({});
+  const kinds = REBAR_KINDS.map((k) => ({ s: rebarSpec(site, k), mat: isMat(k) }));
+  return (
+    <div className="rounded-card border border-slate-200 bg-white px-3 py-2 shadow-sm" data-testid="rebar-hooks">
+      <h5 className="text-sm font-semibold text-slate-900">Hak (kait) besi</h5>
+      <p className="text-xs text-slate-500">Panjang tekukan di tiap ujung besi. Umumnya kontraktor memakai 5 cm.</p>
+      <div className="mt-2 flex flex-col gap-3">
+        {HOOKS.map(({ k, std, label, max, opts }) => {
+          const cur = site.structure?.rebar?.[std];
+          const own = !cur && (typing[k] || Math.abs(L[k] - REBAR_LEN_DEFAULT[k]) > 1e-6);
+          const ds = [...new Set(kinds.flatMap(({ s, mat }) => (k === 'hook' ? [s.d] : mat ? [] : [s.begel_d])))].sort((a, b) => a - b);
+          return (
+            <div key={k} className="flex flex-col gap-1">
+              <div className="flex items-end gap-2">
+                <label className={`${lbl} flex-1`}>
+                  {label}
+                  <select
+                    className={`${field} !text-left`}
+                    disabled={readOnly}
+                    value={cur ?? (own ? 'OWN' : 'STD')}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setTyping((q) => ({ ...q, [k]: v === 'OWN' }));
+                      if (v === 'STD') onSave(setRebarLen(site, k, REBAR_LEN_DEFAULT[k]));
+                      else if (v !== 'OWN') onSave(setHookStd(site, k, v as RabHookStd));
+                      else if (cur) onSave(setHookStd(site, k, undefined));
+                    }}
+                    data-testid={`rebar-hook-${k}`}
+                  >
+                    <option value="STD">5 cm (umum di lapangan)</option>
+                    <option value="OWN">Isi sendiri</option>
+                    {opts.map((o) => (
+                      <option key={o} value={o}>
+                        {HOOK_STD[o].label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {own && (
+                  <label className={`${lbl} w-20 shrink-0`}>
+                    cm
+                    <DraftNumber className={field} decimals={1} disabled={readOnly} value={cm(L[k])} onCommit={(v) => v >= 0 && v <= max && onSave(setRebarLen(site, k, v / 100))} aria-label={`${label} (cm)`} data-testid={`rebar-len-${k}`} />
+                  </label>
+                )}
+              </div>
+              {cur && <p className="text-[0.6875rem] tabular-nums text-slate-500">{ds.map((d) => `Ø${d} = ${fmt(cm(HOOK_STD[cur].m(d)))} cm`).join(' · ')}</p>}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 /** Ukuran penampang proyek (m): lebar × tinggi. */
 function sectionSize(site: RabSiteModel, k: RabRebarKind): { w: number; h: number } {
@@ -326,8 +386,10 @@ export function RebarSection({ site, readOnly, onChange }: { site: RabSiteModel;
         <p className="mt-2 text-xs text-slate-500">{JOINS.find((q) => q.v === join)!.hint}</p>
       </fieldset>
 
+      <HookCard site={site} readOnly={readOnly} onSave={save} />
+
       <details className="rounded-card border border-slate-200 bg-white px-3 py-2 shadow-sm" data-testid="rebar-lens">
-        <summary className="cursor-pointer text-sm font-semibold text-slate-900">Hak, anchorage & stek (cm)</summary>
+        <summary className="cursor-pointer text-sm font-semibold text-slate-900">Anchorage, stek & selimut (cm)</summary>
         <div className="mt-2 grid grid-cols-2 items-end gap-2">
           {LENS.filter((q) => !q.join || q.join === join).map(({ k, label, min = 0, max }) => (
             <label key={k} className={lbl}>
@@ -356,7 +418,7 @@ export function RebarSection({ site, readOnly, onChange }: { site: RabSiteModel;
                 <div className="text-slate-500">{g.parts.map((p) => `${p.label} ${fmt(cm(p.m))}`).join(' + ')} cm</div>
                 {g.stek ? (
                   <div className="text-slate-500">
-                    Stek terpisah {fmt(cm(g.stek))} cm: hak {fmt(cm(L.hook))} + tertanam {fmt(cm(g.bury ?? 0))} + menonjol {fmt(cm(g.stek - L.hook - (g.bury ?? 0)))}
+                    Stek terpisah {fmt(cm(g.stek))} cm: hak {fmt(cm(kindLengths(site, g.kind).hook))} + tertanam {fmt(cm(g.bury ?? 0))} + menonjol {fmt(cm(g.stek - kindLengths(site, g.kind).hook - (g.bury ?? 0)))}
                   </div>
                 ) : null}
               </li>

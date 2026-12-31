@@ -2039,6 +2039,8 @@ export interface RabSiteModel {
 export interface RabStructure {
   /** Mutu beton (mis. "K-225") dan isi 1 sak semen (kg) untuk hitungan sak semen cor. */
   con_grade?: string;
+  /** Mutu beton dak saja. Kosong = sama dengan `con_grade`. */
+  con_grade_dak?: string;
   sack_kg?: number;
   /** Kolom induk (K1): panjang P (m). */
   col_size: number;
@@ -2110,8 +2112,13 @@ export interface RabRebarSpec {
 
 /** Semua panjang dalam meter. */
 export type RabColJoin = 'BALOK' | 'DAK';
+/** Panjang hak menurut SNI 2847:2019, dihitung dari diameter besinya. */
+export type RabHookStd = 'SNI90' | 'SNI180' | 'SNI135';
 export interface RabRebar {
+  /** Hak ujung tulangan (m). Tidak dipakai bila `hook_std` terisi. */
   hook?: number;
+  hook_std?: RabHookStd;
+  begel_std?: RabHookStd;
   anchor?: number;
   stek?: number;
   stek_roof?: number;
