@@ -1,8 +1,8 @@
 'use client';
 
-/** Tahap G: ukuran struktur + hasil hitung dari denah (kolom, cakar ayam, sloof, ring balok, dak). */
+/** Tab Struktur di Ruangan & Ukuran: ukuran bangunan, lalu tab Informasi Struktur (hasil hitung dari denah), Ukuran Struktur, dan Besi Tulangan. */
 import React, { useMemo } from 'react';
-import { Columns3 } from 'lucide-react';
+import { Columns3, TriangleAlert } from 'lucide-react';
 import { fmt } from '@/lib/rab/rabRooms';
 import { buildingDims, structureOf, structureSummary } from '@/lib/rab/rabStructure';
 import { ringDims } from '@/lib/rab/rabElevation';
@@ -13,9 +13,19 @@ import { MiniPlan } from './MiniPlan';
 import { BeamIcon, ColIcon, FootIcon, PracIcon, SlabIcon, SloofIcon } from './QtyIcons';
 import { qtyCap, qtyCard } from './QuantitySection';
 import { StructPlanSection } from './StructPlanSection';
-import { StructTabs } from './StructTabs';
+import { RebarSection } from './RebarSection';
+import { StructureSpecSection } from './StructureSpecSection';
+
+const TABS = [
+  { id: 'info', label: 'Informasi Struktur' },
+  { id: 'size', label: 'Ukuran Struktur' },
+  { id: 'rebar', label: 'Besi Tulangan' },
+] as const;
+type StructTab = (typeof TABS)[number]['id'];
 
 export function StructurePanel({ site, readOnly, onChange, onWallT }: { site: RabSiteModel; readOnly: boolean; onChange: (s: RabStructure) => void; onWallT?: (t: number) => void }) {
+  const [tab, setTab] = React.useState<StructTab>('info');
+  const id = React.useId();
   const st = structureOf(site);
   const sum = useMemo(() => structureSummary(site), [site]);
   const dims = useMemo(() => buildingDims(site), [site]);
@@ -30,6 +40,11 @@ export function StructurePanel({ site, readOnly, onChange, onWallT }: { site: Ra
     { id: 'sloof', label: 'Sloof', main: `${fmt(q.SLOOF.m!)} m'`, sub: [m3(q.SLOOF.m3)], icon: <SloofIcon /> },
     { id: 'dak', label: 'Dak Beton', main: `${fmt(q.DAK.m2!)} m²`, sub: [m3(q.DAK.m3)], icon: <SlabIcon /> },
   ];
+  const changed = sum.floors.reduce((a, f) => a + f.columns.filter((c) => c.suggested).length, 0);
+  const manual = sum.floors.reduce((a, f) => a + f.columns.filter((c) => c.manual_id).length, 0);
+  const sl = (site.sloof_removed?.length || 0) + (site.sloof_added || []).filter((x) => !x.auto_key).length;
+  const bm = (site.beams_removed?.length || 0) + (site.beams_added || []).filter((x) => !x.auto_key).length;
+  const edits = [changed ? `${changed} kolom diubah dari saran sistem` : '', manual ? `${manual} KP manual` : '', sl ? `${sl} segmen sloof diubah` : '', bm ? `${bm} balok/ring diubah atau ditambah` : ''].filter(Boolean);
   const th = 'px-2 py-2 font-semibold first:pl-4 last:pr-4';
   const td = 'px-2 py-2.5 first:pl-4 last:pr-4';
   return (
@@ -66,6 +81,34 @@ export function StructurePanel({ site, readOnly, onChange, onWallT }: { site: Ra
         )}
       </div>
 
+      {edits.length > 0 && (
+        <p className="flex items-start gap-2 rounded-control border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-800" data-testid="structure-edits">
+          <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          <span>Ubahan user di Editor DWG: {edits.join(' · ')}.</span>
+        </p>
+      )}
+
+      <div role="tablist" aria-label="Struktur" className="grid grid-cols-3 gap-0.5 rounded-control border border-slate-200 bg-white p-0.5 shadow-sm" data-testid="structure-tabs">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            id={`${id}-${t.id}`}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            aria-controls={`${id}-panel`}
+            onClick={() => setTab(t.id)}
+            className={`min-h-[44px] rounded-[6px] px-1.5 text-xs font-semibold leading-tight sm:text-sm ${tab === t.id ? 'bg-primary/20 text-slate-900' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`}
+            data-testid={`structure-tab-${t.id}`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${tab}`} className="flex flex-col gap-3">
+      {tab === 'info' && (
+        <>
       <StructPlanSection site={site} />
 
       <div className="grid grid-cols-1 gap-3 min-[340px]:grid-cols-2 lg:grid-cols-3">
@@ -145,30 +188,25 @@ export function StructurePanel({ site, readOnly, onChange, onWallT }: { site: Ra
         </details>
       </div>
       <CementCard site={site} sum={sum} readOnly={readOnly} onChange={onChange} />
-      {(() => {
-        const changed = sum.floors.reduce((a, f) => a + f.columns.filter((c) => c.suggested).length, 0);
-        const manual = sum.floors.reduce((a, f) => a + f.columns.filter((c) => c.manual_id).length, 0);
-        const sl = (site.sloof_removed?.length || 0) + (site.sloof_added || []).filter((x) => !x.auto_key).length;
-        const bm = (site.beams_removed?.length || 0) + (site.beams_added || []).filter((x) => !x.auto_key).length;
-        if (!changed && !manual && !sl && !bm) return null;
-        return (
-          <p className="text-xs text-amber-800" data-testid="structure-edits">
-            Ubahan user di Editor DWG: {[changed ? `${changed} kolom diubah dari saran sistem` : '', manual ? `${manual} KP manual` : '', sl ? `${sl} segmen sloof diubah` : '', bm ? `${bm} balok/ring diubah atau ditambah` : '']
-              .filter(Boolean)
-              .join(' · ')}
-            .
-          </p>
-        );
-      })()}
-      <div className={qtyCard}>
-        <StructTabs
-          site={site}
-          readOnly={readOnly}
-          onChange={(p) => {
-            if (p.structure) onChange(p.structure);
-            if (p.wall_t != null && onWallT) onWallT(p.wall_t);
-          }}
-        />
+        </>
+      )}
+      {tab === 'size' && (
+        <div className={qtyCard}>
+          <StructureSpecSection
+            site={site}
+            readOnly={readOnly}
+            onChange={(p) => {
+              if (p.structure) onChange(p.structure);
+              if (p.wall_t != null && onWallT) onWallT(p.wall_t);
+            }}
+          />
+        </div>
+      )}
+      {tab === 'rebar' && (
+        <div className={qtyCard}>
+          <RebarSection site={site} readOnly={readOnly} onChange={onChange} />
+        </div>
+      )}
       </div>
     </section>
   );
