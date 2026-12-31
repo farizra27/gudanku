@@ -10,7 +10,7 @@ import { useAppData } from '@/context/AppDataContext';
 import { useRabData } from '@/context/RabDataContext';
 import { addBreakdown, setRapMode, type BreakdownInput } from '@/lib/rab/rabStore';
 import { getMaterialPickList, type MaterialPickInfo } from '@/lib/rab/gudangkuRead';
-import { historyFor, learnedPrice, normUnit, seedFor, type CoefLine } from '@/lib/rab/rabCoefficients';
+import { historyFor, learnedPrice, normUnit, seedFor, type CoefLine, type SeedEntry } from '@/lib/rab/rabCoefficients';
 import { normalizeWorkName } from '@/lib/rab/rabCalc';
 import { paintStepOf } from '@/lib/rab/rabPaintCoats';
 import { COST_CATEGORY_LABEL } from '@/lib/rab/rabDefaults';
@@ -53,6 +53,26 @@ function findMaterial(line: CoefLine, mats: MaterialPickInfo[]): { info: Materia
   return null;
 }
 
+/**
+ * Baris gaya RAB lama: bahan & upah rinciannya (pembesian, amplas, alkali) ikut disarankan. Bahan yang sama dijumlahkan.
+ * Rincian yang menambah volume tidak dihitung lagi, karena sudah ada di volume barisnya.
+ */
+function withParts(seed: SeedEntry | null, item: RabWorkItem): Pick<SeedEntry, 'label' | 'lines'> | null {
+  const vol = Number(item.volume) || 0;
+  const more = (item.detail || []).filter((p) => !p.add).flatMap((p) => {
+    const e = seedFor(p.name, p.unit);
+    return e ? [{ e, k: vol > 0 ? p.volume / vol : 0 }] : [];
+  });
+  if (!more.length) return seed;
+  const lines = new Map<string, CoefLine>();
+  for (const { l, k } of [...(seed?.lines || []).map((l) => ({ l, k: 1 })), ...more.flatMap(({ e, k }) => e.lines.map((l) => ({ l, k })))]) {
+    const key = `${l.cat}|${l.name}|${l.unit}`;
+    const was = lines.get(key);
+    lines.set(key, { ...l, coef: (was?.coef || 0) + l.coef * k });
+  }
+  return { label: [seed?.label, ...new Set(more.map((m) => m.e.label))].filter(Boolean).join(' + '), lines: [...lines.values()] };
+}
+
 export function useSaran(item: RabWorkItem, own: RabRapBreakdown[]) {
   const { snapshot } = useAppData();
   const { rab } = useRabData();
@@ -62,8 +82,8 @@ export function useSaran(item: RabWorkItem, own: RabRapBreakdown[]) {
     const ownNames = new Set(own.map((b) => normalizeWorkName(b.item_name)));
     const hist = rab ? historyFor(item, rab.rab_headers, rab.rab_work_items, rab.rab_rap_breakdowns) : null;
     // Update 22 Des: lembar yang sudah punya baris cat alkali → cat dasar tidak dihitung lagi di baris cat dinding.
-    const hasAlkaliRow = !!rab?.rab_work_items.some((i) => i.rab_id === item.rab_id && (i.tab_id || 'main') === (item.tab_id || 'main') && (i.row_type || 'ITEM') === 'ITEM' && paintStepOf(i.work_name) === 'ALKALI');
-    const seed = seedFor(item.work_name, item.unit, { hasAlkaliRow });
+    const hasAlkaliRow = !!rab?.rab_work_items.some((i) => i.rab_id === item.rab_id && (i.tab_id || 'main') === (item.tab_id || 'main') && (i.row_type || 'ITEM') === 'ITEM' && (paintStepOf(i.work_name) === 'ALKALI' || !!i.detail?.some((p) => paintStepOf(p.name) === 'ALKALI')));
+    const seed = withParts(seedFor(item.work_name, item.unit, { hasAlkaliRow }), item);
     const build = (lines: CoefLine[], prefix: string): SaranLine[] =>
       lines.map((l, i) => {
         const found = findMaterial(l, mats);

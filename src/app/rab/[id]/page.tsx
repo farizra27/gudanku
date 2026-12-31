@@ -28,6 +28,7 @@ import {
   FileSpreadsheet,
   Handshake,
   Layers,
+  ListTree,
   Menu,
   MoreVertical,
   PanelLeft,
@@ -87,12 +88,14 @@ const loadRooms = () => import('@/components/rab/RoomsPanel').then((m) => m.Room
 const RoomsPanel = dynamic(loadRooms, { ssr: false, loading: Tunggu });
 const OfferPdfModal = dynamic(() => import('@/components/rab/OfferPdfModal').then((m) => m.OfferPdfModal), { ssr: false });
 const VersionCompareModal = dynamic(() => import('@/components/rab/VersionCompareModal').then((m) => m.VersionCompareModal), { ssr: false });
+const RabDetailPanel = dynamic(() => import('@/components/rab/RabDetailPanel').then((m) => m.RabDetailPanel), { ssr: false, loading: Tunggu });
 const ShoppingTabs = dynamic(() => import('@/components/rab/ShoppingTabs').then((m) => m.ShoppingTabs), { ssr: false, loading: Tunggu });
 
-type Page = 'LEMBAR' | 'RUANGAN' | 'BELANJA' | 'REKAP' | 'BUDGET' | 'ADDENDUM';
+type Page = 'LEMBAR' | 'DETAIL' | 'RUANGAN' | 'BELANJA' | 'REKAP' | 'BUDGET' | 'ADDENDUM';
 const shareCls = 'inline-flex h-10 shrink-0 items-center gap-1.5 rounded-control border-[1.5px] border-slate-200 bg-white px-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 [&>svg]:h-4 [&>svg]:w-4 max-lg:[&>span]:hidden';
 const PAGE_LABEL: Record<Page, string> = {
   LEMBAR: 'Lembar RAB',
+  DETAIL: 'RAB Detail',
   RUANGAN: 'Ruangan & Ukuran',
   BELANJA: 'Menu Belanja',
   REKAP: 'Rekap & Negosiasi',
@@ -415,6 +418,7 @@ export default function RabWorksheetPage() {
                 <>
                   <div role="menu" className="absolute right-0 top-12 z-40 w-[min(20rem,calc(100vw-1.5rem))] overflow-hidden rounded-card border border-slate-200 bg-white py-1 shadow-lg">
                     <MenuItem testid="menu-rap" icon={<Wallet />} label="Modal Internal (RAP)" hint="Harga modal, margin, rincian & saran" active={page === 'LEMBAR' && view === 'RAP'} onClick={() => { setView((v) => (v === 'RAP' ? 'RAB' : 'RAP')); go('LEMBAR'); }} />
+                    <MenuItem testid="menu-detail" icon={<ListTree />} label={PAGE_LABEL.DETAIL} hint="Isi tiap pekerjaan: pembesian, kuda-kuda, parapet, amplas" active={page === 'DETAIL'} onClick={() => go('DETAIL')} />
                     <MenuItem icon={<Workflow />} label="Tampilkan Kolom Fase" hint={unlinked ? `${unlinked} baris belum terhubung ke fase` : 'Fase Gudangku ditebak otomatis'} active={showPhase} onClick={() => { setShowPhase((v) => !v); go('LEMBAR'); }} />
                     <MenuItem icon={<ShoppingCart />} label={PAGE_LABEL.BELANJA} hint="Bahan dari denah, harga, 5 tahap, stok & batas beli" active={page === 'BELANJA'} onClick={() => go('BELANJA')} />
                     <MenuItem icon={<Handshake />} label={PAGE_LABEL.REKAP} hint={rp(totals.grandTotal)} active={page === 'REKAP'} onClick={() => go('REKAP')} />
@@ -636,6 +640,8 @@ export default function RabWorksheetPage() {
       )}
 
       {page === 'RUANGAN' && <RoomsPanel header={header} rows={sheetRows} readOnly={readOnly} projectName={project?.project_name} checkOpen={checkOpen} onCheckOpened={() => setCheckOpen(false)} dwgOpen={dwg === '1'} onDwgExit={dwg === '1' ? () => router.push('/rab/dwg') : undefined} />}
+
+      {page === 'DETAIL' && <RabDetailPanel rabId={header.id} rows={sheetRows} tabs={tabs} totals={totals} readOnly={readOnly} onOpenRow={(it) => { setActiveTab(rowTabId(it)); setQuery(it.work_name); go('LEMBAR'); }} />}
 
       {page === 'BELANJA' && <ShoppingTabs header={header} items={sheetRows} breakdowns={breakdowns} projectName={project?.project_name || header.rab_code} />}
 

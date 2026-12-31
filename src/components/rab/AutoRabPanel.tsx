@@ -12,6 +12,7 @@ import { formatRupiah } from '@/lib/inventoryEngine';
 import { buildAutoRab, makePriceFinder, sectionTotal } from '@/lib/rab/autoRab';
 import { fmt } from '@/lib/rab/rabRooms';
 import { addMissingRows, addPaintPrep, appendDraftSections, applyAutoVolumes, missingPaintPrep, updateRabFromDwg, updateSite } from '@/lib/rab/rabStore';
+import { foldDraft, samePartsText, syncSpec } from '@/lib/rab/rabFold';
 import { syncCoats } from '@/lib/rab/rabPaintCoats';
 import { syncWallName } from '@/lib/rab/rabWallMat';
 import { missingRows } from '@/lib/rab/rabMissing';
@@ -19,7 +20,8 @@ import { panelGone } from '@/lib/rab/rabPanel';
 import { tileSync } from '@/lib/rab/rabFloorTile';
 import { UpdateRabModal } from './UpdateRabModal';
 import { MaterialNeedsPanel } from './MaterialNeedsPanel';
-import type { RabHeader, RabWorkItem } from '@/types/rab';
+import { CompactRows } from './CompactRows';
+import type { RabHeader, RabItemPart, RabWorkItem } from '@/types/rab';
 import { btnPrimary, btnSecondary } from './RabUi';
 import { useMaterialSpecs } from '@/lib/rab/materialSpecs';
 
@@ -29,7 +31,9 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
   const site = header.site;
   const priceOf = useMemo(() => makePriceFinder(rab?.rab_work_masters || [], rab?.rab_work_items || [], header.id), [rab, header.id]);
   const specs = useMaterialSpecs();
-  const sections = useMemo(() => (site ? buildAutoRab(site, priceOf, specs) : []), [site, priceOf, specs]);
+  // Hitungan rinci (untuk bahan) dan bentuk gaya RAB lama yang masuk ke lembar.
+  const raw = useMemo(() => (site ? buildAutoRab(site, priceOf, specs) : []), [site, priceOf, specs]);
+  const sections = useMemo(() => foldDraft(raw, rows.flatMap((r) => r.dwg_source_ref || []), priceOf), [raw, rows, priceOf]);
   const [off, setOff] = useState<Set<string>>(() => new Set());
   const [open, setOpen] = useState(false);
   const [needs, setNeeds] = useState(false);
@@ -45,17 +49,17 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
   const [pick, setPick] = useState(false);
 
   if (!sections.length) return null;
-  const rowState = (ref?: string, volume?: number, name = '') => {
+  const rowState = (ref?: string, volume?: number, name = '', parts?: RabItemPart[]) => {
     const it = ref ? inSheet.get(ref) : undefined;
     if (!it) return null;
-    return { it, outdated: Math.abs(Number(it.volume) - Number(volume)) >= 0.005 || syncCoats(it.work_name, name) != null || syncWallName(it.work_name, name) != null };
+    return { it, outdated: Math.abs(Number(it.volume) - Number(volume)) >= 0.005 || syncCoats(it.work_name, name) != null || syncWallName(it.work_name, name) != null || syncSpec(it, parts) != null || (!!name && !samePartsText(it.detail, parts)) };
   };
   const syncedCount = sections.reduce((a, s) => a + s.rows.filter((r) => rowState(r.ref, r.volume)).length, 0);
   // Batch 22: ukuran keramik baru yang belum ada di lembar & ukuran lama yang tidak dipakai lagi.
   const tiles = tileSync(rows.map((r) => r.dwg_source_ref), sections);
   const gateGone = panelGone(rows.map((r) => r.dwg_source_ref), sections);
   const tileGone = rows.filter((r) => (tiles.gone.has(r.dwg_source_ref || '') || gateGone.has(r.dwg_source_ref || '')) && Number(r.volume) > 0).length;
-  const outdatedCount = sections.reduce((a, s) => a + s.rows.filter((r) => rowState(r.ref, r.volume, r.name)?.outdated).length, 0) + tiles.add.length + tileGone;
+  const outdatedCount = sections.reduce((a, s) => a + s.rows.filter((r) => rowState(r.ref, r.volume, r.name, r.parts)?.outdated).length, 0) + tiles.add.length + tileGone;
   // Pekerjaan denah yang belum ada di lembar; keramik ukuran baru sudah ditangani tileSync.
   const tileAdd = new Set(tiles.add.map((r) => r.ref));
   const missing = inSheet.size
@@ -137,6 +141,8 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
         </div>
       )}
 
+      {!readOnly && <CompactRows rabId={header.id} rows={rows} />}
+
       <div className="flex flex-wrap gap-1.5">
         {sections.map((s) => {
           const on = !off.has(s.key);
@@ -186,7 +192,7 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
         </div>
       </div>
       {needs && site && (
-        <MaterialNeedsPanel site={site} sections={chosen} readOnly={readOnly} onMat={(m) => void run(() => updateSite(activeUser, header.id, { ...site, wall_mat: m }, site))} />
+        <MaterialNeedsPanel site={site} sections={raw.filter((s) => !off.has(s.key))} readOnly={readOnly} onMat={(m) => void run(() => updateSite(activeUser, header.id, { ...site, wall_mat: m }, site))} />
       )}
       {open && (
         <div className="overflow-x-auto rounded-card border border-slate-200">
@@ -215,7 +221,7 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
                         <span className="mr-1 text-slate-400">{i + 1}.</span>
                         {r.name}
                         {(() => {
-                          const st = rowState(r.ref, r.volume, r.name);
+                          const st = rowState(r.ref, r.volume, r.name, r.parts);
                           return st ? (
                             <span
                               className={`ml-2 rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.outdated ? 'bg-amber-100 text-amber-800' : 'bg-emerald-50 text-emerald-800'}`}
@@ -228,6 +234,11 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
                         <div className="text-xs text-slate-500" data-testid="formula-text">
                           Rumus: {r.explain}
                         </div>
+                        {r.parts && (
+                          <div className="text-xs text-slate-500" data-testid="draft-parts">
+                            Sudah termasuk: {r.parts.map((p) => `${p.name.replace(/\s*\(.*$/, '').toLowerCase()} ${fmt(p.volume)} ${p.unit}`).join(' · ')}
+                          </div>
+                        )}
                       </td>
                       <td className="px-2 py-1.5 text-right tabular-nums" title={r.explain}>
                         <span className="inline-flex items-center gap-1">

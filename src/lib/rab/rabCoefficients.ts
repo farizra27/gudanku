@@ -21,7 +21,7 @@ export interface CoefLine {
   match?: string[];
 }
 
-interface SeedEntry {
+export interface SeedEntry {
   label: string;
   /** Semua kelompok harus cocok (tiap kelompok: salah satu kata). */
   when: string[][];
