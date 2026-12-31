@@ -300,9 +300,10 @@ export const PUSTAKA: Pustaka[] = [
       num: [['Tinggi parapet', '1 m']], rab: 'Bata, plester, aci, dan cat dihitung untuk kedua mukanya.', go: ROOMS, kw: 'sekat partisi', rel: ['kolom'],
     }],
     ['bahan-dinding', 'Bahan dinding', 'Memilih hebel, bata merah, atau batako untuk seluruh proyek.', {
+      how: ['Buka tab *Struktur*, *Ukuran Struktur*, lalu gulir ke bagian Dinding.', 'Di kartu *Bahan Dinding*, klik bahan yang dipakai.', 'Tebal dinding di denah diatur di kartu *Tebal Dinding Jadi*, tepat di bawahnya.'],
       num: [['Hebel', '8,75 buah/m², tebal 10 cm'], ['Bata merah', '70 buah/m², tebal 11 cm'], ['Batako', '12,5 buah/m², tebal 10 cm']],
-      logic: ['Lebar balok gantung ikut tebal bahan dinding tanpa plester.'],
-      rab: 'Mengganti bahan menandai baris dinding dengan Cek Harga saat RAB diperbarui.', kw: 'bata ringan batako hebel tebal', rel: ['hitung-dinding'],
+      logic: ['Pasangan ½ bata = satu lapis bata utuh yang ditidurkan memanjang searah dinding. Tebalnya sama dengan lebar satu bata, sekitar 11 cm, yaitu setengah dari panjangnya. Batanya tidak dipotong dua.', 'Pasangan 1 bata tebalnya dua kali lipat, sekitar 22 cm. RaB.Ku menghitung pasangan ½ bata, yang umum untuk rumah tinggal.', 'Tebal dinding jadi = bahan dinding ditambah plester, acian, dan cat di kedua muka. Mengganti bahan tidak mengubah angka itu.', 'Lebar balok gantung ikut tebal bahan dinding tanpa plester.', 'Pilihan yang sama ada di Saran RAB, *Kebutuhan Material*.'],
+      rab: 'Mengganti bahan menandai baris dinding dengan Cek Harga saat RAB diperbarui.', go: { tab: 'struct', find: 'Bahan Dinding' }, kw: 'bata ringan batako hebel tebal setengah bata 1/2 bata satu bata pasangan ganti bahan', rel: ['hitung-dinding', 'ukuran-struktur'],
     }],
     ['bentuk-dinding', 'Tinggi dan bentuk satu dinding', 'Mengubah panjang, tinggi, atau bentuk satu bidang dinding.', {
       how: ['Di 3D, klik ruangan lalu pilih edit dinding dan tarik titiknya. Bisa juga dari Tampak.'],

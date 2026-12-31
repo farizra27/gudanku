@@ -501,7 +501,7 @@ export function FinishingSection(props: FinishingProps) {
             role="tab"
             aria-selected={tab === t.id}
             onClick={() => setTab(t.id)}
-            className={`min-h-[36px] rounded-full border px-3 text-xs font-semibold ${tab === t.id ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}
+            className={`min-h-[36px] rounded-full border px-3 text-xs font-semibold ${tab === t.id ? 'border-transparent tab-on' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}
             data-testid={`fin-tab-${t.id}`}
           >
             {t.label}

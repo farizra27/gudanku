@@ -23,7 +23,7 @@ const TABS = [
 ] as const;
 type StructTab = (typeof TABS)[number]['id'];
 
-export function StructurePanel({ site, readOnly, onChange, onWallT }: { site: RabSiteModel; readOnly: boolean; onChange: (s: RabStructure) => void; onWallT?: (t: number) => void }) {
+export function StructurePanel({ site, readOnly, onChange, onWallT, onWallMat }: { site: RabSiteModel; readOnly: boolean; onChange: (s: RabStructure) => void; onWallT?: (t: number) => void; onWallMat?: (m: RabSiteModel['wall_mat']) => void }) {
   const [tab, setTab] = React.useState<StructTab>('info');
   const id = React.useId();
   const st = structureOf(site);
@@ -98,7 +98,7 @@ export function StructurePanel({ site, readOnly, onChange, onWallT }: { site: Ra
             aria-selected={tab === t.id}
             aria-controls={`${id}-panel`}
             onClick={() => setTab(t.id)}
-            className={`min-h-[44px] rounded-[6px] px-1.5 text-xs font-semibold leading-tight sm:text-sm ${tab === t.id ? 'bg-primary/20 text-slate-900' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`}
+            className={`min-h-[44px] rounded-[6px] px-1.5 text-xs font-semibold leading-tight sm:text-sm ${tab === t.id ? 'tab-on' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`}
             data-testid={`structure-tab-${t.id}`}
           >
             {t.label}
@@ -198,6 +198,7 @@ export function StructurePanel({ site, readOnly, onChange, onWallT }: { site: Ra
             onChange={(p) => {
               if (p.structure) onChange(p.structure);
               if (p.wall_t != null && onWallT) onWallT(p.wall_t);
+              if (p.wall_mat) onWallMat?.(p.wall_mat);
             }}
           />
         </div>

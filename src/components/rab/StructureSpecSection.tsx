@@ -4,7 +4,7 @@
  * DWG Notulen 01 Tahap 5: daftar komponen struktur (P × L × T) dengan Combobox template
  * (pilih dari Master Ukuran Struktur atau ketik manual) + tombol "Simpan sebagai Template".
  */
-import { hangW } from '@/lib/rab/rabWallMat';
+import { hangW, type WallMat } from '@/lib/rab/rabWallMat';
 import React, { useState } from 'react';
 import { BookmarkPlus, Check, ChevronDown, PencilLine } from 'lucide-react';
 import { useClickAway } from '@/components/useClickAway';
@@ -23,13 +23,15 @@ import {
 import type { MasterStructureSize, RabSiteModel, RabStructure } from '@/types/rab';
 import { DraftNumber } from './RabUi';
 import { StructThumb } from './CardThumbs';
+import { WallMatCard } from './WallMatCard';
 import { CardActionRow, CardMenu, useCardActionsBelow } from './CardActions';
 
 /** Kelompok kartu: pondasi, kolom, lalu balok & bidang. */
 const GROUPS: { title: string; ids: string[] }[] = [
   { title: 'Pondasi & Balok Tanah', ids: ['cakar', 'sloof'] },
   { title: 'Kolom & Elemen Vertikal', ids: ['kolom_induk', 'kolom_tanam', 'kolom_praktis'] },
-  { title: 'Balok & Bidang Struktur', ids: ['balok_induk', 'ring_balok', 'balok_anak', 'balok_gantung', 'dak', 'dinding'] },
+  { title: 'Balok & Bidang Struktur', ids: ['balok_induk', 'ring_balok', 'balok_anak', 'balok_gantung', 'dak'] },
+  { title: 'Dinding', ids: ['dinding'] },
 ];
 const rest = SPEC_COMPONENTS.filter((c) => !GROUPS.some((g) => g.ids.includes(c.id)));
 const SPEC_GROUPS = [...GROUPS.map((g) => ({ title: g.title, list: g.ids.flatMap((id) => SPEC_COMPONENTS.filter((c) => c.id === id)) })), ...(rest.length ? [{ title: 'Lainnya', list: rest }] : [])];
@@ -85,7 +87,7 @@ export function StructureSpecSection({
 }: {
   site: RabSiteModel;
   readOnly: boolean;
-  onChange: (patch: { structure?: RabStructure; wall_t?: number }) => void;
+  onChange: (patch: { structure?: RabStructure; wall_t?: number; wall_mat?: WallMat }) => void;
 }) {
   const st = structureOf(site);
   // Lebar balok gantung kosong = ikut tebal bahan dinding.
@@ -175,8 +177,9 @@ export function StructureSpecSection({
         <div key={g.title} className="flex flex-col gap-2" data-testid="spec-group">
           <div className="mt-1 flex items-baseline justify-between gap-2">
             <h4 className="text-xs font-bold uppercase tracking-wide text-slate-900">{g.title}</h4>
-            <span className="shrink-0 text-xs text-slate-500">{g.list.length} elemen</span>
+            <span className="shrink-0 text-xs text-slate-500">{g.list.length + (g.title === 'Dinding' ? 1 : 0)} elemen</span>
           </div>
+      {g.title === 'Dinding' && <WallMatCard site={site} readOnly={readOnly} onPick={(wall_mat) => onChange({ wall_mat })} />}
       {g.list.map((c) => {
         if (!openIds.has(c.id)) {
           const size = sizeText(c);
