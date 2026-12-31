@@ -28,8 +28,8 @@ export function coatsInName(name: string): number | null {
   return v >= 1 && v <= 10 ? v : null;
 }
 export const withCoats = (name: string, n: number) => `${name} (${n} lapis)`;
-/** Uraian tanpa keterangan lapis (untuk mencari harga & riwayat yang mirip). */
-export const stripCoats = (name: string) => name.replace(/\s*\(\s*\d+\s*(?:x\s*)?lapis\s*\)/gi, '');
+/** Uraian tanpa keterangan lapis cat & tanpa keterangan besi "(8 Ø12 · …)" (untuk mencari harga & riwayat yang mirip). */
+export const stripCoats = (name: string) => name.replace(/\s*\(\s*\d+\s*(?:x\s*)?lapis\s*\)/gi, '').replace(/\s*\([^()]*Ø[^()]*\)/g, '');
 
 /**
  * Uraian baris lembar yang disesuaikan dengan jumlah lapis hitungan terbaru; null = sudah sesuai.

@@ -34,6 +34,7 @@ import { calcView } from './rabAreaRoom';
 import { plintRoom, plintSummary } from './rabPlint';
 import { isRooftopRoom } from './rabRooftopIds';
 import { archFieldArea } from './rabArch';
+import { partsText, partsVolume } from './rabFoldParts';
 import { rosterWallArea } from './rabRoster';
 import { cornerGlassArea } from './rabCornerGlass';
 import { gateOnOpenSide, layoutSite, roomPolyOf, sunkHoleArea } from './rabPlan';
@@ -383,7 +384,14 @@ function wallFormulaPart(r: RabRoom, site: RabSiteModel, kind: QtyKind, value: n
  * Volume ⚡ dari denah. Update 10 Des: unit duplikat ber-RAB menambah (m − 1) × volume unit asli.
  * Tanpa duplikat ber-RAB hasilnya sama persis dengan autoVolumeFor1.
  */
-export function autoVolumeFor(item: Pick<RabWorkItem, 'work_name' | 'unit'>, heading: string, site: RabSiteModel | undefined): AutoVolume | null {
+export function autoVolumeFor(item: Pick<RabWorkItem, 'work_name' | 'unit' | 'detail'>, heading: string, site: RabSiteModel | undefined): AutoVolume | null {
+  const a = autoVolumeUnits(item, heading, site);
+  // Baris gaya RAB lama: pecahan kuda-kuda & parapet (rincian) ikut dijumlahkan.
+  const more = partsVolume(item.detail);
+  return a && more > 0 ? { ...a, value: r2(a.value + more), explain: `${a.explain}${partsText(item.detail)}` } : a;
+}
+
+function autoVolumeUnits(item: Pick<RabWorkItem, 'work_name' | 'unit'>, heading: string, site: RabSiteModel | undefined): AutoVolume | null {
   const a = autoVolumeFor1(item, heading, site);
   const m = rabUnitMultiplier(site);
   if (!site || m === 1) return a;

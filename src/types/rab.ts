@@ -2192,6 +2192,18 @@ export interface MasterStructureSize {
   updated_at?: string;
 }
 
+/** 31 Des: rincian yang diringkas ke satu baris RAB (pembesian, amplas & alkali, kuda-kuda, parapet). Tampil di menu RAB Detail. */
+export interface RabItemPart {
+  /** Kunci saran aslinya (dwgRefOf). */
+  ref: string;
+  name: string;
+  unit: string;
+  volume: number;
+  explain?: string | null;
+  /** true = volumenya ikut dijumlahkan ke volume barisnya. */
+  add?: boolean;
+}
+
 export interface RabWorkItem {
   id: string;
   rab_id: string;
@@ -2230,6 +2242,8 @@ export interface RabWorkItem {
   is_volume_updated?: boolean;
   /** QA 11 Des 2026: tab lembar (RabHeader.tabs). Kosong / 'main' = Tab 1. */
   tab_id?: string | null;
+  /** 31 Des: rincian baris gaya RAB lama (lihat rabFold.ts). */
+  detail?: RabItemPart[] | null;
 }
 
 export interface RabRapBreakdown {
