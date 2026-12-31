@@ -1,12 +1,14 @@
 /** Bagian Volume & Belanja: daftar belanja bernomor per tahap, pemeriksaan, dan denah letak bahan tiap pekerjaan (denah + isometri + tabel). */
 import type { RabSiteModel } from '@/types/rab';
 import { buyChecks, buyList, buyNos, noText, STAGES, unitText, type BuyItem, type BuyList } from '@/lib/rab/rabBuyList';
+import { buildModel3, FRAME_COLOR, type Item3, type Kind3, type Model3, type Show3 } from '@/lib/rab/rab3d';
 import { allElec } from '@/lib/rab/rabElec';
-import { floorBases, floorWallH } from '@/lib/rab/rabElevation';
+import { makeOutside } from '@/lib/rab/rabPaint';
+import { floorBases, floorWallH, roomElev } from '@/lib/rab/rabElevation';
 import { floorName, isRooftopFloor } from '@/lib/rab/rabFloors';
 import { roomTile, tileLabel } from '@/lib/rab/rabFloorTile';
 import { FIXTURE_POINT } from '@/lib/rab/rabFurniture';
-import { linePoint, type Pt } from '@/lib/rab/rabGeom';
+import { linePoint, pointInPoly, type Pt } from '@/lib/rab/rabGeom';
 import { allLamps, LAMP_META, lampMountZ } from '@/lib/rab/rabLamp';
 import { drawWallT, floorsOf, layoutSite, placeOpenings } from '@/lib/rab/rabPlan';
 import { netColor, pipeNetOf } from '@/lib/rab/rabPipeNet';
@@ -19,8 +21,9 @@ import type { Rgb, SheetOp } from '@/lib/rab/rabSheetPdf';
 import { columnDims, slabRoomsOn, structureOf } from '@/lib/rab/rabStructure';
 import { calcView } from '@/lib/rab/rabAreaRoom';
 import { structTypes } from '@/lib/rab/rabStructCheck';
+import { isoAt, isoBoxes, isoOps, isoReady, type IsoPart, type IsoReady, type IsoScene } from './workIso';
 import { labelAt, nestedIn, spotsOn } from './workSheetArs';
-import { BAD_C, baseOps, basePlan, beside, boxOf, circleOp, grow, hexRgb, legendFig, line, num2, OK_C, polyOp, tableFigs, text, worldFig, type Fig, type Key, type Row } from './workSheetKit';
+import { BAD_C, baseOps, basePlan, beside, boxOf, circleOp, GAP, grow, hexRgb, legendFig, line, num2, OK_C, polyOp, tableFigs, text, worldFig, type Fig, type Key, type Row } from './workSheetKit';
 
 export interface SheetSize { w: number; h: number }
 type P3 = readonly [number, number, number];
@@ -140,7 +143,7 @@ function jobs(site: RabSiteModel): Job[] {
   const sideOf = (k: (s: string) => boolean) => rooms.flatMap((r) => r.poly.flatMap((a, i) => (k(String(r.r.sides[i])) ? [{ f: r.f, pts: box(a, r.poly[(i + 1) % r.poly.length], t), z: z0(r.f), h: r.h }] : [])));
   out.push({ title: 'Cat', extra: /cat (alkali|dinding|parapet|lisplang)|pengecatan|pengamplasan|cat waterproofing/i, marks: [
     { label: 'Cat dinding dalam', color: col(6), re: /pengecatan dinding|pengamplasan dinding|cat alkali dinding/i, areas: sideOf((s) => s !== 'TERBUKA' && s !== 'LUAR') },
-    { label: 'Cat dinding luar & dalam', color: col(2), re: /pengecatan dinding|pengamplasan dinding|cat alkali dinding|cat waterproofing eksterior/i, areas: sideOf((s) => s === 'LUAR') },
+    { label: 'Cat dinding luar', color: col(2), re: /pengecatan dinding|pengamplasan dinding|cat alkali dinding|cat waterproofing eksterior/i, areas: sideOf((s) => s === 'LUAR') },
     { label: 'Cat plafon', color: col(5), re: /pengecatan plafon/i, areas: rooms.map((r) => ({ f: r.f, pts: r.poly, z: z0(r.f) + r.h })) },
   ] });
 
@@ -198,72 +201,166 @@ function planOf(site: RabSiteModel, l: BuyList, j: Job, f: number, scale: number
   });
 }
 
-function isoOf(site: RabSiteModel, j: Job, w: number, h: number): Fig {
-  const [c, s] = [Math.cos(Math.PI / 6), 0.5];
-  const P = (x: number, y: number, z: number): Pt => [(x - y) * c, (x + y) * s - z];
+type Models = { full: Model3; frame: Model3; mep: Model3 };
+/** Model 3D dipakai bersama oleh semua isometri; baru dibuat saat diperlukan. */
+const modelsOf = (site: RabSiteModel): Models => {
+  const memo: Partial<Models> = {};
+  const get = <K extends keyof Models>(k: K, show?: Show3): Models[K] => (memo[k] ??= buildModel3(site, show ? { show } : {})) as Models[K];
+  return { get full() { return get('full'); }, get frame() { return get('frame', { frame: true }); }, get mep() { return get('mep', { mep: true, listrik: true, pipa: true }); } };
+};
+const PALE: Rgb = [203, 213, 225];
+const WALLS = new Set<Kind3>(['WALL', 'KUDA', 'ROSTER']);
+const isWall = (i: Item3) => WALLS.has(i.kind) || i.sub === 'PARAPET';
+
+/** Isometri satu pekerjaan: seluruh rumah, atau per lantai bila lantai atas menutupi lantai di bawahnya. */
+function isoViews(site: RabSiteModel, j: Job, M: Models): { name: string; scene: IsoScene }[] {
   const base = floorBases(site);
-  type Face = { d: number; pts: Pt[]; fill: Rgb; c: Rgb };
-  const faces: Face[] = [];
-  for (const m of j.marks) for (const a of m.areas || []) {
-    const n = a.pts.length;
-    const top = a.z + (a.h ?? 0);
-    const [mx, my] = mid(a.pts);
-    const flat = (z: number) => a.pts.map((p) => P(p[0], p[1], z));
-    // Hanya sisi yang menghadap pengamat: normalnya ke arah +x atau +y.
-    const cw = a.pts.reduce((q, p, i) => q + p[0] * a.pts[(i + 1) % n][1] - a.pts[(i + 1) % n][0] * p[1], 0) > 0 ? 1 : -1;
-    if (a.h) a.pts.forEach((p, i) => {
-      const q = a.pts[(i + 1) % n];
-      const [nx, ny] = [(q[1] - p[1]) * cw, -(q[0] - p[0]) * cw];
-      if (nx + ny <= 1e-6) return;
-      faces.push({ d: mx + my + (a.z + top) / 2 * 0.9, pts: [P(p[0], p[1], a.z), P(q[0], q[1], a.z), P(q[0], q[1], top), P(p[0], p[1], top)], fill: lit(m.color, nx > ny ? 0.35 : 0.5), c: m.color });
-    });
-    faces.push({ d: mx + my + top * 0.9 + 0.01, pts: flat(top), fill: lit(m.color, 0.68), c: m.color });
+  const floors = floorsOf(site);
+  const live = floors.filter((f) => !isRooftopFloor(site, f));
+  const outline = (fl: number[]): Pt[][] => fl.flatMap((f) => spotsOn(site, f).filter((q) => !q.r.area).map((q) => q.poly.map((p) => isoAt(p[0], p[1], roomElev(site, q.r, base)))));
+  const mark = (s: string) => j.marks.find((m) => m.label.startsWith(s))?.color;
+  const low = (f: number): IsoPart[] => M.full.items.filter((i) => i.floor === f && isWall(i) && i.low !== false).map((it) => ({ it, c: PALE }));
+  const slab = (f: number): IsoPart[] => M.full.items.filter((i) => i.floor === f && i.kind === 'FLOOR').map((it) => ({ it, c: [226, 232, 240] as Rgb }));
+  const per = (make: (f: number) => IsoScene | null, list = live) => list.flatMap((f) => { const scene = make(f); return scene && (scene.parts.length || scene.dots?.length) ? [{ name: floorName(site, f), scene }] : []; });
+  const rooms = new Map(floors.map((f) => [f, spotsOn(site, f)]));
+  /** Ruangan yang disentuh muka dinding di titik ini. */
+  const roomAt = (f: number, x: number, y: number, nx: number, ny: number) => { const [a, b] = [x + nx * 0.12, y + ny * 0.12]; return rooms.get(f)?.find((q) => pointInPoly(q.poly as Pt[], a, b)); };
+
+  if (j.title === 'Struktur') {
+    const c = (i: Item3): Rgb | undefined => (i.kind === 'FOOT' ? (i.gsub === 'CAKAR' ? mark('Pondasi telapak') : mark('Pondasi batu')) : i.kind === 'SLOOF' ? mark('Sloof') : i.kind === 'COLUMN' ? mark('Kolom') : i.kind === 'BEAM' ? mark('Balok') : i.kind === 'FLOOR' && i.color !== FRAME_COLOR.BASE ? mark('Plat') : i.kind === 'STAIR' ? PALE : undefined);
+    return [{ name: '', scene: { parts: M.frame.items.flatMap((it) => { const q = c(it); return q ? [{ it, c: q, ...(it.kind === 'FLOOR' ? { a: 1 } : {}) }] : []; }) } }];
   }
-  faces.sort((a, b) => a.d - b.d);
-  const rooms = floorsOf(site).filter((f) => !isRooftopFloor(site, f)).flatMap((f) => spotsOn(site, f).filter((q) => !q.r.area).map((q) => q.poly.map((p) => P(p[0], p[1], base.get(f) ?? 0))));
-  const all: Pt[] = [...rooms.flat(), ...faces.flatMap((q) => q.pts), ...j.marks.flatMap((m) => [...(m.lines || []).flatMap((q) => [P(...(q.a as [number, number, number])), P(...(q.b as [number, number, number]))]), ...(m.dots || []).map((q) => P(...(q.at as [number, number, number])))])];
-  const b = grow(boxOf(all), 0.1);
-  const k = Math.min(w / (b.x1 - b.x0), h / (b.y1 - b.y0));
-  return {
-    title: 'Isometri', scale: null, w: (b.x1 - b.x0) * k, h: (b.y1 - b.y0) * k,
-    draw: (x, y) => {
-      const X = (v: number) => x + (v - b.x0) * k;
-      const Y = (v: number) => y + (v - b.y0) * k;
-      const poly = (p: Pt[], c1: Rgb, w1: number, fill?: Rgb): SheetOp => ({ t: 'poly', pts: p.map(([u, v]): [number, number] => [X(u), Y(v)]), w: w1, c: c1, closed: true, ...(fill ? { fill } : {}) });
-      return [
-        ...rooms.map((r) => poly(r, [148, 163, 184], 0.12)), ...faces.map((q) => poly(q.pts, q.c, 0.06, q.fill)),
-        ...j.marks.flatMap((m): SheetOp[] => [...(m.lines || []).map((q) => { const [u, v] = [P(q.a[0], q.a[1], q.a[2]), P(q.b[0], q.b[1], q.b[2])]; return line(X(u[0]), Y(u[1]), X(v[0]), Y(v[1]), Math.min(0.4, q.w ?? 0.2), m.color); }), ...(m.dots || []).map((q) => { const u = P(q.at[0], q.at[1], q.at[2]); return circleOp(X(u[0]), Y(u[1]), 0.65, 0.12, m.color, lit(m.color, 0.2)); })]),
-      ];
-    },
-  };
+  if (j.title === 'Atap') {
+    const top = live[live.length - 1];
+    const c = (i: Item3) => (i.color === FRAME_COLOR.HIP ? mark('Jurai') : i.color === FRAME_COLOR.RENG ? mark('Reng') : mark('Kuda-kuda')) ?? PALE;
+    return [{ name: '', scene: { parts: [...M.frame.items.filter((i) => i.kind === 'TRUSS').map((it) => ({ it, c: c(it) })), ...M.full.items.filter((i) => i.floor >= top && i.low !== true && (isWall(i) || i.kind === 'FLOOR')).map((it) => ({ it, c: PALE, ...(it.kind === 'KUDA' ? { a: 1 } : {}) }))] } }];
+  }
+  if (j.title === 'Dinding' || j.title === 'Cat') {
+    const paint = j.title === 'Cat';
+    const outside = paint ? makeOutside(site) : null;
+    const [dry, wet] = paint ? [mark('Cat dinding dalam') ?? PALE, mark('Cat dinding luar') ?? PALE] : [mark('Pasangan') ?? PALE, mark('Dinding ruang basah') ?? PALE];
+    return per((f) => ({
+      parts: [...M.full.items.filter((i) => i.floor === f && isWall(i) && i.low !== true).map((it): IsoPart => ({ it, c: (x, y, z, nx, ny) => {
+        if (Math.abs(nx) + Math.abs(ny) < 0.1) return dry;
+        if (paint) return outside!(x + nx * 0.12, y + ny * 0.12, z) ? wet : dry;
+        const q = roomAt(f, x, y, nx, ny);
+        return q && isWetRoom(q.r.name) ? wet : dry;
+      } })), ...slab(f)],
+    }), floors);
+  }
+  if (j.title === 'Penutup Lantai') {
+    const of = new Map(j.marks.flatMap((m) => (m.areas || []).flatMap((a) => (rooms.get(a.f) || []).filter((q) => q.poly === a.pts || q.poly.every((p, i) => Math.abs(p[0] - (a.pts[i]?.[0] ?? 1e9)) < 1e-6 && Math.abs(p[1] - a.pts[i][1]) < 1e-6)).map((q) => [q.r.id, m.color] as const))));
+    return per((f) => ({ parts: [...M.full.items.filter((i) => i.floor === f && i.kind === 'FLOOR').map((it) => ({ it, c: of.get(it.roomId ?? '') ?? ([226, 232, 240] as Rgb) })), ...low(f)] }));
+  }
+  if (j.title === 'Plafon') {
+    const c = mark('Plafon') ?? PALE;
+    return per((f) => {
+      const own = M.full.items.filter((i) => i.floor === f && i.kind === 'CEIL');
+      const ceil = own.map((it): IsoPart => ({ it, c, a: 1 }));
+      // Ruangan tanpa Ceiling Clearance tidak punya plafon di model 3D: bidangnya digambar tepat di bawah dak.
+      const has = new Set(own.map((i) => i.roomId));
+      const done = (rooms.get(f) || []).filter((q) => has.has(q.r.id)).map((q) => mid(q.poly));
+      const plain: IsoPart[] = j.marks.flatMap((m) => (m.areas || []).filter((a) => a.f === f && !done.some((q) => Math.hypot(q[0] - mid(a.pts)[0], q[1] - mid(a.pts)[1]) < 0.01)).map((a): IsoPart => ({ it: { kind: 'CEIL', solid: { type: 'prism', poly: a.pts, z0: a.z, z1: a.z + 0.02 } }, c, a: 1 })));
+      return { parts: [...ceil, ...plain, ...low(f), ...slab(f)] };
+    });
+  }
+  if (j.title === 'Pintu & Jendela') {
+    const code = new Map(placeOpenings(site).map((o) => [`${o.room_id}:${o.opening_idx}:${o.unit_idx}`, o.type.code]));
+    return per((f) => {
+      const ops = M.full.items.flatMap((it): IsoPart[] => { const m = it.op && it.floor === f ? j.marks.find((q) => q.label.startsWith(`${code.get(it.op!)} `)) : undefined; return m ? [{ it, c: m.color }] : []; });
+      return ops.length ? { parts: [...ops, ...low(f), ...slab(f)] } : null;
+    }, floors);
+  }
+  if (j.title === 'Air & Sanitasi') {
+    const lines = j.marks.flatMap((m) => (m.lines || []).map((l) => ({ a: l.a, b: l.b, c: m.color, w: l.w ?? 0.35 })));
+    const san = M.mep.items.filter((i) => i.mep === 'SAN');
+    const boxes = isoBoxes(san);
+    /** Titik diletakkan di puncak alatnya di model 3D, jadi tidak melayang atau tenggelam. */
+    const seat = (d: { at: P3 }): P3 => { const [x, y, z] = d.at; const hit = boxes.filter((b) => x > b.x0 - 0.02 && x < b.x1 + 0.02 && y > b.y0 - 0.02 && y < b.y1 + 0.02 && Math.abs((b.z0 + b.z1) / 2 - z) < 2); return [x, y, hit.length ? Math.max(...hit.map((b) => b.z1)) : z]; };
+    return [{ name: '', scene: { parts: san.map((it) => ({ it, c: PALE })), base: outline(live), lines, dots: j.marks.flatMap((m) => (m.dots || []).map((d) => ({ at: seat(d), c: m.color }))) } }];
+  }
+  // Lampu, saklar, stop kontak: titiknya selalu terlihat, garis putus menunjukkan letaknya di lantai.
+  const cable = M.mep.items.filter((i) => i.kind === 'CABLE' && i.mep === (j.title.startsWith('Lampu') ? 'KABEL_LAMPU' : 'KABEL_STOP') && i.solid.type === 'tube');
+  return per((f) => {
+    const dots = j.marks.flatMap((m) => (m.dots || []).filter((d) => d.f === f).map((d) => { const q = rooms.get(f)?.find((r) => pointInPoly(r.poly as Pt[], d.at[0], d.at[1])); return { at: d.at, c: m.color, foot: q ? roomElev(site, q.r, base) : base.get(f) ?? 0 }; }));
+    if (!dots.length) return null;
+    return { parts: [...low(f), ...slab(f)], dots, lines: cable.filter((i) => i.floor === f).flatMap((i) => (i.solid.type === 'tube' ? [{ a: i.solid.a, b: i.solid.b, c: [148, 163, 184] as Rgb, w: 0.12 }] : [])) };
+  }, floors);
+}
+
+const ISO_NOTE: Partial<Record<string, string[]>> = {
+  Struktur: ['Dak digambar tembus pandang supaya balok di bawahnya terlihat.', 'Balok pendek yang lepas = balok gantung di atas pintu dan jendela.'],
+  Dinding: ['Lubang pintu dan jendela digambar sesuai ukuran bukaannya.'],
+  Atap: ['Abu-abu = dinding di bawah atap.'],
+  Cat: ['Plafon tidak digambar di isometri supaya cat dinding dalam terlihat.'],
+  Plafon: ['Plafon digambar tembus pandang dan dinding digambar pendek supaya ruangannya terlihat.'],
+  'Penutup Lantai': ['Dinding digambar pendek supaya lantainya terlihat.'],
+  'Pintu & Jendela': ['Dinding digambar pendek supaya semua bukaan terlihat.'],
+  'Lampu & Saklar': ['Garis putus = letak titik itu di lantai. Garis tipis abu-abu = kabel.'],
+  'Stop Kontak, AC & Panel': ['Garis putus = letak titik itu di lantai. Garis tipis abu-abu = kabel.'],
+};
+
+/** Isometri + keterangannya. Beberapa lantai = berdampingan dengan skala yang sama, keterangan di bawahnya. */
+function isoFig(site: RabSiteModel, j: Job, M: Models, keys: Key[], U: SheetSize): Fig[] {
+  const v = isoViews(site, j, M).map((q) => ({ name: q.name, r: isoReady(q.scene) }));
+  if (!v.length) return [];
+  const notes = ISO_NOTE[j.title];
+  const size = (r: IsoReady) => ({ w: r.box.x1 - r.box.x0, h: r.box.y1 - r.box.y0 });
+  const title = `Isometri ${j.title}`;
+  if (v.length === 1) {
+    const leg = legendFig(keys, { w: Math.max(60, U.w * 0.42 - 10), notes });
+    const left = Math.min(U.w * 0.52, 200);
+    const s = size(v[0].r);
+    const k = Math.min(left / s.w, Math.min(U.h * 0.62, 150) / s.h);
+    return [{ title: v[0].name ? `${title}, ${v[0].name}` : title, scale: null, w: left + 10 + leg.w, h: Math.max(s.h * k, leg.h), draw: (x, y) => [...isoOps(v[0].r, k, x + (left - s.w * k) / 2, y), ...leg.draw(x + left + 10, y)] }];
+  }
+  // Dua per baris; keterangan mengisi tempat kosong di baris terakhir, atau satu baris sendiri.
+  const cell = (U.w - GAP) / 2;
+  const k = Math.min(...v.map(({ r }) => Math.min(cell / size(r).w, (U.h * (v.length > 2 ? 0.42 : 0.55)) / size(r).h)));
+  const hs = v.map(({ r }) => size(r).h * k);
+  const out = v.map(({ name, r }, i): Fig => { const h = Math.max(...hs.slice(i - (i % 2), i - (i % 2) + 2)); const w = size(r).w * k; return { title: `${title}, ${name}`, scale: null, w: cell, h, draw: (x, y) => isoOps(r, k, x + (cell - w) / 2, y + h - hs[i]) }; });
+  const odd = v.length % 2 === 1;
+  const n = Math.min(odd ? 2 : 4, Math.ceil(keys.length / 4));
+  const per = Math.ceil(keys.length / n);
+  const lw = Math.min(90, ((odd ? cell : U.w) - 8 * (n - 1)) / n);
+  const legs = Array.from({ length: n }, (_, i) => legendFig(keys.slice(i * per, (i + 1) * per), { w: lw, title: i ? ' ' : undefined, notes: i === n - 1 ? notes : undefined }));
+  return [...out, legs.slice(1).reduce((a, b) => beside(a, b), legs[0])];
 }
 
 const JOB_TITLES = ['Struktur', 'Dinding', 'Atap', 'Lampu & Saklar', 'Stop Kontak, AC & Panel', 'Air & Sanitasi', 'Plafon', 'Penutup Lantai', 'Cat', 'Pintu & Jendela'] as const;
 export type JobTitle = (typeof JOB_TITLES)[number];
 const used = (l: BuyList, j: Job): BuyItem[] => { const nos = new Set([...j.marks.flatMap((m) => buyNos(l, m.re)), ...(j.extra ? buyNos(l, j.extra) : [])]); return l.items.filter((i) => nos.has(i.no) && (j.stage == null || i.stage[j.stage] > 0)); };
 /** Semua denah letak: tiap pekerjaan = isometri + keterangan + tabel, lalu denah tiap lantainya. */
-export function keyplanFigs(site: RabSiteModel, scale: number, U: SheetSize, th: number): { title: string; figs: Fig[] }[] {
+export function keyplanSets(site: RabSiteModel, U: SheetSize, th: number): { title: string; figs: (scale: number) => Fig[] }[] {
   const l = buyList(site);
+  const M = modelsOf(site);
   return jobs(site).flatMap((j) => {
     const items = used(l, j);
     if (!items.length) return [];
+    // Isometri & tabel tidak bergantung skala denah: cukup sekali walau beberapa skala dicoba.
+    let still: { leg: Fig; head: Fig[]; tabs: Fig[] } | null = null;
+    const make = () => {
     const keys: Key[] = j.marks.map((m) => { const nos = noText(buyNos(l, m.re).filter((n) => j.stage == null || l.items[n - 1].stage[j.stage] > 0)); return { sym: (x, y) => (m.dots ? [circleOp(x + 6, y, 1.1, 0.2, m.color, lit(m.color, 0.3))] : m.lines ? [line(x, y, x + 12, y, 0.6, m.color)] : [{ t: 'poly', pts: [[x, y - 2], [x + 12, y - 2], [x + 12, y + 2], [x, y + 2]], w: 0.2, c: m.color, closed: true, fill: lit(m.color, 0.45) }]), s: m.label, sub: nos ? `Barang no. ${nos}` : 'Belum ada di daftar belanja' }; });
-    const left = Math.min(U.w * 0.52, 200);
-    const iso = isoOf(site, j, left, Math.min(U.h * 0.62, 150));
     const leg = legendFig(keys, { w: Math.max(60, U.w * 0.42 - 10) });
-    const head: Fig = { ...iso, title: `Isometri ${j.title}`, w: Math.max(iso.w, left) + 10 + leg.w, h: Math.max(iso.h, leg.h), draw: (x, y) => [...iso.draw(x + Math.max(0, left - iso.w) / 2, y), ...leg.draw(x + Math.max(iso.w, left) + 10, y)] };
+    const head = isoFig(site, j, M, keys, U);
     const rows = items.map((i): Row => [{ s: String(i.no), bold: true }, i.name, num2(i.qty), unitText(i.unit)]);
     // Dua kolom tabel supaya daftar panjang tidak memakan banyak lembar.
     const colW = (U.w - 8) / 2;
     const half = rows.length > 8 ? Math.ceil(rows.length / 2) : rows.length;
     const tab = (r: Row[], title: string, last: boolean) => tableFigs([{ s: 'NO', w: 9, a: 'C' }, { s: 'BARANG', w: 59 }, { s: 'JUMLAH', w: 17, a: 'C' }, { s: 'SATUAN', w: 15, a: 'C' }], r, { w: colW, maxH: U.h, th, title, foot: last ? ['Jumlah = kebutuhan seluruh rumah untuk semua pekerjaan, sama dengan daftar belanja.'] : undefined });
+    const [t1, t2] = [tab(rows.slice(0, half), 'Barang', half >= rows.length), half < rows.length ? tab(rows.slice(half), ' ', true) : []];
+    const tabs = t1.length === 1 && t2.length === 1 ? [beside(t1[0], t2[0])] : [...t1, ...t2];
+    return { leg, head, tabs };
+    };
+    const figs = (scale: number): Fig[] => {
+    const { leg, head, tabs } = (still ??= make());
     const raw = floorsOf(site).flatMap((f) => planOf(site, l, j, f, scale) ?? []);
     // Keterangan ikut di tiap denah yang mendapat lembarnya sendiri; bila semua denah satu lembar, cukup satu.
     const one = raw.reduce((s, q) => s + q.w + 14, 0) <= U.w;
     const plans = raw.map((q, i) => (one && i < raw.length - 1 ? q : q.w + 8 + leg.w <= U.w && q.h <= U.h ? beside(q, leg) : q));
-    const [t1, t2] = [tab(rows.slice(0, half), 'Barang', half >= rows.length), half < rows.length ? tab(rows.slice(half), ' ', true) : []];
-    const tabs = t1.length === 1 && t2.length === 1 ? [beside(t1[0], t2[0])] : [...t1, ...t2];
-    return [{ title: `Letak ${j.title}`, figs: [...plans, head, ...tabs] }];
+    return [...plans, ...head, ...tabs];
+    };
+    return [{ title: `Letak ${j.title}`, figs }];
   });
 }
 
