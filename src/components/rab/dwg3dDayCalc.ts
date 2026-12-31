@@ -129,6 +129,30 @@ export function dayGrid(job: DayJob): DayGrid | null {
   const land = new Int32Array(P * R).fill(-1);
   const turn = new Float32Array(P * 4);
   const p = new THREE.Vector3();
+  const [OUT, DARK] = [-1, -2];
+  /**
+   * Titik kisi tempat pantulan dibaca: yang terdekat dari p dan berada di sisi bidang yang sama dengan sinarnya. Tanpa syarat
+   * sisi itu, dinding batas & dinding luar yang tipis terbaca dari titik halaman di baliknya, jadi ruangan tanpa jendela
+   * tetap mendapat cahaya luar. OUT = bidang itu ada di luar rumah, DARK = tidak ada titik yang cocok.
+   */
+  const landing = (hit: THREE.Vector3, nor: THREE.Vector3 | undefined, dir: THREE.Vector3, q: THREE.Vector3) => {
+    const side = nor ? -Math.sign(nor.dot(dir)) : 0;
+    const [i0, j0, k0] = [Math.floor((q.x - min[0]) / step[0]), Math.floor((q.y - min[1]) / step[1]), Math.floor((q.z - min[2]) / step[2])];
+    let best = Infinity;
+    let out = DARK;
+    for (let c = 0; c < 8; c++) {
+      const [i, j, k] = [i0 + (c & 1), j0 + ((c >> 1) & 1), k0 + (c >> 2)];
+      const [x, y, z] = [min[0] + i * step[0], min[1] + j * step[1], min[2] + k * step[2]];
+      if (nor && ((x - hit.x) * nor.x + (y - hit.y) * nor.y + (z - hit.z) * nor.z) * side <= 0) continue;
+      const far = (x - q.x) ** 2 + (y - q.y) ** 2 + (z - q.z) ** 2;
+      if (far >= best) continue;
+      const cell = i < 0 || j < 0 || k < 0 || i >= nx || j >= ny || k >= nz ? -1 : at(i, j, k);
+      if (cell >= 0 && covered[cell] && slot[cell] < 0) continue;
+      best = far;
+      out = cell >= 0 && covered[cell] ? slot[cell] : OUT;
+    }
+    return out;
+  };
   probes.forEach((c, n) => {
     spin.set(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize();
     spin.toArray(turn, n * 4);
@@ -147,11 +171,12 @@ export function dayGrid(job: DayJob): DayGrid | null {
       if (hit) {
         hits++;
         if (hit.face && hit.face.normal.dot(d) > 0) back++;
-        p.copy(hit.point).addScaledVector(d, -h);
-        const [i, j, k] = [Math.round((p.x - min[0]) / step[0]), Math.round((p.y - min[1]) / step[1]), Math.round((p.z - min[2]) / step[2])];
-        const s = i < 0 || j < 0 || k < 0 || i >= nx || j >= ny || k >= nz ? -1 : slot[at(i, j, k)];
-        if (s >= 0 && covered[at(i, j, k)]) {
-          if (t === 1) land[n * R + r] = s;
+        p.copy(hit.point).addScaledVector(d, -Math.min(h, hit.distance));
+        let s = landing(hit.point, hit.face?.normal, d, p);
+        // Kena sisi belakang bidang = titik ini menempel di dalam badan dinding; bukan cahaya halaman.
+        if (s === OUT && hit.face && hit.face.normal.dot(d) > 0) s = DARK;
+        if (s !== OUT) {
+          if (t === 1 && s !== DARK) land[n * R + r] = s;
           L = 0;
         } else L = OUTSIDE;
       }
