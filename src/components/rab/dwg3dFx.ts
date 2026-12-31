@@ -98,7 +98,11 @@ const LIGHT_TAIL = /* glsl */ `
   // Subsurface sederhana: daun/kain yang membelakangi matahari ikut menyala.
   vec3 fxL = directionalLights[0].direction;
   float fxThru = saturate(-dot(normal, fxL)) * 0.1 + pow(saturate(dot(normalize(vViewPosition), -fxL)), 4.0) * 0.14;
-  reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * fxThru * FX_LEAF;
+  reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * fxThru * FX_LEAF
+#ifdef DAY_ON
+    * dayF
+#endif
+  ;
 #endif
 `;
 
@@ -117,7 +121,11 @@ const OUT_HEAD = /* glsl */ `
   }
 #endif
 #ifdef FX_RIM
-  outgoingLight += fxRim * pow(1.0 - saturate(abs(dot(normal, normalize(vViewPosition)))), 3.0) * (0.35 + 0.65 * saturate(dot(fxDir, fxSun))) * FX_RIM * (0.25 + diffuseColor.rgb);
+  outgoingLight += fxRim * pow(1.0 - saturate(abs(dot(normal, normalize(vViewPosition)))), 3.0) * (0.35 + 0.65 * saturate(dot(fxDir, fxSun))) * FX_RIM * (0.25 + diffuseColor.rgb)
+#ifdef DAY_ON
+    * dayF
+#endif
+  ;
 #endif
 #ifdef FX_GLOSS
   vec3 fxNw = (vec4(normal, 0.0) * viewMatrix).xyz;

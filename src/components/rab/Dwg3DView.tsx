@@ -1414,7 +1414,7 @@ export function Dwg3DView({
         c.dirty = false;
         camera.updateMatrixWorld();
         applyCut();
-        if ((live.current.render === 'REAL' || live.current.render === 'SUPER') && c.kit) c.kit.render(scene, camera);
+        if ((live.current.render === 'REAL' || live.current.render === 'SUPER') && c.kit) c.kit.render(scene, camera, doorP.current);
         else renderer.render(scene, camera);
         placeLabels();
         placeDots();
@@ -1972,6 +1972,8 @@ export function Dwg3DView({
     if (kit) {
       kit.day.dress(c.scene);
       kit.day.setParts(parts, doorMode);
+      kit.shade.dress(c.scene);
+      kit.setShade(parts);
     }
     (c as unknown as { apply?: () => void }).apply?.();
     c.dirty = true;
@@ -2183,7 +2185,7 @@ export function Dwg3DView({
     setShot({ samples: 0, target: ph.target, preparing: true });
     try {
       // Satu frame real time dulu supaya bayangan & matriks terbaru, lalu bangun BVH.
-      c.kit.render(c.scene, c.camera);
+      c.kit.render(c.scene, c.camera, doorP.current);
       const ok = await ph.prepare();
       if (ok && c.photo === ph) setShot({ samples: 0, target: ph.target, preparing: false });
     } catch (e) {
