@@ -1,18 +1,37 @@
 'use client';
 
-/** Revisi 25 Des 2026: kolom Harga Satuan — ketik manual atau pilih harga dari riwayat RAB lain. */
+/** Revisi 25 Des 2026: kolom Harga Satuan, ketik manual atau pilih harga dari riwayat RAB lain. 31 Des: harga yang sedang dipakai disorot. */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { History } from 'lucide-react';
+import { Check, History } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { useRabData } from '@/context/RabDataContext';
-import { priceHistory } from '@/lib/rab/rabPriceHistory';
+import { priceHistory, usedIndex, type PriceHistoryRow } from '@/lib/rab/rabPriceHistory';
 import { toCssPx, viewportCssSize } from '@/lib/uiScale';
 import { DraftNumber, rp } from './RabUi';
 
 type Rest = Omit<React.ComponentProps<typeof DraftNumber>, 'value' | 'onCommit'>;
 
-export function PriceHistoryInput({ value, onCommit, work, unit, rabId, ...rest }: { value: number; onCommit: (v: number) => void; work: string; unit: string; rabId: string } & Rest) {
+export function PriceHistoryInput({
+  value,
+  onCommit,
+  onPick,
+  source,
+  work,
+  unit,
+  rabId,
+  ...rest
+}: {
+  value: number;
+  onCommit: (v: number) => void;
+  /** Harga dipilih dari riwayat (bisa bersatuan lain). */
+  onPick: (r: PriceHistoryRow) => void;
+  /** Asal harga sekarang bila dari Excel RAB lama. */
+  source?: string | null;
+  work: string;
+  unit: string;
+  rabId: string;
+} & Rest) {
   const { snapshot } = useAppData();
   const { rab } = useRabData();
   const box = useRef<HTMLSpanElement | null>(null);
@@ -21,7 +40,8 @@ export function PriceHistoryInput({ value, onCommit, work, unit, rabId, ...rest 
   const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; width: number; maxH: number } | null>(null);
   /** Naik setiap saran dipilih: isian dibuat ulang supaya ketikan yang belum disimpan tidak menimpa pilihan. */
   const [pickNo, setPickNo] = useState(0);
-  const rows = useMemo(() => (open && rab ? priceHistory(rab, snapshot?.projects || [], work, unit, rabId) : []), [open, rab, snapshot, work, unit, rabId]);
+  const rows = useMemo(() => (open && rab ? priceHistory(rab, snapshot?.projects || [], work, unit, rabId, 12, { price: value, source }) : []), [open, rab, snapshot, work, unit, rabId, value, source]);
+  const used = usedIndex(rows, value, source);
 
   useEffect(() => {
     if (!open) return;
@@ -82,24 +102,34 @@ export function PriceHistoryInput({ value, onCommit, work, unit, rabId, ...rest 
             <div className="flex items-center gap-1.5 px-2 py-1.5 text-xs font-semibold text-slate-500">
               <History className="h-3.5 w-3.5" /> Harga dari RAB lain
             </div>
-            {rows.map((r) => (
+            {rows.map((r, i) => (
               <button
                 key={r.key}
                 type="button"
                 role="option"
-                aria-selected={r.price === value}
+                aria-selected={i === used}
                 onClick={() => {
-                  onCommit(r.price);
+                  onPick(r);
                   setPickNo((n) => n + 1);
                   setOpen(false);
                 }}
-                className="flex min-h-[44px] w-full flex-col gap-0.5 rounded-control px-2 py-1.5 text-left hover:bg-slate-100"
+                className={`flex min-h-[44px] w-full flex-col gap-0.5 rounded-control border px-2 py-1.5 text-left ${i === used ? 'border-emerald-600 bg-emerald-50' : 'border-transparent hover:bg-slate-100'}`}
               >
                 <span className="flex w-full items-baseline justify-between gap-2">
-                  <b className="text-sm font-semibold tabular-nums text-slate-900">{rp(r.price)}<span className="font-normal text-slate-500"> /{unit}</span></b>
+                  <b className="text-sm font-semibold tabular-nums text-slate-900">{rp(r.price)}<span className="font-normal text-slate-500"> /{r.unit}</span></b>
                   <span className="shrink-0 text-xs tabular-nums text-slate-500">{r.date}</span>
                 </span>
-                <span className="w-full truncate text-xs text-slate-700">{r.project}</span>
+                <span className="flex w-full items-center justify-between gap-2 text-xs text-slate-700">
+                  <span className="min-w-0 truncate">{r.project}</span>
+                  {i === used && (
+                    <span className="flex shrink-0 items-center gap-1 font-semibold text-emerald-800" data-testid="price-used">
+                      <Check className="h-3.5 w-3.5" /> Dipakai
+                    </span>
+                  )}
+                </span>
+                {(r.labor || r.other) && (
+                  <span className="text-xs font-semibold text-amber-800">{[r.labor && 'Ongkos pasang saja', r.other && `Satuan ${r.unit}, volume ikut diganti`].filter(Boolean).join(' · ')}</span>
+                )}
                 {r.score < 1 && <span className="w-full truncate text-xs text-slate-500">{r.work}</span>}
               </button>
             ))}

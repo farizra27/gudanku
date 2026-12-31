@@ -47,6 +47,7 @@ import {
   moveWorkItemTo,
   setRapMode,
   setRowType,
+  changeItemUnit,
   updateWorkItem,
   type ItemPatch,
 } from '@/lib/rab/rabStore';
@@ -60,6 +61,7 @@ import type { HighlightStatus, RabCompanionRule, RabHeader, RabRapBreakdown, Rab
 import { BreakdownDrawer } from './BreakdownDrawer';
 import { SaranPanel } from './SaranPanel';
 import { PriceHistoryInput } from './PriceHistoryInput';
+import type { PriceHistoryRow } from '@/lib/rab/rabPriceHistory';
 import { WorkNameInput } from './WorkNameInput';
 import { DraftNumber, DraftText, RabModal, btnDanger, btnSecondary, pct, rp } from './RabUi';
 import { toCssPx, viewportCssSize } from '@/lib/uiScale';
@@ -204,6 +206,20 @@ export function SheetTable({
   const rowIndex = (id: string) => rows.findIndex((r) => r.id === id);
 
   const patch = (id: string, p: ItemPatch) => void run(() => updateWorkItem(activeUser, id, p));
+
+  /** Satuan diganti: volume & harga satuan ikut dikonversi. */
+  const changeUnit = (item: RabWorkItem, unit: string) => void run(() => changeItemUnit(activeUser, item.id, unit), (msg) => msg);
+  const pickPrice = (item: RabWorkItem, r: PriceHistoryRow) => {
+    if (r.other) void run(() => changeItemUnit(activeUser, item.id, r.unit, { price: r.price, source: r.source }), (msg) => msg);
+    else patch(item.id, { unit_price_rab: r.price, price_source: r.source });
+  };
+  /** Asal harga dari RAB lama, di bawah harganya. */
+  const PriceSource = ({ item }: { item: RabWorkItem }) =>
+    item.price_source ? (
+      <div className="truncate px-1 text-right text-[0.6875rem] text-slate-500" title={`Harga dari RAB lama: ${item.price_source}`} data-testid="price-source">
+        {item.price_source}
+      </div>
+    ) : null;
 
   /** Ketik volume = ✎ manual (terkunci), kecuali sama persis dengan hitungan ruangan. */
   const commitVolume = (item: RabWorkItem, v: number) => {
@@ -671,12 +687,13 @@ export function SheetTable({
             {volumeCell(item, cell, { 'data-row': r.itemIndex, 'data-col': 'vol' })}
           </td>
           <td className="px-1 py-1">
-            <DraftText value={item.unit} disabled={readOnly} list="rab-units" data-row={r.itemIndex} data-col="unit" aria-label="Satuan" onCommit={(v) => patch(item.id, { unit: v || 'ls' })} className={cell} />
+            <DraftText value={item.unit} disabled={readOnly} list="rab-units" data-row={r.itemIndex} data-col="unit" aria-label="Satuan" onCommit={(v) => changeUnit(item, v || 'ls')} className={cell} />
           </td>
           <td className="px-1 py-1">
             {!isRap ? (
               <>
-                <PriceHistoryInput work={item.work_name} unit={item.unit} rabId={header.id} value={item.unit_price_rab} disabled={readOnly} data-row={r.itemIndex} data-col="price" aria-label="Harga Satuan" onCommit={(v) => patch(item.id, { unit_price_rab: v })} className={`${cell} text-right`} />
+                <PriceHistoryInput work={item.work_name} unit={item.unit} rabId={header.id} value={item.unit_price_rab} disabled={readOnly} data-row={r.itemIndex} data-col="price" aria-label="Harga Satuan" onCommit={(v) => patch(item.id, { unit_price_rab: v })} onPick={(r) => pickPrice(item, r)} source={item.price_source} className={`${cell} text-right`} />
+                {PriceSource({ item })}
                 {c?.discounted && <div className="text-right text-xs font-semibold text-sky-700">Cara A: {rp(c.unitPriceRab)}</div>}
               </>
             ) : (
@@ -794,12 +811,12 @@ export function SheetTable({
           </label>
           <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
             Satuan
-            <DraftText value={item.unit} disabled={readOnly} list="rab-units" onCommit={(v) => patch(item.id, { unit: v || 'ls' })} className={inputCls} />
+            <DraftText value={item.unit} disabled={readOnly} list="rab-units" onCommit={(v) => changeUnit(item, v || 'ls')} className={inputCls} />
           </label>
           <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
             {isRap ? 'Harga Modal' : 'Harga Satuan'}
             {!isRap ? (
-              <PriceHistoryInput work={item.work_name} unit={item.unit} rabId={header.id} value={item.unit_price_rab} disabled={readOnly} onCommit={(v) => patch(item.id, { unit_price_rab: v })} className={`${inputCls} text-right`} />
+              <PriceHistoryInput work={item.work_name} unit={item.unit} rabId={header.id} value={item.unit_price_rab} disabled={readOnly} onCommit={(v) => patch(item.id, { unit_price_rab: v })} onPick={(r) => pickPrice(item, r)} source={item.price_source} className={`${inputCls} text-right`} />
             ) : item.rap_mode === 'CEPAT' ? (
               <DraftNumber
                 value={item.unit_price_rap}
@@ -814,6 +831,7 @@ export function SheetTable({
             )}
           </label>
         </div>
+        {!isRap && PriceSource({ item })}
         <div className="flex items-center justify-between text-sm">
           <span className="text-xs font-semibold text-slate-600">Total</span>
           <span className="font-semibold tabular-nums text-slate-900">{rp(isRap ? c?.totalRap || 0 : c?.totalRab || 0)}</span>

@@ -160,7 +160,7 @@ export function WorkNameInput({
               <div className="mt-1 flex flex-wrap gap-1">
                 {s.years.map((y) => (
                   <span key={y.year} className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700">
-                    {y.year}: <b className="tabular-nums">{rp(y.avg)}</b>
+                    {y.year || 'Tanpa tahun'}: <b className="tabular-nums">{rp(y.avg)}</b>
                     {y.n > 1 ? ` (${y.n})` : ''}
                   </span>
                 ))}
@@ -176,7 +176,7 @@ export function WorkNameInput({
                     onPick(s, s.latestAvg);
                   }}
                 >
-                  Pakai {s.latestYear}: {rp(s.latestAvg)}
+                  Pakai {s.latestYear || 'tanpa tahun'}: {rp(s.latestAvg)}
                 </button>
                 <button
                   type="button"
