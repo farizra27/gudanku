@@ -9,10 +9,10 @@ import { RabModal, inputCls, rp } from './RabUi';
 
 const PAGE = 60;
 
-export function PriceLibraryModal({ onClose }: { onClose: () => void }) {
+export function PriceLibraryModal({ onClose, initial = '' }: { onClose: () => void; initial?: string }) {
   const { snapshot } = useAppData();
   const { rab } = useRabData();
-  const [q, setQ] = React.useState('');
+  const [q, setQ] = React.useState(initial);
   const [n, setN] = React.useState(PAGE);
   const rows = React.useMemo(() => {
     const imports = new Map((rab?.rab_historical_imports || []).map((i) => [i.id, i.old_project_name]));

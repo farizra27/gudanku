@@ -2,6 +2,7 @@
 
 /** Pustaka: penjelasan semua fitur & logika Editor DWG. Di panel samping (daftar → artikel) atau layar penuh (daftar + artikel). */
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowRight, BookOpen, Box, BrickWall, Calculator, ChevronDown, ChevronRight, Columns3, DoorOpen, Droplets, Expand, Flower2, Grid3x3, Home, Layers, Lightbulb, LocateFixed, Paintbrush, PanelsTopLeft, Search, Share2, SquareDashed, TreePalm, Workflow, X, type LucideIcon } from 'lucide-react';
 import { findPustaka, PUSTAKA, PUSTAKA_CATS, type Pustaka } from '@/lib/rab/rabPustaka';
@@ -11,7 +12,7 @@ import { Praktek, PustakaFigs } from './praktek/Praktek';
 import { useModalKeys } from './useModalKeys';
 
 /** Satu topik. Pustaka lain (misalnya untuk seluruh RaB.Ku) boleh memakai nama kelompoknya sendiri. */
-export type PustakaTopic = Omit<Pustaka, 'cat'> & { cat: string };
+export type PustakaTopic = Omit<Pustaka, 'cat'> & { cat: string; /** Halaman fiturnya: [tulisan tombol, alamat]. */ open?: [string, string] };
 export interface PustakaGroup { id: string; label: string; icon?: LucideIcon }
 /** Isi satu Pustaka beserta yang diingat selama halaman terbuka (kata pencarian & kelompok yang dibuka). */
 export interface PustakaLib { name: string; items: PustakaTopic[]; cats: PustakaGroup[]; byId: Map<string, PustakaTopic>; q: string; cat: string | null }
@@ -55,6 +56,11 @@ export function PustakaArticle({ p, onOpen, onGo }: { p: PustakaTopic; onOpen: (
           <button type="button" className="mt-1 inline-flex min-h-[44px] items-center gap-2 self-start rounded-control border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900 hover:bg-slate-50" onClick={() => onGo(p.go!)} data-testid="pustaka-go">
             <LocateFixed className="h-4 w-4" aria-hidden /> Tunjukkan di editor
           </button>
+        )}
+        {p.open && (
+          <Link href={p.open[1]} className="mt-1 inline-flex min-h-[44px] items-center gap-2 self-start rounded-control border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900 hover:bg-slate-50" data-testid="pustaka-open">
+            <LocateFixed className="h-4 w-4" aria-hidden /> {p.open[0]}
+          </Link>
         )}
       </header>
       <PustakaFigs id={p.id} />
