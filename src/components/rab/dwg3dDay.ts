@@ -8,7 +8,7 @@ import type { Item3 } from '@/lib/rab/rab3d';
 import type { DayGrid, DayJob } from './dwg3dDayCalc';
 
 /** Benda yang menahan cahaya langit. Perabot, pipa & lampu diabaikan: kecil, dan sering digeser. */
-const SOLID: Item3['kind'][] = ['WALL', 'FLOOR', 'ROOF', 'KUDA', 'STAIR', 'BEAM', 'COLUMN', 'TOPIAN', 'LISP', 'ROSTER', 'CEIL'];
+export const SOLID: Item3['kind'][] = ['WALL', 'FLOOR', 'ROOF', 'KUDA', 'STAIR', 'BEAM', 'COLUMN', 'TOPIAN', 'LISP', 'ROSTER', 'CEIL'];
 
 const HEAD = /* glsl */ `
 uniform highp sampler3D dayTex;
@@ -17,6 +17,7 @@ uniform vec3 dayMin;
 uniform vec3 dayInv;
 uniform vec3 dayStep;
 uniform float dayK;
+uniform float dayLow;
 /** Bagian cahaya langit yang sampai ke titik p bermuka n: 1 = halaman terbuka. */
 float dayAt(vec3 p, vec3 n) {
   if (dayK <= 0.0) return 1.0;
@@ -27,15 +28,17 @@ float dayAt(vec3 p, vec3 n) {
   if (w < 0.04) return 1.0;
   vec4 s = texture(dayTex, q) / w;
   float e = max(s.a + 2.0 * dot(s.rgb, n), s.a * 0.35) / (0.65 + 0.35 * n.y);
-  // Mata & kamera memampatkan beda terang, dan ruangan tanpa jendela tetap remang (tidak hitam) supaya terbaca.
-  return mix(1.0, 0.09 + 0.91 * pow(clamp(e, 0.0, 1.0), 0.55), dayK);
+  // Mata & kamera memampatkan beda terang, dan ruangan yang masih kebagian sedikit cahaya tetap remang supaya terbaca.
+  // Ruangan yang tidak dicapai langit sama sekali (mis. kamar mandi tanpa jendela) dibiarkan hampir gelap (dayLow).
+  float k = clamp(e, 0.0, 1.0);
+  return mix(1.0, mix(dayLow, max(dayLow, 0.09), smoothstep(0.0002, 0.0015, k)) + 0.91 * pow(k, 0.55), dayK);
 }
 `;
 const BODY = /* glsl */ `
   vec3 dayP = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
   float dayF = dayAt(dayP, normalize((vec4(geometryNormal, 0.0) * viewMatrix).xyz));
   // Tepi pelat & dinding yang mengintip di celah sambungan menghadap ke luar rumah; tanpa ini tampak sebagai bintik putih.
-  dayF = min(dayF, 0.08 + 2.0 * dayAt(dayP, normalize(cameraPosition - dayP)));
+  dayF = min(dayF, dayLow + 2.0 * dayAt(dayP, normalize(cameraPosition - dayP)));
   {
     // Di dalam rumah birunya langit bercampur pantulan dinding & lantai yang hangat.
     vec3 dayTint = mix(vec3(1.1, 1.0, 0.86), vec3(1.0), smoothstep(0.35, 0.95, dayF)) * dayF;
@@ -58,7 +61,7 @@ const blank = (rgba: boolean) => {
 };
 
 /** Semua segitiga mesh menurut saringan, dalam koordinat dunia tanpa gerak daun pintu. */
-function soup(list: { mesh: THREE.Mesh }[]): Float32Array {
+export function soup(list: { mesh: THREE.Mesh }[]): Float32Array {
   let n = 0;
   for (const { mesh: { geometry: g } } of list) n += g.index ? g.index.count : g.attributes.position.count;
   const out = new Float32Array(n * 3);
@@ -76,7 +79,7 @@ function soup(list: { mesh: THREE.Mesh }[]): Float32Array {
   return out;
 }
 /** Sidik bentuk, supaya memilih ruangan atau mengganti warna tidak menghitung ulang. */
-function mark(a: Float32Array, h = 2166136261): number {
+export function mark(a: Float32Array, h = 2166136261): number {
   for (let i = 0; i < a.length; i++) h = Math.imul(h ^ Math.round(a[i] * 500), 16777619);
   return h;
 }
@@ -89,6 +92,7 @@ export class Daylight {
     dayInv: { value: new THREE.Vector3(1, 1, 1) },
     dayStep: { value: new THREE.Vector3() },
     dayK: { value: 0 },
+    dayLow: { value: 0.09 },
   };
   private done = new WeakSet<THREE.Material>();
   private worker: Worker | null = null;
@@ -182,6 +186,11 @@ export class Daylight {
     return this.u.dayK.value;
   }
 
+  /** Terang tersisa di ruangan yang tidak dicapai langit sama sekali. */
+  set low(v: number) {
+    this.u.dayLow.value = v;
+  }
+
   /** Kekuatan yang dituju (lebih lemah saat rumah dilihat dari atas tanpa atap). */
   aim(k: number) {
     this.want = k;
@@ -216,7 +225,7 @@ export class Daylight {
     mat.onBeforeCompile = (sh, r) => {
       prev.call(mat, sh, r);
       Object.assign(sh.uniforms, this.u);
-      sh.fragmentShader = `${glow ? '#define DAY_GLOW\n' : ''}${sh.fragmentShader}`
+      sh.fragmentShader = `#define DAY_ON\n${glow ? '#define DAY_GLOW\n' : ''}${sh.fragmentShader}`
         .replace('#include <common>', `#include <common>\n${HEAD}`)
         .replace('#include <lights_fragment_end>', `${BODY}\n#include <lights_fragment_end>`);
     };

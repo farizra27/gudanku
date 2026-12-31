@@ -10,6 +10,7 @@ import { pointInPoly } from '@/lib/rab/rabGeom';
 import { makeWallTex, type WallFinish, type WallTex } from './dwg3dWall';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { SuperFx } from './dwg3dFx';
+import { LampShade } from './dwg3dShade';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
@@ -732,6 +733,17 @@ export interface LampPt {
   strip?: boolean;
 }
 
+/** Satu sumber cahaya: satu lampu, atau gabungan lampu yang berdekatan. */
+interface LampSrc {
+  at: THREE.Vector3;
+  color: THREE.Color;
+  reach: number;
+  k: number;
+  keys: string[];
+  /** Gabungan beberapa ruangan: tidak bisa diberi penghalang dinding. */
+  mixed: boolean;
+}
+
 /** Terang relatif terhadap lampu 12 W; akar ringan supaya 5 W dan 100 W sama-sama enak dilihat. */
 const wattK = (w: number) => Math.max(0.12, Math.min(8, (w / 12) ** 0.85));
 
@@ -804,6 +816,13 @@ export class RealKit {
   private lampLv = new Map<string, number>();
   private lampKnown = new Set<string>();
   private lampKeys: string[] = [];
+  /** 1 Jan: penghalang cahaya lampu (dinding, pelat, daun pintu). */
+  readonly shade: LampShade;
+  private lampMax: number;
+  /** Sumber cahaya seluruh rumah (`far`, digabung antar ruangan bila terlalu banyak) & per ruangan (`near`). */
+  private lampFar: LampSrc[] = [];
+  private lampNear: LampSrc[] = [];
+  private lampSet: LampSrc[] = [];
   private lampOff: ReadonlySet<string> = new Set();
   private glowOwn = new Map<string, THREE.MeshStandardMaterial>();
   private frame = { cx: 0, cy: 0, half: 10, z1: 3 };
@@ -829,6 +848,8 @@ export class RealKit {
     redraw: () => void = () => {},
   ) {
     this.day = new Daylight(mobile, redraw);
+    this.lampMax = mobile ? 8 : 24;
+    this.shade = new LampShade(mobile, this.lampMax, redraw);
     const hemi = new THREE.HemisphereLight(0xcfe0f5, 0x6b5d4a, 0.45);
     this.hemi = hemi;
     this.sun = new THREE.DirectionalLight(0xfff0dc, 2.6);
@@ -837,6 +858,8 @@ export class RealKit {
     this.sun.shadow.bias = -0.0003;
     this.sun.shadow.normalBias = 0.025;
     this.sun.shadow.radius = 3;
+    // Peta bayangan hanya digambar ulang bila ada yang berubah (lihat `shadowMark`), bukan setiap kamera bergerak.
+    this.sun.shadow.autoUpdate = false;
     this.lights.add(hemi, this.sun, this.sun.target, this.lamps, this.washes);
   }
 
@@ -1330,37 +1353,58 @@ export class RealKit {
       if ((o as THREE.Sprite).isSprite) (o as THREE.Sprite).material.dispose();
     }
     this.lampKeys = own.map((l) => l.key);
-    const max = this.mobile ? 8 : 24;
-    let gs = own.map((l) => ({ at: l.at.clone(), n: 1, room: l.key.split(/[|:]/)[0], tone: l.color, dim: l.strip ? STRIP_LIGHT : 1, col: new THREE.Color(l.color).multiplyScalar(wattK(l.watt)), k: wattK(l.watt), keys: [l.key] }));
-    while (gs.length > max) {
-      let best = Infinity;
-      let pair: [number, number] = [0, 1];
-      for (let i = 0; i < gs.length; i++)
-        for (let j = i + 1; j < gs.length; j++) {
-          const d = gs[i].at.distanceTo(gs[j].at) + Math.abs(gs[i].at.y - gs[j].at.y) * 3 + (gs[i].room === gs[j].room ? 0 : 6) + (gs[i].tone === gs[j].tone ? 0 : 3);
-          if (d < best) {
-            best = d;
-            pair = [i, j];
+    type G = { at: THREE.Vector3; n: number; room: string; mixed: boolean; tone: string; dim: number; col: THREE.Color; k: number; keys: string[]; own: LampPt[] };
+    const all: G[] = own.map((l) => ({ at: l.at.clone(), n: 1, room: l.key.split(/[|:]/)[0], mixed: false, tone: l.color, dim: l.strip ? STRIP_LIGHT : 1, col: new THREE.Color(l.color).multiplyScalar(wattK(l.watt)), k: wattK(l.watt), keys: [l.key], own: [l] }));
+    /** Gabungkan pasangan terdekat sampai jumlahnya cukup. `across` = boleh antar ruangan & lantai. */
+    const merge = (from: G[], across: boolean) => {
+      let gs = from.map((g) => ({ ...g, at: g.at.clone(), col: g.col.clone(), keys: [...g.keys], own: [...g.own] }));
+      while (gs.length > this.lampMax) {
+        let best = Infinity;
+        let pair: [number, number] | null = null;
+        for (let i = 0; i < gs.length; i++)
+          for (let j = i + 1; j < gs.length; j++) {
+            const same = gs[i].room === gs[j].room;
+            if (!same && !across) continue;
+            const d = gs[i].at.distanceTo(gs[j].at) + Math.abs(gs[i].at.y - gs[j].at.y) * 3 + (same ? 0 : 6) + (gs[i].tone === gs[j].tone ? 0 : 3);
+            if (d < best) {
+              best = d;
+              pair = [i, j];
+            }
           }
-        }
-      const [A, B] = [gs[pair[0]], gs[pair[1]]];
-      A.at.multiplyScalar(A.n).addScaledVector(B.at, B.n).divideScalar(A.n + B.n);
-      A.dim = (A.dim * A.k + B.dim * B.k) / (A.k + B.k);
-      A.n += B.n;
-      A.col.add(B.col);
-      A.k += B.k;
-      A.keys.push(...B.keys);
-      gs = gs.filter((g) => g !== B);
-    }
-    for (const g of gs) {
-      const l = new THREE.PointLight(g.col.multiplyScalar(1 / g.k), 0, (g.n > 1 ? 9 : 7) * Math.max(0.8, Math.min(1.8, (g.k / g.n) ** 0.35)), 2);
-      l.position.copy(g.at);
+        if (!pair) break;
+        const [A, B] = [gs[pair[0]], gs[pair[1]]];
+        A.at.multiplyScalar(A.n).addScaledVector(B.at, B.n).divideScalar(A.n + B.n);
+        A.dim = (A.dim * A.k + B.dim * B.k) / (A.k + B.k);
+        A.mixed ||= B.mixed || A.room !== B.room;
+        A.n += B.n;
+        A.col.add(B.col);
+        A.k += B.k;
+        A.keys.push(...B.keys);
+        A.own.push(...B.own);
+        gs = gs.filter((g) => g !== B);
+      }
+      return gs;
+    };
+    const src = (g: G): LampSrc => {
+      // Titik tengah gabungan bisa jatuh di dalam dinding (ruangan berbentuk L); dipakai lampu terdekat dengannya.
+      const at = g.n > 1 && !g.mixed ? g.own.reduce((a, b) => (b.at.distanceTo(g.at) < a.at.distanceTo(g.at) ? b : a)).at.clone() : g.at;
       // Lampu yang berdekatan berbagi terang supaya ruangan berlampu banyak tidak silau.
-      const near = own.filter((o) => Math.hypot(o.at.x - g.at.x, o.at.z - g.at.z) < 3 && Math.abs(o.at.y - g.at.y) < 1.5).length;
-      l.userData.k = Math.max(0.15, Math.max(1, near) ** -0.75) * Math.min(2.5, g.n) * (g.k / g.n) * g.dim;
-      l.userData.keys = g.keys;
-      this.lamps.add(l);
-    }
+      const near = own.filter((o) => Math.hypot(o.at.x - at.x, o.at.z - at.z) < 3 && Math.abs(o.at.y - at.y) < 1.5).length;
+      return {
+        at,
+        color: g.col.clone().multiplyScalar(1 / g.k),
+        reach: (g.n > 1 ? 9 : 7) * Math.max(0.8, Math.min(1.8, (g.k / g.n) ** 0.35)),
+        k: Math.max(0.15, Math.max(1, near) ** -0.75) * Math.min(2.5, g.n) * (g.k / g.n) * g.dim,
+        keys: g.keys,
+        mixed: g.mixed,
+      };
+    };
+    const rooms = merge(all, false);
+    this.lampNear = rooms.map(src);
+    this.lampFar = rooms.length > this.lampMax ? merge(rooms, true).map(src) : this.lampNear;
+    this.lampSet = [];
+    for (let i = 0; i < Math.min(this.lampMax, this.lampFar.length); i++) this.lamps.add(new THREE.PointLight());
+    this.putLamps(this.lampFar);
     this.haloTex ??= haloTexture();
     for (const o of own) {
       if (o.strip) continue;
@@ -1372,6 +1416,55 @@ export class RealKit {
     }
     this.lightLamps();
   }
+
+  /** Pasang sumber cahaya ke lampu scene (jumlah lampunya tetap, supaya shader tidak disusun ulang). */
+  private putLamps(set: LampSrc[]) {
+    if (set.length === this.lampSet.length && set.every((s) => this.lampSet.includes(s))) return;
+    this.lampSet = set;
+    this.lamps.children
+      .filter((o): o is THREE.PointLight => (o as THREE.PointLight).isPointLight)
+      .forEach((l, i) => {
+        const s = set[i];
+        l.position.copy(s.at);
+        l.color.copy(s.color);
+        l.distance = s.reach;
+        l.userData = { k: s.k, keys: s.keys };
+      });
+  }
+
+  /** Ruangan berlampu melebihi batas perangkat: di dalam rumah dipakai lampu ruangan terdekat, yang bisa diberi penghalang. */
+  private pickLamps(p: THREE.Vector3) {
+    if (this.lampNear === this.lampFar) return;
+    const d = (s: LampSrc) => Math.hypot(s.at.x - p.x, s.at.z - p.z) + Math.abs(s.at.y - p.y - 1) * 2.5;
+    this.putLamps(this.indoor > 0.5 ? [...this.lampNear].sort((a, b) => d(a) - d(b)).slice(0, this.lampMax) : this.lampFar);
+    this.lightLamps();
+  }
+
+  /** Hitung penghalang untuk lampu yang terpasang sekarang. */
+  setShade(parts: { it: Item3; mesh: THREE.Mesh }[]) {
+    this.shade.setParts(parts, this.lampNear.map((s) => s.at));
+  }
+
+  /** Sidik semua yang membentuk bayangan matahari: arah matahari & benda yang tampil beserta letaknya. */
+  private shadowMark(scene: THREE.Scene) {
+    const p = this.sun.position;
+    let h = 0;
+    const add = (v: number) => (h = Math.imul(h ^ Math.round(v * 1000), 16777619));
+    add(p.x);
+    add(p.y);
+    add(p.z);
+    scene.traverseVisible((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || !m.castShadow) return;
+      const e = m.matrixWorld.elements;
+      add(m.id);
+      add(m.geometry.id);
+      add((m as THREE.InstancedMesh).count ?? 0);
+      for (const i of [0, 2, 5, 8, 12, 13, 14]) add(e[i]);
+    });
+    return h;
+  }
+  private shadowKey = 0;
 
   /**
    * Update 22 Des malam #2: sapuan cahaya LED strip di plafon & dinding sebelahnya — bidang tipis bergradasi yang menambah
@@ -1549,12 +1642,22 @@ export class RealKit {
   }
 
   /** Gambar satu frame: lewat efek (ambient occlusion + bloom) di desktop; langsung di HP (lebih ringan). */
-  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, doors: ReadonlyMap<string, number> = new Map()) {
+    this.pickLamps(camera.position);
+    this.shade.before(this.lampSet.map((s) => (s.mixed ? null : s.at)), doors);
+    scene.updateMatrixWorld();
+    const mark = this.shadowMark(scene);
+    if (mark !== this.shadowKey) {
+      this.shadowKey = mark;
+      this.sun.shadow.needsUpdate = true;
+    }
     // Di dalam rumah pada siang hari mata menyesuaikan (paparan naik, sama di semua ruangan). Redupnya tiap tempat diurus
     // `day`; selama hitungannya belum ada, dipakai cahaya pantul hangat yang sama rata.
     const k = this.indoor * smooth(-5, 8, this.elev);
     const { hemi } = this;
     const flat = k * (1 - this.day.on);
+    // Dari luar rumah batas gelapnya dinaikkan: celah sambungan dinding tidak tampak sebagai garis hitam.
+    this.day.low = 0.2 - 0.188 * this.indoor;
     const [env, power] = [scene.environmentIntensity, hemi.intensity];
     const [sky, soil] = [hemi.color.clone(), hemi.groundColor.clone()];
     scene.environmentIntensity = env * (1 - 0.6 * flat);
@@ -1638,6 +1741,7 @@ export class RealKit {
     this.gtao?.dispose();
     this.fx?.dispose();
     this.day.dispose();
+    this.shade.dispose();
     this.sun.shadow.map?.dispose();
     this.nightTex?.dispose();
     this.nightEnvRT?.dispose();
