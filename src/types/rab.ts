@@ -2244,6 +2244,22 @@ export interface RabWorkItem {
   tab_id?: string | null;
   /** 31 Des: rincian baris gaya RAB lama (lihat rabFold.ts). */
   detail?: RabItemPart[] | null;
+  /** 31 Des: asal harga bila diisi dari RAB lama ("Proyek X (2026)"). Kosong lagi begitu harganya diketik sendiri. */
+  price_source?: string | null;
+  /** 31 Des: satuan diganti dari satuan asalnya (lihat rabUnitConv.ts). */
+  unit_conv?: RabUnitConv | null;
+}
+
+/** Satuan asal baris dan cara kembali ke sana. */
+export interface RabUnitConv {
+  unit: string;
+  /** Volume baru = volume asal × k; null = tidak bisa dikonversi (volume 1, jumlah tetap). */
+  k: number | null;
+  /** Volume & harga satuan asal saat satuan diganti. */
+  volume: number;
+  price: number;
+  /** Harga satuan yang dipasang saat diganti: kalau belum diubah, harga asal dikembalikan. */
+  set: number;
 }
 
 export interface RabRapBreakdown {
@@ -2265,6 +2281,8 @@ export interface RabHistoricalImport {
   id: string;
   rab_year: number;
   old_project_name: string;
+  /** Tanggal RAB (YYYY-MM-DD atau YYYY-MM) untuk urutan proyek terakhir; kosong = tahunnya saja. */
+  rab_date?: string | null;
   file_name: string | null;
   items_extracted: number;
   imported_by: string | null;

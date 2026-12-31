@@ -4,8 +4,9 @@ import React, { useMemo, useState } from 'react';
 import { FileSpreadsheet, Save, Trash2, Upload } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { useRabData } from '@/context/RabDataContext';
-import { parseRabFile, type ParsedImport } from '@/lib/rab/historicalImport';
-import { deleteHistoricalImport, saveHistoricalImport } from '@/lib/rab/rabStore';
+import { importGroups, parseRabFile, type ParsedImport } from '@/lib/rab/historicalImport';
+import { deleteHistoricalImport, saveHistoricalImport, saveHistoricalImports } from '@/lib/rab/rabStore';
+import { oldDate } from '@/lib/rab/rabPriceHistory';
 import { RabModal, btnPrimary, btnSecondary, btnGhostSm, inputCls, rp, vol } from './RabUi';
 
 /**
@@ -41,7 +42,36 @@ export function ImportExcelModal({ onClose }: { onClose: () => void }) {
 
   const selected = useMemo(() => (parsed?.rows || []).filter((r) => include[r.key]), [parsed, include]);
 
+  // Satu file bisa memuat beberapa RAB lama (kolom Proyek & Tanggal).
+  const groups = useMemo(() => importGroups(selected), [selected]);
+  const multi = !!parsed?.rows.some((r) => r.project);
+  const had = new Set((rab?.rab_historical_imports || []).map((i) => `${i.old_project_name}|${i.rab_date || i.rab_year}`));
+  const fresh = groups.filter((g) => !had.has(`${g.project}|${g.date || g.year}`));
+  const freshCount = fresh.reduce((a, g) => a + g.rows.length, 0);
+
+  const saveMulti = async () => {
+    setBusy(true);
+    const n = await run(
+      () =>
+        saveHistoricalImports(
+          activeUser,
+          fresh.map((g) => ({
+            meta: { rab_year: g.year, rab_date: g.date, old_project_name: g.project, file_name: fileName },
+            rows: g.rows.map((r) => ({ work_name: r.work_name, phase_name: r.phase_name, unit: r.unit, unit_price: r.unit_price })),
+          }))
+        ),
+      (count) => `${count} harga dari ${fresh.length} RAB lama ditambahkan ke Pustaka Harga.`
+    );
+    setBusy(false);
+    if (n) {
+      setParsed(null);
+      setFileName(null);
+      setOldName('');
+    }
+  };
+
   const save = async () => {
+    if (multi) return saveMulti();
     setBusy(true);
     const n = await run(
       () =>
@@ -66,7 +96,7 @@ export function ImportExcelModal({ onClose }: { onClose: () => void }) {
     <RabModal
       size="xl"
       title="Impor Excel RAB Lama"
-      subtitle="Format kolom: No | Uraian Pekerjaan | Volume | Satuan | Harga Satuan | Total. Baris tanpa volume & harga dibaca sebagai judul fase."
+      subtitle="Format kolom: No | Uraian Pekerjaan | Volume | Satuan | Harga Satuan | Total. Baris tanpa volume & harga dibaca sebagai judul fase. Kolom Proyek dan Tanggal boleh ditambahkan bila satu file berisi beberapa RAB."
       onClose={onClose}
       footer={
         parsed ? (
@@ -74,30 +104,34 @@ export function ImportExcelModal({ onClose }: { onClose: () => void }) {
             <button type="button" className={`${btnSecondary} w-full md:w-auto`} onClick={() => setParsed(null)}>
               Batal Pratinjau
             </button>
-            <button type="button" className={`${btnPrimary} w-full md:w-auto`} disabled={busy || selected.length === 0 || !oldName.trim() || !year} onClick={() => void save()}>
-              <Save /> Simpan {selected.length} Harga ke Pustaka
+            <button type="button" className={`${btnPrimary} w-full md:w-auto`} disabled={busy || (multi ? !fresh.length : selected.length === 0 || !oldName.trim() || !year)} onClick={() => void save()}>
+              <Save /> Simpan {multi ? freshCount : selected.length} Harga ke Pustaka
             </button>
           </>
         ) : undefined
       }
     >
       <div className="flex flex-col gap-4">
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-[160px_1fr_1fr]">
-          <label className="flex flex-col gap-1.5">
-            <span className="text-xs font-semibold text-slate-600">Tahun RAB *</span>
-            <input
-              type="text"
-              inputMode="numeric"
-              className={inputCls}
-              value={year || ''}
-              onChange={(e) => setYear(Number(e.target.value.replace(/\D/g, '').slice(0, 4)))}
-              placeholder="2024"
-            />
-          </label>
-          <label className="flex flex-col gap-1.5">
-            <span className="text-xs font-semibold text-slate-600">Nama Proyek Lama *</span>
-            <input type="text" className={inputCls} value={oldName} onChange={(e) => setOldName(e.target.value)} placeholder="mis. Vila Canggu" />
-          </label>
+        <div className={`grid grid-cols-1 gap-3 ${multi ? '' : 'md:grid-cols-[160px_1fr_1fr]'}`}>
+          {!multi && (
+            <>
+              <label className="flex flex-col gap-1.5">
+                <span className="text-xs font-semibold text-slate-600">Tahun RAB *</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  className={inputCls}
+                  value={year || ''}
+                  onChange={(e) => setYear(Number(e.target.value.replace(/\D/g, '').slice(0, 4)))}
+                  placeholder="2024"
+                />
+              </label>
+              <label className="flex flex-col gap-1.5">
+                <span className="text-xs font-semibold text-slate-600">Nama Proyek Lama *</span>
+                <input type="text" className={inputCls} value={oldName} onChange={(e) => setOldName(e.target.value)} placeholder="mis. Vila Canggu" />
+              </label>
+            </>
+          )}
           <label className="flex flex-col gap-1.5">
             <span className="text-xs font-semibold text-slate-600">File Excel / CSV</span>
             <span className={`${btnSecondary} relative cursor-pointer`}>
@@ -117,9 +151,24 @@ export function ImportExcelModal({ onClose }: { onClose: () => void }) {
 
         {parsed && (
           <div className="flex flex-col gap-2">
+            {multi && (
+              <div className="rounded-card border border-slate-200" data-testid="import-groups">
+                <p className="border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">File ini memuat {groups.length} RAB lama. Nama proyek dan tahunnya diambil dari kolom Proyek dan Tanggal.</p>
+                <ul className="divide-y divide-slate-100">
+                  {groups.map((g) => (
+                    <li key={`${g.project}|${g.date || g.year}`} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                      <span className="min-w-0 font-semibold text-slate-900">
+                        {g.project} <span className="font-normal text-slate-500">· {oldDate(g.date || String(g.year))}</span>
+                      </span>
+                      <span className="shrink-0 text-xs text-slate-600">{fresh.includes(g) ? `${g.rows.length} harga` : 'Sudah pernah diimpor, dilewati'}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
               <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">{parsed.rows.length} baris pekerjaan</span>
-              <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">{parsed.phases.length} fase terdeteksi</span>
+              {!multi && <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">{parsed.phases.length} fase terdeteksi</span>}
               {!parsed.headerFound && <span className="rounded-full bg-amber-50 px-2 py-0.5 font-semibold text-amber-700">Header tidak ditemukan: memakai urutan kolom standar</span>}
             </div>
             <div className="overflow-x-auto rounded-card border border-slate-200">
@@ -181,7 +230,7 @@ export function ImportExcelModal({ onClose }: { onClose: () => void }) {
                 <li key={imp.id} className="flex items-center justify-between gap-3 px-3 py-2">
                   <div className="min-w-0">
                     <div className="truncate text-sm font-semibold text-slate-900">
-                      {imp.old_project_name} · {imp.rab_year}
+                      {imp.old_project_name} · {oldDate(imp.rab_date || String(imp.rab_year))}
                     </div>
                     <div className="truncate text-xs text-slate-500">
                       {imp.items_extracted} harga · {imp.file_name || '-'} · {new Date(imp.created_at).toLocaleDateString('id-ID')}
