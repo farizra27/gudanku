@@ -653,6 +653,8 @@ export function Dwg3DView({
     shell?: { wall: THREE.Material; glass: THREE.Material; line: THREE.Material } | null;
     /** Muka lampu yang dimatikan (mode non-Realistis). */
     lampDark: THREE.MeshBasicMaterial;
+    /** Garis kuning saklar yang lampunya mati; tidak ikut Render Foto. */
+    swRing: THREE.Group | null;
     /** Garis berjalan Lihat aliran. */
     flow?: FlowLayer | null;
     flowRun?: boolean;
@@ -729,7 +731,7 @@ export function Dwg3DView({
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 2000);
     camera.rotation.order = 'YXZ';
-    const c = { renderer, scene, camera, yaw: 0, pitch: -0.5, keys: new Set<string>(), built: null as Built | null, grid: null as THREE.GridHelper | null, dirty: true, kit: null as RealKit | null, lawn: null as GrassLayer | null, photo: null as PhotoRender | null, stickMove: [0, 0] as [number, number], stickLook: [0, 0] as [number, number], sup: null as SuperKit | null, lampDark: new THREE.MeshBasicMaterial({ color: 0x64748b, side: THREE.DoubleSide, userData: { kit: true } }), flow: null as FlowLayer | null, flowRun: true };
+    const c = { renderer, scene, camera, yaw: 0, pitch: -0.5, keys: new Set<string>(), built: null as Built | null, grid: null as THREE.GridHelper | null, dirty: true, kit: null as RealKit | null, lawn: null as GrassLayer | null, photo: null as PhotoRender | null, stickMove: [0, 0] as [number, number], stickLook: [0, 0] as [number, number], sup: null as SuperKit | null, lampDark: new THREE.MeshBasicMaterial({ color: 0x64748b, side: THREE.DoubleSide, userData: { kit: true } }), swRing: null as THREE.Group | null, flow: null as FlowLayer | null, flowRun: true };
     ctx.current = c;
     if (liveCamOut.current)
       liveCamOut.current.current = {
@@ -1971,9 +1973,11 @@ export function Dwg3DView({
     }
     if (kit) {
       kit.day.dress(c.scene);
-      kit.day.setParts(parts, doorMode);
-      kit.shade.dress(c.scene);
-      kit.setShade(parts);
+      kit.day.setParts(parts, doorMode, superMode);
+      if (superMode) {
+        kit.shade.dress(c.scene);
+        kit.setShade(parts);
+      }
     }
     (c as unknown as { apply?: () => void }).apply?.();
     c.dirty = true;
@@ -1985,7 +1989,7 @@ export function Dwg3DView({
     if (!c) return;
     (c as unknown as { apply?: () => void }).apply?.();
     c.dirty = true;
-    if (c.built && isReal) c.kit?.day.setParts(c.built.parts, doorMode);
+    if (c.built && isReal) c.kit?.day.setParts(c.built.parts, doorMode, render === 'SUPER');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wallMode, doorMode]);
 
@@ -2137,6 +2141,44 @@ export function Dwg3DView({
     c.dirty = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lampOff, mainOff, model, render, floor, level, selectedRoomId, selectedOpKey, hotKey, stairId, roofMode, photoOk, paintMode, superOk, finish]);
+  // 1 Jan: garis kuning tipis di sekeliling saklar yang semua lampunya mati. Saklar tanpa lampu tidak diberi garis.
+  useEffect(() => {
+    const c = ctx.current;
+    if (!c?.built) return;
+    // Pelat saklar = bagian pertama tiap alat; letaknya sudah termasuk tebal plester di mode Dicat.
+    const plate = new Map<string, Item3>();
+    for (const { it, edges } of c.built.parts) if (it.kind === 'ELEC' && !it.mep && edges.visible && !plate.has(it.elec!)) plate.set(it.elec!, it);
+    const g = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, fog: false });
+    const up = new THREE.Vector3(0, 1, 0);
+    for (const [id, { p, btn }] of switches) {
+      const keys = btn.flat();
+      const s = plate.get(id)?.solid;
+      if (p.d.kind !== 'SAKLAR' || s?.type !== 'box' || !keys.length || keys.some((k) => !lampOff.has(k))) continue;
+      const box = (path: THREE.Path, w: number, h: number) => path.moveTo(-w, -h).lineTo(w, -h).lineTo(w, h).lineTo(-w, h).closePath();
+      const ring = new THREE.Shape();
+      const hole = new THREE.Path();
+      box(ring, p.w / 2 + 0.004, p.h / 2 + 0.004);
+      box(hole, p.w / 2 - 0.001, p.h / 2 - 0.001);
+      ring.holes.push(hole);
+      const m = new THREE.Mesh(new THREE.ShapeGeometry(ring), mat);
+      const n = new THREE.Vector3(p.n[0], 0, p.n[1]);
+      m.matrix.makeBasis(new THREE.Vector3().crossVectors(up, n), up, n).setPosition((s.p0[0] + s.p1[0]) / 2 + p.n[0] * 0.0065, (s.z0 + s.z1) / 2, (s.p0[1] + s.p1[1]) / 2 + p.n[1] * 0.0065);
+      m.matrixAutoUpdate = false;
+      g.add(m);
+    }
+    c.swRing = g;
+    c.scene.add(g);
+    c.dirty = true;
+    return () => {
+      c.scene.remove(g);
+      c.swRing = null;
+      for (const o of g.children) (o as THREE.Mesh).geometry.dispose();
+      mat.dispose();
+      c.dirty = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [switches, lampOff, model, render, frameSet, floor, level, selectedRoomId, selectedOpKey, hotKey, stairId, roofMode, photoOk, paintMode, superOk, finish]);
   useEffect(() => {
     if (ctx.current) ctx.current.dirty = true;
   }, [swPop]);
@@ -2180,7 +2222,7 @@ export function Dwg3DView({
     if (!c || c.photo || !c.kit) return;
     setShotErr(null);
     const sup = live.current.render === 'SUPER' ? c.sup : null;
-    const ph = new PhotoRender(c.renderer, c.scene, c.camera, mobile, { hq: !!sup, hide: [...(sup ? sup.grass : []), ...(c.kit.fx ? [c.kit.fx.dome] : []), ...(c.lawn?.meshes ?? [])], ...(c.lawn?.meshes.length ? { extra: () => c.lawn!.photo(mobile ? 1500 : 9000) } : {}) });
+    const ph = new PhotoRender(c.renderer, c.scene, c.camera, mobile, { hq: !!sup, hide: [...(sup ? sup.grass : []), ...(c.kit.fx ? [c.kit.fx.dome] : []), ...(c.lawn?.meshes ?? []), ...(c.swRing ? [c.swRing] : [])], ...(c.lawn?.meshes.length ? { extra: () => c.lawn!.photo(mobile ? 1500 : 9000) } : {}) });
     c.photo = ph;
     setShot({ samples: 0, target: ph.target, preparing: true });
     try {
@@ -2821,7 +2863,7 @@ export function Dwg3DView({
                   <div><b>Seret furniture</b> pindahkan (klik = Putar & Edit)</div>
                 </>
               )}
-              <div><b>Klik saklar / meteran listrik</b> nyalakan &amp; matikan lampu</div>
+              <div><b>Klik saklar / meteran listrik</b> nyalakan &amp; matikan lampu. Garis kuning di saklar = semua lampunya mati</div>
               <div><b>Ikon kiri atas</b> klik berulang untuk ganti Struktur · MEP · Tampilan · Dinding · Bukaan · Atap · Cat{isReal ? ' · Tekstur dinding' : ''}</div>
             </div>
           ) : (
