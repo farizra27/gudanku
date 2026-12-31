@@ -131,7 +131,7 @@ const FEATURES: SearchHit[] = [
   F('Mode Bersih', 'Mode & Layer', { bar: 'bar-mode', el: 'show-BERSIH' }, 'clean sembunyikan garis as'),
   F('Hanya Tampilkan Ruangan', 'Mode & Layer', { bar: 'bar-mode', el: 'view-room' }, 'sembunyikan tangga'),
   F('Filter Kolom', 'Mode & Layer', { bar: 'bar-mode', el: 'show-KOLOM' }),
-  F('Filter Balok Induk & Anak', 'Mode & Layer', { bar: 'bar-mode', el: 'show-INDUK' }, 'balok struktur lantai beam ukuran kode tipe'),
+  F('Filter Balok Induk & Anak', 'Mode & Layer', { bar: 'bar-mode', el: 'show-INDUK' }, 'balok struktur lantai beam ukuran kode tipe tambah edit hapus ring balok'),
   F('Filter Balok Gantung', 'Mode & Layer', { bar: 'bar-mode', el: 'show-GANTUNG' }, 'lintel latei'),
   F('Filter Peil', 'Mode & Layer', { bar: 'bar-mode', el: 'show-PEIL' }, 'elevasi lantai'),
   F('Filter Plint', 'Mode & Layer', { bar: 'bar-mode', el: 'show-PLINT' }, 'skirting'),

@@ -315,6 +315,7 @@ export function structMenus(p: StructMenuProps): StructMenu[] {
     p.onHint(s);
   };
   const hasRing = p.filters.includes('RING');
+  const balokOn = p.beamView.includes('BALOK') || p.extraShow.includes('INDUK');
   const all: (StructMenu | false)[] = [
     {
       label: 'Ruangan',
@@ -368,7 +369,7 @@ export function structMenus(p: StructMenuProps): StructMenu[] {
         { label: 'Edit ukuran sloof', hint: 'Tab Struktur', on: false, testId: 'tool-sloof-size', onClick: p.onEditSizes },
       ],
     },
-    !p.lowest && {
+    (!p.lowest || p.extraShow.includes('INDUK')) && {
       label: 'Balok Struktur Lantai',
       icon: <RectangleHorizontal />,
       glyph: 'induk',
@@ -377,7 +378,7 @@ export function structMenus(p: StructMenuProps): StructMenu[] {
       items: [
         { act: 'add', label: 'Tambah balok induk', hint: 'Klik 2 titik', on: tool === 'addBeamInduk', testId: 'tool-add-induk', onClick: () => toggleTool('addBeamInduk') },
         { act: 'add', glyph: 'anak', label: 'Tambah balok anak', hint: 'Klik 2 titik', on: tool === 'addBeamAnak', testId: 'tool-add-anak', onClick: () => toggleTool('addBeamAnak') },
-        { act: 'edit', label: 'Edit balok', hint: p.beamView.includes('BALOK') ? 'Klik balok di denah' : 'Aktifkan filter dulu', on: false, testId: 'tool-edit-beam', onClick: hint(p.beamView.includes('BALOK') ? 'Klik balok di denah (asli maupun tambahan) untuk mengubah P × L × T, posisi, atau menghapus' : 'Aktifkan filter "Balok Struktur Lantai" di tab Mode & Layer dulu, lalu klik balok di denah') },
+        { act: 'edit', label: 'Edit balok', hint: balokOn ? 'Klik balok di denah' : 'Aktifkan filter dulu', on: false, testId: 'tool-edit-beam', onClick: hint(balokOn ? 'Klik balok di denah (asli maupun tambahan) untuk mengubah jenis, P × L × T, posisi, atau menghapus' : 'Aktifkan filter "Balok Struktur Lantai" atau "Balok Induk & Anak" di tab Mode & Layer dulu, lalu klik balok di denah') },
         { act: 'del', label: 'Hapus balok', hint: 'Klik balok', on: tool === 'delBeam', testId: 'tool-del-beam', onClick: () => toggleTool('delBeam') },
         { label: 'Ujung balok di kolom lantai ini', hint: 'Tumpuan balok baru', on: (p.beamAttach || 'SAME') === 'SAME', testId: 'beam-attach-same', onClick: () => p.onBeamAttach?.('SAME') },
         { label: 'Ujung balok di kolom lantai bawah', hint: 'Tumpuan balok baru', on: p.beamAttach === 'BELOW', testId: 'beam-attach-below', onClick: () => p.onBeamAttach?.('BELOW') },

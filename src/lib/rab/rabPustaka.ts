@@ -314,7 +314,7 @@ export const PUSTAKA: Pustaka[] = [
     }],
     ['railing', 'Railing, parapet, dan kaca tepi', 'Pengaman di Sisi Terbuka dan tepi void.', {
       how: ['Atur tipenya di *Finishing*, *Tipe Railing*.', 'Pasang per sisi dari Edit Ruangan.'],
-      logic: ['Mengubah satu tipe mengubah semua tepi yang memakai tipe itu.', 'Parapet mendapat kolom praktis dan ring balok sendiri.'],
+      logic: ['Mengubah satu tipe mengubah semua tepi yang memakai tipe itu.', 'Parapet mendapat kolom praktis dan ring balok sendiri. Kolom praktis itu ada di tiap ujung dan tiap jarak maksimal kolom, dan bisa digeser, dihapus, atau dikembalikan lewat filter Kolom.'],
       num: [['Tinggi railing', '0,9 m'], ['Parapet', 'Tebal 15 cm, tinggi 1 m']], go: { tab: 'finish', fin: 'railing' }, kw: 'pagar balkon guardrail kaca', rel: ['jenis-dinding', 'railing-tangga'],
     }],
   ]),
@@ -449,7 +449,7 @@ export const PUSTAKA: Pustaka[] = [
     }],
     ['kolom', 'Kolom induk dan kolom praktis', 'Menambah, menghapus, menggeser, atau memutar kolom.', {
       how: ['Nyalakan filter Kolom di *Mode & Layer*, lalu klik kolomnya.', 'Untuk menambah, pakai *Edit Struktur*, Kolom.'],
-      logic: ['Kolom praktis otomatis di tengah dinding panjang bawaannya mati. Nyalakan di tab *Struktur*.', 'Kolom di dinding parapet setinggi parapetnya.'],
+      logic: ['Kolom praktis otomatis di tengah dinding panjang bawaannya mati. Nyalakan di tab *Struktur*.', 'Kolom di dinding parapet setinggi parapetnya. Yang otomatis bisa digeser atau dihapus seperti kolom lain.'],
       calc: ['Tinggi kolom = dinding + balok atau ring + dak + tambahan beda peil + parapet', 'Beton kolom = panjang × lebar × tinggi × jumlah'],
       num: [['Langkah geser', '1 sampai 100 cm']], go: { bar: 'bar-mode', el: 'show-KOLOM' }, kw: 'k1 kp tiang column', rel: ['kolom-area', 'cakar-ayam'],
     }],
@@ -467,8 +467,8 @@ export const PUSTAKA: Pustaka[] = [
       logic: ['Di 3D, lantai jadi di sisi tanpa dinding dan di ambang pintu luar menutup sloof sampai sisi luarnya. Ukuran ruangan dan volume RAB tidak berubah.', 'Sloof di perbatasan ruangan rendah bisa ikut turun.'], go: STRUCT, kw: 'tie beam balok bawah', rel: ['penahan'],
     }],
     ['balok', 'Balok lantai induk dan anak', 'Balok penopang dak lantai atas.', {
-      how: ['Nyalakan filter Balok Struktur Lantai, lalu klik baloknya.', 'Untuk menambah: *Edit Struktur*, lalu klik dua titik.', 'Filter Balok Induk & Anak memberi warna, kode tipe, dan ukuran tiap balok di semua lantai dan Rooftop.'],
-      logic: ['Balok Induk & Anak ikut menyala bersama Balok Struktur Lantai. Di lantai terbawah, yang tampil adalah balok di atasnya.', 'Tabel ukuran dan panjang tiap tipe ada di halaman Ruangan & Ukuran, tab Struktur, Informasi Struktur, Denah Struktur 2D.', 'Ujung balok bisa menumpu kolom lantai ini, kolom lantai bawah, atau bebas.', 'Balok di atas satu ruangan bisa dimatikan seluruhnya atau per sisi.', 'Bila beberapa balok bertumpuk, muncul daftar pilihan.'],
+      how: ['Nyalakan filter Balok Struktur Lantai atau Balok Induk & Anak, lalu klik baloknya. Keduanya bisa menambah, mengubah, menggeser, dan menghapus balok.', 'Di kartu balok, pilih Balok Induk, Balok Anak, atau Ring Balok untuk mengganti jenisnya. Letak balok tidak berubah.', 'Untuk menambah: *Edit Struktur*, lalu klik dua titik.', 'Filter Balok Induk & Anak memberi warna, kode tipe, dan ukuran tiap balok di semua lantai dan Rooftop.'],
+      logic: ['Balok Induk & Anak ikut menyala bersama Balok Struktur Lantai. Di lantai terbawah, yang tampil adalah balok di atasnya.', 'Tabel ukuran dan panjang tiap tipe ada di halaman Ruangan & Ukuran, tab Struktur, Informasi Struktur, Denah Struktur 2D. Balok berwarna milik lantai itu, balok abu-abu menopang dak lantai itu, dan balok penopang Rooftop ada di tab Rooftop.', 'Ujung balok bisa menumpu kolom lantai ini, kolom lantai bawah, atau bebas.', 'Balok di atas satu ruangan bisa dimatikan seluruhnya atau per sisi.', 'Bila beberapa balok bertumpuk, muncul daftar pilihan.'],
       calc: ['Tinggi balok yang disarankan minimal bentang ÷ 16', 'Contoh: bentang 4 m memerlukan balok setinggi 25 cm atau lebih'],
       keys: [[['Shift', 'Klik'], 'Kunci arah per 45°']], go: STRUCT, kw: 'beam bentang dak', rel: ['cek-denah', 'dak'],
     }],

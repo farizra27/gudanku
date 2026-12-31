@@ -24,7 +24,7 @@ import { kudaFrame, rooftopRooms } from './rabRooftop';
 import { stairSloofRect } from './rabStairs';
 import { floorToFloor } from './rabStairAuto';
 import { barLen, cantileverBars, isMat, MAT_KINDS, meshLines, stairBars, type MatBar } from './rabRebarMat';
-import { areaWallBeams, autoBeamSegs, beamFiltersFor, columnDims, columnSlabT, columnsOf, countedBeams, manualBeamH, manualBeamW, parapetSkip, sloofSegments, slabRoomsOn, structureOf, structureSummary, type ColumnPoint } from './rabStructure';
+import { areaWallBeams, autoBeamSegs, beamFiltersFor, beamTopFloor, columnDims, columnSlabT, columnsOf, countedBeams, manualBeamH, manualBeamW, parapetSkip, sloofSegments, slabRoomsOn, structureOf, structureSummary, type ColumnPoint } from './rabStructure';
 import { lispOn, lispQty } from './rabLisplang';
 import { cantsOf, cantSupports, cantWorld, plateArea, plateFlat } from './rabCantilever';
 import { lintelDims, topianGeom } from './rabTopian';
@@ -438,7 +438,7 @@ export function rebarPieces(full: RabSiteModel): RebarPiece[] {
     }
   for (const f of floors) for (const b of areaWallBeams(full, f)) segs.push({ kind: b.kind, slab: b.kind !== 'RING', floor: f, w: b.w, h: b.h, a: b.a, b: b.b });
   // Balok lantai N berada di puncak lantai N − 1, sama dengan balok otomatis.
-  for (const b of countedBeams(site)) segs.push({ kind: b.kind, slab: true, floor: b.kind === 'RING' || floors.length < 2 ? b.floor : b.floor - 1, w: Number(b.w) > 0 ? Number(b.w) : manualBeamW(site, b.kind), h: Number(b.h) > 0 ? Number(b.h) : manualBeamH(site, b.kind), a: [b.x1, b.y1], b: [b.x2, b.y2] });
+  for (const b of countedBeams(site)) segs.push({ kind: b.kind, slab: true, floor: beamTopFloor(b, floors.length < 2), w: Number(b.w) > 0 ? Number(b.w) : manualBeamW(site, b.kind), h: Number(b.h) > 0 ? Number(b.h) : manualBeamH(site, b.kind), a: [b.x1, b.y1], b: [b.x2, b.y2] });
   // Ring dinding parapet & dinding kuda-kuda memakai isi besi Ring Balok; kolomnya kolom praktis.
   const smallCol = (floor: number, p: [number, number], h: number, w: number, bury = hostAt(floor, p[0], p[1]).beam) => add({ kind: 'KP', floor, w, h: w, len: h, parts: [{ label: 'Hak', m: L.hook }, { label: 'Tinggi dinding', m: r3(h) }], ...stekOf(L, bury, h), a: p });
   for (const fr of parapetFrames(site, pos, parapetSkip(site, pos))) {

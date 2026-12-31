@@ -135,7 +135,10 @@ import {
   moveAttachedToColumn,
   snapToWallOrOpen,
   footCenter,
+  parapetCols,
   patchColumn,
+  removeParapetCols,
+  restoreParapetCols,
   structureOf,
   setColumnKind,
   type ColumnPoint,
@@ -154,7 +157,7 @@ import { WorkDrawingModal } from './WorkDrawingModal';
 import { ClientLinkPanel } from './ClientLinkPanel';
 import { Export3DModal } from './Export3DModal';
 import { RebarInfoCard, RebarInfo, RebarMore } from './RebarInfo';
-import { lintelEl, planShows, rebarAt, rebarEl, rebarPicks } from '@/lib/rab/rabRebarInfo';
+import { elShows, lintelEl, rebarAt, rebarEl, rebarPicks } from '@/lib/rab/rabRebarInfo';
 import { MainBeamLayer } from './MainBeamLayer';
 import { AreaColumnInspector, BeamInspector, ColumnInspector, DAK_COLOR, OVERLAY_INIT, OverlayControls, PlintInspector, QUIET_EXTRA, DEFAULT_EXTRA, STRUCT_EXTRA, ToolMenu, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
 import { StructBottomBar, useWideMonitor } from './StructBottomBar';
@@ -928,6 +931,8 @@ export function PlanFullscreenEditor({
   const structTemplates = useStructureTemplates();
   /** Update 22 Des: balok/sloof asli yang sudah dihapus (garis putus-putus) dan dipilih untuk dipulihkan. */
   const [ghostBeamId, setGhostBeamId] = useState<string | null>(null);
+  /** Kartu kembalikan KP parapet terbuka. */
+  const [parGhost, setParGhost] = useState(false);
   const [overlay, setOverlay] = useState<OverlayState>(OVERLAY_INIT);
   const [structHint, setStructHint] = useState('');
 
@@ -957,8 +962,23 @@ export function PlanFullscreenEditor({
   /** Kolom bisa dipilih saat strukturnya tampil atau filter Tampilan › Kolom menyala. */
   const colsOn = showStruct || extraShow.includes('KOLOM');
   const cols = useMemo(() => (colsOn ? columnsOf(site, floor, d.pos) : []), [site, floor, d.pos, colsOn]);
+  /** Kolom yang bisa dipilih & digeser: ditambah KP otomatis Dinding Parapet. */
+  const pickCols = useMemo(() => (colsOn ? [...cols, ...parapetCols(site, floor, d.pos)] : cols), [site, floor, d.pos, colsOn, cols]);
+  const parOff = useMemo(() => (colsOn ? (site.column_overrides || []).filter((o) => o.par && o.floor === floor) : []), [site, floor, colsOn]);
   // Update 22 Des: balok, ring, dan sloof (buatan user maupun asli sistem) untuk filter Tampilan yang aktif.
-  const beamEdit = useMemo(() => (showStruct && beamView.length ? editBeams(site, floor, beamView, d.pos) : { list: [], removed: [] }), [site, floor, d.pos, showStruct, beamView]);
+  // 1 Jan: filter Balok Induk & Anak mengedit balok yang ditampilkannya. Di lantai terbawah itu balok milik lantai di atasnya.
+  const indukView = extraShow.includes('INDUK');
+  const ownFilters = useMemo(() => beamFiltersFor(site, floor), [site, floor]);
+  const beamFloor = indukView && !ownFilters.includes('BALOK') && beamFiltersFor(site, floor + 1).includes('BALOK') ? floor + 1 : floor;
+  const beamEdit = useMemo(() => {
+    const own: BeamFilter[] = [...beamView];
+    if (indukView && beamFloor === floor) for (const k of ['BALOK', 'RING'] as const) if (ownFilters.includes(k) && (k === 'BALOK' || !ownFilters.includes('BALOK')) && !own.includes(k)) own.push(k);
+    const a = own.length ? editBeams(site, floor, own, d.pos) : { list: [], removed: [] };
+    // Ring di bawah Rooftop dan balok Rooftop adalah data yang sama, jadi jangan didaftar dua kali.
+    if (beamFloor === floor || (own.includes('RING') && ownFilters.includes('RING'))) return a;
+    const b = editBeams(site, beamFloor, ['BALOK'], d.pos);
+    return { list: [...a.list, ...b.list], removed: [...a.removed, ...b.removed] };
+  }, [site, floor, beamFloor, ownFilters, d.pos, beamView, indukView]);
   const selectedBeam = selectedBeamId ? beamEdit.list.find((b) => b.id === selectedBeamId) || null : null;
   // Update 22 Des: Dinding Tambahan yang dipilih di kanvas.
   const [xwSel, setXwSel] = useState<ExtraWallSel | null>(null);
@@ -1142,7 +1162,7 @@ export function PlanFullscreenEditor({
   const xwRoom = xwSel ? site.rooms.find((r) => r.id === xwSel.room) || null : null;
   const xwWall = xwRoom?.extra_walls?.find((w) => w.id === xwSel?.id) || null;
   const ghostBeam = ghostBeamId ? beamEdit.removed.find((b) => b.id === ghostBeamId) || null : null;
-  const selectedColumn = selectedCol ? cols.find((c) => Math.abs(c.x - selectedCol[0]) < 0.03 && Math.abs(c.y - selectedCol[1]) < 0.03) || null : null;
+  const selectedColumn = selectedCol ? pickCols.find((c) => Math.abs(c.x - selectedCol[0]) < 0.03 && Math.abs(c.y - selectedCol[1]) < 0.03) || null : null;
   const areaCols = useMemo(() => areaColumnPoints(site).filter((c) => c.floor === floor), [site, floor]);
   const acolKey = (c: AreaColumn) => `${c.area_id}:${c.idx}`;
   const selAcol = acolSel ? areaCols.find((c) => acolKey(c) === acolSel) || null : null;
@@ -1170,6 +1190,7 @@ export function PlanFullscreenEditor({
     setAcolSel(null);
     setSelectedBeamId(null);
     setGhostBeamId(null);
+    setParGhost(false);
     setSelectedPlintKey(null);
     setSloofDraft(null);
     setStructHint('');
@@ -1293,9 +1314,12 @@ export function PlanFullscreenEditor({
     const a = new Set<string>(['beam-edit', 'beam-ghost', 'land-hit']);
     if (extraShow.includes('KOLOM') || extraShow.includes('CAKAR')) {
       a.add('plan-column');
+      a.add('par-col-ghost');
       a.add('plan-area-column');
     }
     if (extraShow.includes('GANTUNG')) ['plan-opening-hit', 'wall-beam-layer'].forEach((t) => a.add(t));
+    // Balok anak di dinding juga tampil di filter Balok Induk & Anak.
+    if (extraShow.includes('INDUK')) a.add('wall-beam-layer');
     if (extraShow.includes('PLINT')) a.add('plan-plint-seg');
     if (extraShow.includes('DAK')) ['inner-dot', 'inner-edge', 'dak-hit', 'dot-pick'].forEach((t) => a.add(t));
     if (extraShow.includes('LISTRIK')) ['lamp-layer', 'elec-layer', 'cable-hit'].forEach((t) => a.add(t));
@@ -1327,19 +1351,22 @@ export function PlanFullscreenEditor({
   /** Info besi balok yang sedang diedit di denah. */
   const beamRebar = useMemo(() => {
     const mid = selectedBeam && structOn ? [(selectedBeam.x1 + selectedBeam.x2) / 2, (selectedBeam.y1 + selectedBeam.y2) / 2] : null;
-    const want = selectedBeam?.layer === 'SLOOF' ? ['SLOOF'] : selectedBeam?.layer === 'RING' ? ['RING'] : ['INDUK', 'ANAK', 'RING'];
-    const f = selectedBeam?.layer === 'BALOK' ? floor - 1 : floor;
-    return mid ? rebarAt(site, floor, floor === lowestFloor, mid[0], mid[1]).concat(rebarAt(site, f, false, mid[0], mid[1])).find((e) => want.includes(e.kind) && !!e.s.b) ?? null : null;
-  }, [site, selectedBeam, structOn, floor, lowestFloor]);
+    if (!mid || !selectedBeam) return null;
+    if (selectedBeam.layer === 'SLOOF') return rebarAt(site, floor, floor === lowestFloor, mid[0], mid[1]).find((e) => e.kind === 'SLOOF' && !!e.s.b) ?? null;
+    // Lantai yang puncak dindingnya memikul balok ini; ring tampil di lantai itu, induk/anak di atasnya.
+    const f = selectedBeam.top || floors.length < 2 ? selectedBeam.floor : selectedBeam.floor - 1;
+    const near = rebarAt(site, f + 1, false, mid[0], mid[1]).concat(rebarAt(site, f, false, mid[0], mid[1])).filter((e) => e.floor === f && !!e.s.b);
+    return near.find((e) => e.kind === selectedBeam.kind) ?? near.find((e) => ['INDUK', 'ANAK', 'RING'].includes(e.kind)) ?? null;
+  }, [site, selectedBeam, structOn, floor, floors.length, lowestFloor]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Filter Balok Induk & Anak; ikut menyala bersama Balok Struktur Lantai. */
-  const indukOn = extraShow.includes('INDUK') || (beamView.includes('BALOK') && beamFiltersFor(site, floor).includes('BALOK'));
+  const indukOn = indukView || (beamView.includes('BALOK') && beamFiltersFor(site, floor).includes('BALOK'));
   const lockNames = [
     ...(extraShow.includes('CAKAR') ? ['Cakar Ayam'] : []),
     ...(beamView.includes('SLOOF') ? ['Sloof'] : []),
     ...(extraShow.includes('KOLOM') ? ['Kolom'] : []),
     ...(extraShow.includes('GANTUNG') ? ['Balok Gantung (lewat pintu/jendelanya) & Balok di Dinding'] : []),
     ...(beamView.includes('BALOK') ? ['Balok Struktur Lantai'] : []),
-    ...(indukOn && !beamView.includes('BALOK') ? ['Balok Induk & Anak (info besi)'] : []),
+    ...(indukOn && !beamView.includes('BALOK') ? ['Balok Induk & Anak'] : []),
     ...(beamView.includes('RING') ? ['Ring Balok'] : []),
     ...(extraShow.includes('PLINT') ? ['Plint'] : []),
     ...(dakFilter ? ['Dak Lantai (klik ruangannya, lalu geser dots ungu)'] : []),
@@ -2256,6 +2283,7 @@ export function PlanFullscreenEditor({
     setAcolSel(null);
     setSelectedBeamId(null);
     setGhostBeamId(null);
+    setParGhost(false);
     setSelectedPlintKey(null);
     setRailSel(null);
     setFinishSel((s) => (s?.startsWith('F|') ? null : s));
@@ -2524,9 +2552,9 @@ export function PlanFullscreenEditor({
       }
       const mode = beamModeOf(structTool);
       const below = mode === 'BELOW';
-      let q: Pt = beamSnapAt([p.x, p.y], mode);
+      let q: Pt = beamSnapAt([p.x, p.y], mode, undefined, newBeamFloor(structTool));
       // Revisi 15 Des: Shift ditahan → ujung kedua dikunci 0/45/90/135…° dari titik awal & menempel ke dinding/balok yang dilintasi.
-      if (sloofDraft && e.shiftKey) q = beamAngleEnd(site, floor, sloofDraft, [p.x, p.y]).q;
+      if (sloofDraft && e.shiftKey) q = beamAngleEnd(site, floor, sloofDraft, [p.x, p.y], newBeamFloor(structTool)).q;
       if (!sloofDraft) {
         setSloofDraft(q);
         setStructHint('Klik titik akhir balok. Tahan Shift untuk mengunci sudut 0°/45°/90°/135°. Klik kanan = batal.');
@@ -2535,7 +2563,7 @@ export function PlanFullscreenEditor({
       if (Math.hypot(q[0] - sloofDraft[0], q[1] - sloofDraft[1]) < 0.05) return true;
       const id = rabUid();
       const kind = structTool === 'addBeamAnak' ? 'ANAK' : structTool === 'addRing' ? 'RING' : 'INDUK';
-      onChange({ ...site, beams_added: [...(site.beams_added || []), { id, floor, kind, x1: sloofDraft[0], y1: sloofDraft[1], x2: q[0], y2: q[1], ...(below ? { attach: 'BELOW' as const } : mode === 'FREE' ? { attach: 'FREE' as const } : {}) }] });
+      onChange({ ...site, beams_added: [...(site.beams_added || []), { id, floor: newBeamFloor(structTool), kind, x1: sloofDraft[0], y1: sloofDraft[1], x2: q[0], y2: q[1], ...(below ? { attach: 'BELOW' as const } : mode === 'FREE' ? { attach: 'FREE' as const } : {}) }] });
       setSloofDraft(null);
       setStructHint('');
       return true;
@@ -2579,6 +2607,8 @@ export function PlanFullscreenEditor({
     return false;
   };
 
+  /** Lantai pemilik balok baru: filter Balok Induk & Anak di lantai terbawah menambah balok milik lantai di atasnya. */
+  const newBeamFloor = (tool: typeof structTool) => (tool === 'addRing' ? floor : beamFloor);
   /** QA 18 Des: mode tumpuan balok baru — kolom lantai ini, kolom lantai bawah, atau bebas (hanya menempel ke balok). */
   function beamModeOf(tool: typeof structTool): 'SAME' | 'BELOW' | 'FREE' {
     const m = site.beam_attach || 'SAME';
@@ -2590,8 +2620,8 @@ export function PlanFullscreenEditor({
     return f === lowestFloor ? landFrame(site).cols.map((c) => c.p) : [];
   }
   /** Titik ujung balok sesuai mode tumpuan: kolom (lantai ini / bawah) → dinding → grid 5 cm; bebas → sesama balok → grid. */
-  function beamSnapAt(p: Pt, mode: 'SAME' | 'BELOW' | 'FREE', excludeId?: string): Pt {
-    if (mode === 'FREE') return beamFreeSnap(site, floor, p, excludeId);
+  function beamSnapAt(p: Pt, mode: 'SAME' | 'BELOW' | 'FREE', excludeId?: string, own = floor): Pt {
+    if (mode === 'FREE') return beamFreeSnap(site, floor, p, excludeId, own);
     const pts = [...(mode === 'BELOW' ? lowerCols : cols).map((c) => [c.x, c.y] as Pt), ...landCols(mode === 'BELOW' ? floor - 1 : floor)];
     const c = nearestPoint(pts, p[0], p[1], 0.4);
     if (c) return c;
@@ -3073,7 +3103,7 @@ export function PlanFullscreenEditor({
     setStructHint('');
     setPlacingNote(false);
     const k = manualBeamKind(site, floor);
-    if (!same && k && !beamView.includes(k)) setBeamView([...beamView, k]);
+    if (!same && k && !beamView.includes(k) && !indukView) setBeamView([...beamView, k]);
   };
 
   /** Jari kedua dst. selama denah digeser: diabaikan, supaya denah tidak melompat mengikuti jarak antarjari. */
@@ -3095,7 +3125,7 @@ export function PlanFullscreenEditor({
     } else if (sloofDraft && (structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing')) {
       const wp = toWorld(e.clientX, e.clientY);
       if (e.shiftKey) {
-        const r = beamAngleEnd(site, floor, sloofDraft, [wp.x, wp.y]);
+        const r = beamAngleEnd(site, floor, sloofDraft, [wp.x, wp.y], newBeamFloor(structTool));
         setBeamCursor({ q: r.q, deg: r.deg });
       } else setBeamCursor({ q: [wp.x, wp.y], deg: null });
     } else if (beamCursor) setBeamCursor(null);
@@ -3202,7 +3232,7 @@ export function PlanFullscreenEditor({
       const mode: 'SAME' | 'BELOW' | 'FREE' = b.attach === 'FREE' ? 'FREE' : b.attach === 'BELOW' && b.layer === 'BALOK' && lowerCols.length ? 'BELOW' : 'SAME';
       if (drag.kind === 'beamPt') {
         const other: Pt = drag.end === 1 ? [b.x2, b.y2] : [b.x1, b.y1];
-        const q = e.shiftKey ? beamAngleEnd(site, floor, other, [p.x, p.y]).q : beamSnapAt([p.x, p.y], mode, b.id);
+        const q = e.shiftKey ? beamAngleEnd(site, floor, other, [p.x, p.y], b.floor).q : beamSnapAt([p.x, p.y], mode, b.id, b.floor);
         setDrag({ ...drag, x: q[0], y: q[1], moved: true });
         return;
       }
@@ -3971,7 +4001,7 @@ export function PlanFullscreenEditor({
       if (t === 'addRing' && !beamView.includes('RING')) setBeamView([...beamView, 'RING']);
       else if (t === 'addBeamInduk' || t === 'addBeamAnak' || t === 'delBeam') {
         const k = manualBeamKind(site, floor);
-        if (k && !beamView.includes(k)) setBeamView([...beamView, k]);
+        if (k && !beamView.includes(k) && !indukView) setBeamView([...beamView, k]);
       }
     },
     onEditSizes: () => {
@@ -5590,9 +5620,20 @@ export function PlanFullscreenEditor({
                 />
               </div>
             )}
+            {parGhost && parOff.length > 0 && !readOnly && (
+              <div className="pointer-events-auto flex w-full max-w-md flex-wrap items-center gap-1.5 rounded-card border border-amber-200 bg-white/95 p-3 text-xs shadow-lg backdrop-blur" data-testid="par-col-restore-card">
+                <span className="flex-1 font-semibold text-slate-700">{parOff.length} Kolom Praktis parapet otomatis di lantai ini dihapus atau diganti.</span>
+                <button type="button" className={btnGhostSm} onClick={() => { onChange(restoreParapetCols(site, floor)); setParGhost(false); }} data-testid="par-col-restore">
+                  <Undo2 /> Kembalikan semua
+                </button>
+                <button type="button" aria-label="Tutup" className="grid h-7 w-7 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={() => setParGhost(false)}>
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            )}
             {ghostBeam && !readOnly && (
               <div className="pointer-events-auto flex w-full max-w-md flex-wrap items-center gap-2 rounded-card border border-slate-200 bg-white/95 p-3 text-xs shadow-lg" data-testid="beam-ghost-panel">
-                <span className="flex-1 font-semibold text-slate-700">{ghostBeam.kind === 'SLOOF' ? 'Sloof' : ghostBeam.layer === 'RING' ? 'Ring Balok' : 'Balok Induk'} asli ini sudah dihapus.</span>
+                <span className="flex-1 font-semibold text-slate-700">{ghostBeam.kind === 'SLOOF' ? 'Sloof' : ghostBeam.kind === 'RING' ? 'Ring Balok' : 'Balok Induk'} asli ini sudah dihapus.</span>
                 <button
                   type="button"
                   className={btnGhostSm}
@@ -5643,6 +5684,10 @@ export function PlanFullscreenEditor({
                   }
                   onChange(patchColumn(site, floor, selectedColumn, p));
                   if (p.removed) setSelectedCol(null);
+                }}
+                onClearPar={(all) => {
+                  onChange(removeParapetCols(site, all ? parapetCols(site, floor, d.pos) : [selectedColumn]));
+                  setSelectedCol(null);
                 }}
                 onReset={() => onChange(setColumnKind(site, floor, selectedColumn.key?.x ?? selectedColumn.x, selectedColumn.key?.y ?? selectedColumn.y, selectedColumn.suggested || selectedColumn.kind))}
                 onClose={() => setSelectedCol(null)}
@@ -6395,6 +6440,26 @@ export function PlanFullscreenEditor({
               )}
 
               {/* Tahap 5: kolom (klik → inspektor; KP manual bisa di-drag sepanjang dinding) */}
+              {/* KP parapet otomatis yang dihapus user: kotak putus-putus, klik untuk mengembalikan semuanya. */}
+              {!readOnly &&
+                !canvasMode &&
+                !structTool &&
+                parOff.filter((o) => !cols.some((c) => Math.hypot(c.x - o.x, c.y - o.y) < 0.1)).map((o) => (
+                  <g
+                    key={`${o.x},${o.y}`}
+                    className="cursor-pointer"
+                    data-testid="par-col-ghost"
+                    onPointerDown={(e) => {
+                      if (e.ctrlKey || e.metaKey || e.button !== 0) return;
+                      e.stopPropagation();
+                      clearSelection();
+                      setParGhost(true);
+                    }}
+                  >
+                    <rect x={o.x - 0.18} y={o.y - 0.18} width={0.36} height={0.36} fill="transparent" />
+                    <rect x={o.x - 0.07} y={o.y - 0.07} width={0.14} height={0.14} fill="none" stroke={parGhost ? '#d97706' : '#94a3b8'} strokeWidth={0.025} strokeDasharray="0.05 0.035" pointerEvents="none" />
+                  </g>
+                ))}
               {colsOn &&
                 areaCols.map((c) => (
                   <rect
@@ -6418,7 +6483,7 @@ export function PlanFullscreenEditor({
                   />
                 ))}
               {colsOn &&
-                cols.map((c) => {
+                pickCols.map((c) => {
                   const dragging = drag?.kind === 'column' && colId(c) === drag.id;
                   const x = dragging ? drag.x : c.x;
                   const y = dragging ? drag.y : c.y;
@@ -6432,6 +6497,7 @@ export function PlanFullscreenEditor({
                       data-testid="plan-column"
                       data-kind={c.kind}
                       data-manual={c.manual_id ? '1' : '0'}
+                      data-par={c.auto_par ? '1' : undefined}
                       data-changed={c.suggested ? '1' : '0'}
                       aria-label={`${c.kind} di ${x}, ${y}`}
                     >
@@ -6510,13 +6576,13 @@ export function PlanFullscreenEditor({
               {!!site.wall_beams?.length && (
                 <WallBeamCanvas
                   site={site}
-                  beams={site.wall_beams.filter((b) => b.floor === floor)}
+                  beams={site.wall_beams.filter((b) => b.floor === floor && (b.kind === 'ANAK' || !indukView || extraShow.includes('GANTUNG')))}
                   hosts={wbHosts}
-                  showAll={extraShow.includes('GANTUNG')}
+                  showAll={extraShow.includes('GANTUNG') || indukView}
                   selected={wbSel}
                   toWorld={toWorld}
                   k={fontDot / 100}
-                  disabled={canvasMode || (lockOn && !extraShow.includes('GANTUNG')) || !!structTool || placingNote || !!stairPick || !!railPick}
+                  disabled={canvasMode || (lockOn && !extraShow.includes('GANTUNG') && !indukView) || !!structTool || placingNote || !!stairPick || !!railPick}
                   readOnly={readOnly}
                   onSelect={(id) => {
                     clearSelection();
@@ -6737,7 +6803,7 @@ export function PlanFullscreenEditor({
                 onSite={onChange}
               />
 
-              {rebarSel && planShows(rebarSel, floor, floor === lowestFloor) && <RebarSelMark site={site} sel={rebarSel.key} k={fontDot / 100} />}
+              {rebarSel && elShows(rebarSel, floor, floor === lowestFloor, site) && <RebarSelMark site={site} sel={rebarSel.key} k={fontDot / 100} />}
               {indukOn && !ground2d && <MainBeamLayer site={site} floor={floor} k={fontDot / 100} />}
               {extraShow.includes('BESI') && <RebarPlanLayer site={site} floor={floor} lowest={floor === lowestFloor} k={fontDot / 100} noCol={extraShow.includes('KOLOM')} onPick={canvasMode || structTool ? undefined : pickRebar2d} />}
 
@@ -7295,7 +7361,7 @@ export function PlanFullscreenEditor({
                 }
                 const k = fontDot / 100;
                 const bw = Math.max(0.12, Number(b.w) || editBeamDefaults(site, b).w);
-                const col = b.layer === 'RING' ? '#dc2626' : b.kind === 'ANAK' || b.kind === 'SLOOF' ? '#0d9488' : '#7c3aed';
+                const col = b.kind === 'RING' ? '#dc2626' : b.kind === 'ANAK' || b.kind === 'SLOOF' ? '#0d9488' : '#7c3aed';
                 return (
                   <g data-testid="beam-edit">
                     <line x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} stroke={col} strokeOpacity={0.35} strokeWidth={bw + 0.06} strokeLinecap="square" pointerEvents="none" />

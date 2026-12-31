@@ -6,7 +6,7 @@ import { buildModel3, GROUND } from '@/lib/rab/rab3d';
 import { REBAR3_COLOR, type Rebar3Cage, type Rebar3Type } from '@/lib/rab/rab3dRebar';
 import { kindText, rebarSpec } from '@/lib/rab/rabRebar';
 import { isMat } from '@/lib/rab/rabRebarMat';
-import { planShows, rebarEl, rebarEls, type RebarEl } from '@/lib/rab/rabRebarInfo';
+import { elShows, planShows, rebarEl, rebarEls, type RebarEl } from '@/lib/rab/rabRebarInfo';
 
 const n3 = (v: number) => Math.round(v * 1000) / 1000;
 const isCol = (c: Rebar3Cage) => c.kind === 'K1' || c.kind === 'KP';
@@ -39,7 +39,7 @@ export function RebarPlanLayer({ site, floor, lowest, k, onPick, noCol = false }
   }, [site]);
   const { paths, mats, dots, labels } = React.useMemo(() => {
     // Sama dengan filter Balok di denah: balok lantai N berada di bawah dak lantai N.
-    const mine = cages.filter((c) => (c.kind === 'SLOOF' || c.kind === 'CAKAR' ? lowest && c.floor === GROUND : c.kind === 'INDUK' || c.kind === 'ANAK' ? c.floor === floor - 1 : c.floor === floor));
+    const mine = cages.filter((c) => (c.kind === 'SLOOF' || c.kind === 'CAKAR' ? lowest && c.floor === GROUND : planShows(c, floor, lowest, site)));
     const paths: Record<Rebar3Type, string[]> = { UTAMA: [], BEGEL: [], STEK: [], SIKU: [] };
     const mats: Record<Rebar3Type, string[]> = { UTAMA: [], BEGEL: [], STEK: [], SIKU: [] };
     const dots: [number, number, number][] = [];
@@ -72,8 +72,8 @@ export function RebarPlanLayer({ site, floor, lowest, k, onPick, noCol = false }
     }
     return { paths, mats, dots, labels };
   }, [cages, floor, lowest, site]);
-  const gaps = React.useMemo(() => rebarEls(site).filter((e) => (e.s.own || e.s.own_d) && planShows(e, floor, lowest)), [site, floor, lowest]);
-  const els = React.useMemo(() => (onPick ? rebarEls(site).filter((e) => planShows(e, floor, lowest) && (!noCol || !!e.s.b)).sort((a, b) => Number(!a.s.b) - Number(!b.s.b)) : []), [site, floor, lowest, onPick, noCol]);
+  const gaps = React.useMemo(() => rebarEls(site).filter((e) => (e.s.own || e.s.own_d) && elShows(e, floor, lowest, site)), [site, floor, lowest]);
+  const els = React.useMemo(() => (onPick ? rebarEls(site).filter((e) => elShows(e, floor, lowest, site) && (!noCol || !!e.s.b)).sort((a, b) => Number(!a.s.b) - Number(!b.s.b)) : []), [site, floor, lowest, onPick, noCol]);
   return (
     <>
     <g data-testid="rebar-plan-layer" pointerEvents="none">

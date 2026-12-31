@@ -6,7 +6,7 @@ import { calcView, rawView } from './rabAreaRoom';
 import { floorName } from './rabFloors';
 import { floorsOf } from './rabPlan';
 import { barKg, barsAt, isColKind, REBAR_LABEL, rebarLengths, rebarPieces, rebarSpec, type RebarPiece, type RebarSpan } from './rabRebar';
-import { floorWallH } from './rabElevation';
+import { floorWallH, isRingFloor } from './rabElevation';
 import { snapToWall } from './rabStructure';
 
 export interface RebarEl {
@@ -37,12 +37,19 @@ const segDist = (s: RebarSpan, x: number, y: number) => {
 };
 
 /** Lantai denah tempat elemen ini digambar: balok lantai N berada di puncak lantai N − 1. */
-export const planShows = (e: Pick<RebarEl, 'kind' | 'floor'>, floor: number, lowest: boolean) => (e.kind === 'SLOOF' ? lowest : e.kind === 'INDUK' || e.kind === 'ANAK' ? e.floor === floor - 1 : e.floor === floor);
+export function planShows(e: { kind: RabRebarKind; floor: number; slab?: boolean }, floor: number, lowest: boolean, site: RabSiteModel): boolean {
+  if (e.kind === 'SLOOF') return lowest;
+  if (e.kind === 'INDUK' || e.kind === 'ANAK') return e.floor === floor - 1 || (e.floor === floor && floorsOf(site).at(-1) === floor);
+  // Ring balok pengganti balok induk/anak di bawah dak lantai biasa ikut lantai di atasnya.
+  if (e.kind === 'RING' && e.slab && !isRingFloor(site, e.floor)) return e.floor === floor - 1;
+  return e.floor === floor;
+}
+export const elShows = (e: RebarEl, floor: number, lowest: boolean, site: RabSiteModel) => planShows({ kind: e.kind, floor: e.floor, slab: e.p.slab }, floor, lowest, site);
 
 /** Elemen di bawah titik denah, yang paling tepat dulu; kolom didahulukan. `tol` = toleransi klik (m). */
 export function rebarAt(site: RabSiteModel, floor: number, lowest: boolean, x: number, y: number, tol = 0.06): RebarEl[] {
   return rebarEls(site)
-    .filter((e) => planShows(e, floor, lowest))
+    .filter((e) => elShows(e, floor, lowest, site))
     .map((e) => ({ e, d: segDist(e.s, x, y) - (e.s.b ? e.p.w : Math.max(e.p.w, e.p.h)) / 2 }))
     .filter((q) => q.d <= tol)
     .sort((a, b) => Number(!!a.e.s.b) - Number(!!b.e.s.b) || a.d - b.d)

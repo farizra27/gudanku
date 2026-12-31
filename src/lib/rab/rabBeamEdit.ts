@@ -8,8 +8,8 @@ import type { RabSiteModel } from '@/types/rab';
 import { rabUid } from './rabId';
 import { areaBeamEdges } from './rabAreaStruct';
 import { floorKey, floorsOf, layoutSite, roomPolyOf, type Rect } from './rabPlan';
-import { areaWallBeams, autoBeamSegs, beamKey, belowRooftop, manualBeamH, manualBeamLayer, manualBeamW, parseBeamKey, sloofSegments, structureOf, type BeamFilter } from './rabStructure';
-import { beamDimsAt } from './rabElevation';
+import { areaWallBeams, autoBeamSegs, beamAtTop, beamFiltersFor, beamKey, belowRooftop, manualBeamH, manualBeamLayer, manualBeamW, parseBeamKey, sloofSegments, structureOf, type BeamFilter } from './rabStructure';
+import { beamDimsAt, isRingFloor } from './rabElevation';
 import { mergeIntervals } from './rabRooms';
 
 export type EditBeamKind = 'INDUK' | 'ANAK' | 'RING' | 'SLOOF';
@@ -29,6 +29,8 @@ export interface EditBeam {
   /** Kunci segmen asli: ada + auto = masih asli sistem; ada tanpa auto = hasil edit dari balok asli. */
   key?: string;
   auto?: boolean;
+  /** Di puncak dinding `floor` (bukan di bawah dak `floor`); lihat beamAtTop. */
+  top?: boolean;
   /** Ring di puncak dinding Area yang rendah: tingginya ikut dinding itu, jadi hanya bisa dihapus / dipulihkan. */
   fixed?: boolean;
 }
@@ -64,11 +66,16 @@ export function editBeams(site: RabSiteModel, floor: number, filters: BeamFilter
   };
   // Lantai tepat di bawah Rooftop: Balok Ring = Balok Struktur Lantai milik Rooftop (data yang sama).
   const rf = filters.includes('RING') ? belowRooftop(site, floor) : null;
+  const single = floorsOf(site).length < 2;
+  const hasBalok = beamFiltersFor(site, floor).includes('BALOK');
   for (const b of site.beams_added || []) {
-    if (b.floor !== floor && b.floor !== rf) continue;
-    if (b.floor === rf && b.kind === 'RING') continue;
-    const layer = b.floor === rf ? 'RING' : manualBeamLayer(site, floor, b);
-    if (filters.includes(layer)) list.push({ id: b.id, layer, kind: b.kind, floor: b.floor, x1: b.x1, y1: b.y1, x2: b.x2, y2: b.y2, w: b.w, h: b.h, attach: b.attach, key: b.auto_key });
+    const top = beamAtTop(b, single);
+    // Balok yang jenisnya diganti di lantai bawah saat lantai itu masih teratas = balok penopang lantai ini.
+    const under = b.at === 'TOP' && b.kind !== 'RING' && b.floor === floor - 1 && hasBalok;
+    if (b.floor !== floor && (b.floor !== rf || top) && !under) continue;
+    const layer = under ? 'BALOK' : b.floor === rf ? 'RING' : manualBeamLayer(site, floor, b);
+    if (layer === 'BALOK' && !hasBalok) continue;
+    if (filters.includes(layer)) list.push({ id: b.id, layer, kind: b.kind, floor: b.floor, ...(top ? { top } : {}), x1: b.x1, y1: b.y1, x2: b.x2, y2: b.y2, w: b.w, h: b.h, attach: b.attach, key: b.auto_key });
   }
   if (filters.includes('SLOOF')) {
     const keyOf = new Map((site.sloof_added || []).map((s) => [s.id, s.auto_key]));
@@ -89,14 +96,16 @@ export function editBeams(site: RabSiteModel, floor: number, filters: BeamFilter
     if (!filters.includes(layer)) continue;
     // Balok di puncak dinding lantai teratas = ring balok; di bawah dak lantai atas = balok induk.
     const roof = layer === 'RING' && rf != null;
-    const kind = layer === 'RING' && !roof ? 'RING' : 'INDUK';
     const src = layer === 'BALOK' ? floor - 1 : floor;
-    // Ukuran asli bisa berbeda dari bawaan balok induk (mis. di bawah Rooftop dipakai ukuran ring balok).
-    const real = beamDimsAt(site, src);
-    const def = { w: manualBeamW(site, kind), h: manualBeamH(site, kind) };
-    const own = real.w !== def.w || real.h !== def.h ? real : null;
+    const at = { floor: roof ? rf : floor, ...(layer === 'RING' && !roof ? { top: true } : {}) };
+    // Jenisnya sama dengan hitungan besi: di bawah Rooftop dan di lantai teratas = ring balok.
+    const main = isRingFloor(site, src) ? ('RING' as const) : ('INDUK' as const);
+    /** Ukuran asli hanya dicatat bila berbeda dari ukuran proyek untuk jenisnya. */
+    const own = (kind: 'INDUK' | 'RING', d: { w: number; h: number }) => (d.w !== manualBeamW(site, kind) || d.h !== manualBeamH(site, kind) ? { w: d.w, h: d.h } : {});
     for (const g of autoBeamSegs(site, floor, layer, pos, true)) {
-      const b: EditBeam = { id: `AB:${layer}:${g.key}`, layer, kind, floor: roof ? rf : floor, x1: g.x1, y1: g.y1, x2: g.x2, y2: g.y2, key: g.key, auto: true, attach: kind === 'INDUK' && !g.key.startsWith('A') ? 'BELOW' : undefined, ...(g.w && g.h ? (g.w !== def.w || g.h !== def.h ? { w: g.w, h: g.h } : {}) : own && !g.key.startsWith('A') ? own : {}) };
+      const ofArea = g.key.startsWith('A');
+      const kind = ofArea && !at.top ? 'INDUK' : main;
+      const b: EditBeam = { id: `AB:${layer}:${g.key}`, layer, kind, ...at, x1: g.x1, y1: g.y1, x2: g.x2, y2: g.y2, key: g.key, auto: true, attach: !at.top && !ofArea ? 'BELOW' : undefined, ...(g.w && g.h ? own(kind, { w: g.w, h: g.h }) : ofArea ? {} : own(kind, beamDimsAt(site, src))) };
       put(b, g.removed);
     }
     // Balok di atas dinding Area, supaya bisa dipilih & dihapus seperti balok dinding ruangan.
@@ -104,7 +113,7 @@ export function editBeams(site: RabSiteModel, floor: number, filters: BeamFilter
     const area = (s: RabSiteModel, removed: boolean) => {
       for (const g of areaWallBeams(s, src, pos)) {
         if (gone.has(g.key) !== removed) continue;
-        put({ id: `AW:${layer}:${g.key}`, layer, kind, floor: roof ? rf : floor, x1: g.a[0], y1: g.a[1], x2: g.b[0], y2: g.b[1], key: g.key, auto: true, attach: kind === 'INDUK' ? 'BELOW' : undefined, ...(g.w !== def.w || g.h !== def.h ? { w: g.w, h: g.h } : {}), ...(g.low ? { fixed: true } : {}) }, removed);
+        put({ id: `AW:${layer}:${g.key}`, layer, kind: g.kind, ...at, x1: g.a[0], y1: g.a[1], x2: g.b[0], y2: g.b[1], key: g.key, auto: true, attach: at.top ? undefined : 'BELOW', ...own(g.kind, g), ...(g.low ? { fixed: true } : {}) }, removed);
       }
     };
     area(site, false);
@@ -128,14 +137,29 @@ export function patchEditBeam(site: RabSiteModel, b: EditBeam, p: EditBeamPatch)
     };
   }
   const kind = pk && pk !== 'SLOOF' ? pk : b.kind;
-  if (!b.auto) return { site: { ...site, beams_added: (site.beams_added || []).map((m) => (m.id === b.id ? { ...m, ...geo, kind } : m)) }, id: b.id };
+  // Jenis boleh berganti, letaknya tetap: dicatat hanya bila berbeda dari letak bawaan jenis itu.
+  const at = beamAtTop({ kind }, floorsOf(site).length < 2) === !!b.top ? undefined : b.top ? ('TOP' as const) : ('BELOW' as const);
+  if (!b.auto)
+    return {
+      id: b.id,
+      site: {
+        ...site,
+        beams_added: (site.beams_added || []).map((m) => {
+          if (m.id !== b.id) return m;
+          const { at: _at, ...rest } = m;
+          return { ...rest, ...geo, kind, ...(at ? { at } : {}) };
+        }),
+      },
+    };
+  // Ukuran asli milik jenis lamanya; jenis baru memakai ukuran proyeknya sendiri.
+  const size = b.w && kind === b.kind ? { w: b.w, h: b.h } : {};
   const id = rabUid();
   return {
     id,
     site: {
       ...site,
       beams_removed: [...(site.beams_removed || []), b.key!],
-      beams_added: [...(site.beams_added || []), { id, floor: b.floor, x1: b.x1, y1: b.y1, x2: b.x2, y2: b.y2, ...(b.w ? { w: b.w, h: b.h } : {}), ...geo, kind, ...(b.attach ? { attach: b.attach } : {}), auto_key: b.key }],
+      beams_added: [...(site.beams_added || []), { id, floor: b.floor, x1: b.x1, y1: b.y1, x2: b.x2, y2: b.y2, ...size, ...geo, kind, ...(at ? { at } : {}), ...(b.attach ? { attach: b.attach } : {}), auto_key: b.key }],
     },
   };
 }
@@ -147,7 +171,7 @@ export function patchEditBeam(site: RabSiteModel, b: EditBeam, p: EditBeamPatch)
  */
 function stackedKeys(site: RabSiteModel, b: EditBeam): string[] {
   if (b.fixed) return [];
-  const layer: BeamFilter = b.layer === 'RING' && b.kind === 'INDUK' ? 'BALOK' : b.layer; // ring di bawah Rooftop = balok lantai Rooftop
+  const layer: BeamFilter = b.layer === 'RING' && !b.top ? 'BALOK' : b.layer; // ring di bawah Rooftop = balok lantai Rooftop
   const near = editBeams(site, b.floor, [layer]).list.filter((q) => q.auto && !q.fixed && q.key !== b.key);
   /** Bagian ruas `g` yang berimpit dengan garis `o` (m di sepanjang `o`). */
   const span = (o: EditBeam, g: EditBeam): [number, number][] => {

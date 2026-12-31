@@ -9,10 +9,12 @@ import { floorName } from '@/lib/rab/rabFloors';
 import { drawFloor, floorKey, floorsOf, roomPolyOf } from '@/lib/rab/rabPlan';
 import { fmt } from '@/lib/rab/rabRooms';
 import { structureOf, structureSummary } from '@/lib/rab/rabStructure';
-import { MEMBER, MEMBER_KINDS, STRUCT_GROUND, beamSource, memberLabelAt, memberPoly, memberTypes, sizeText, structMembers, type MemberKind } from '@/lib/rab/rabStructPlan';
+import { MEMBER, MEMBER_KINDS, STRUCT_GROUND, beamSource, memberLabelAt, memberPoly, memberTypes, sizeText, structLayers, type MemberKind, type MemberType } from '@/lib/rab/rabStructPlan';
 
 const pill = (on: boolean) =>
   `inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-sm ${on ? 'bg-[#141414] font-semibold text-[#fff]' : 'text-slate-600 hover:text-slate-900'}`;
+/** Balok di bawah dak lantai yang sedang dibuka. */
+const DAK_GRAY = '#64748b';
 const isCol = (k: MemberKind) => k === 'K1' || k === 'KP';
 
 export function StructPlanSection({ site }: { site: RabSiteModel }) {
@@ -26,10 +28,15 @@ export function StructPlanSection({ site }: { site: RabSiteModel }) {
   const drawn = ground ? floors[1] : floor;
   const name = (f: number) => (f === STRUCT_GROUND ? 'Ground' : floorName(site, f));
 
-  const all = useMemo(() => structMembers(site, floor), [site, floor]);
+  const layers = useMemo(() => structLayers(site, floor), [site, floor]);
+  const [showRoof, setShowRoof] = useState(false);
+  const [showDak, setShowDak] = useState(true);
+  const all = useMemo(() => (showRoof ? [...layers.own, ...layers.roof] : layers.own), [layers, showRoof]);
+  const under = showDak ? layers.dak : [];
   const kinds = MEMBER_KINDS.filter((k) => all.some((m) => m.kind === k));
   const list = all.filter((m) => !off.includes(m.kind));
   const types = memberTypes(list);
+  const rows: { t: MemberType; key: string; muted: boolean }[] = [...types.map((t) => ({ t, key: t.tag, muted: false })), ...memberTypes(under).map((t) => ({ t, key: `dak:${t.tag}`, muted: true }))];
   const plan = useMemo(() => {
     const d = drawFloor(site, drawn, { stairInd: false });
     const rooms = site.rooms.flatMap((r) => {
@@ -39,11 +46,11 @@ export function StructPlanSection({ site }: { site: RabSiteModel }) {
     return { bands: d.bands || [], rooms };
   }, [site, drawn]);
   const box = useMemo(() => {
-    const p = [...plan.rooms.flatMap((r) => r.pts), ...all.flatMap((m) => [m.a, ...(m.b ? [m.b] : [])])];
+    const p = [...plan.rooms.flatMap((r) => r.pts), ...[...layers.own, ...layers.dak, ...layers.roof].flatMap((m) => [m.a, ...(m.b ? [m.b] : [])])];
     if (!p.length) return null;
     const [x0, x1, y0, y1] = [Math.min(...p.map((q) => q[0])), Math.max(...p.map((q) => q[0])), Math.min(...p.map((q) => q[1])), Math.max(...p.map((q) => q[1]))];
     return { x: x0 - 0.9, y: y0 - 0.9, w: x1 - x0 + 1.8, h: y1 - y0 + 1.8 };
-  }, [plan, all]);
+  }, [plan, layers]);
   const st = structureOf(site);
   const src = ground ? null : beamSource(site, floor);
   const dak = useMemo(() => (src == null ? 0 : structureSummary(site).floors.find((f) => f.floor === src)?.slab_area ?? 0), [site, src]);
@@ -51,9 +58,13 @@ export function StructPlanSection({ site }: { site: RabSiteModel }) {
   const f = Math.max(box.w, box.h) / 62;
   const note = ground
     ? `Cakar ayam: galian ${fmt(st.foot_depth * 100)} cm. Sloof menopang ${name(floors[1])}.`
-    : src === floor
-      ? all.some((m) => m.b) ? `Balok yang tampil berada di atas ${name(floor)}.` : ''
-      : `Balok yang tampil menopang ${name(floor)} (di atas ${name(src!)}).`;
+    : site.rooftop?.floor === floor
+      ? `Balok yang tampil menopang ${name(floor)} (di atas ${name(floor - 1)}).`
+      : [
+          layers.own.some((m) => m.b) ? `Balok berwarna milik ${name(floor)} dan berada di atasnya.` : '',
+          layers.dak.length ? `Balok abu-abu menopang dak ${name(floor)}; warnanya ada di tab ${name(floor - 1)}.` : '',
+          layers.roof.length ? `Balok di atas ${name(floor)} memikul ${name(site.rooftop!.floor)}, jadi ada di tab ${name(site.rooftop!.floor)}. Nyalakan Balok Rooftop untuk melihatnya di sini.` : '',
+        ].filter(Boolean).join(' ');
   const th = 'px-2 py-2 font-semibold first:pl-4 last:pr-4';
   const td = 'px-2 py-2.5 first:pl-4 last:pr-4';
 
@@ -87,6 +98,15 @@ export function StructPlanSection({ site }: { site: RabSiteModel }) {
             </button>
           );
         })}
+        {([
+          ['ROOF', 'Balok Rooftop', layers.roof.length, showRoof, () => setShowRoof(!showRoof), MEMBER.RING.color],
+          ['DAK', 'Balok Dak Lantai', layers.dak.length, showDak, () => setShowDak(!showDak), DAK_GRAY],
+        ] as const).map(([k, label, n, on, flip, color]) => n > 0 && (
+          <button key={k} type="button" aria-pressed={on} data-testid={`struct-filter-${k}`} onClick={() => { flip(); setHot(null); }} className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 text-xs font-semibold ${on ? 'border-slate-400 bg-slate-100 text-slate-900' : 'border-slate-200 bg-white text-slate-400'}`}>
+            <span className="h-2.5 w-2.5 rounded-sm" style={{ background: color, opacity: on ? (k === 'DAK' ? 0.45 : 1) : 0.35 }} aria-hidden />
+            {label} <span className="tabular-nums text-slate-500">{n}</span>
+          </button>
+        ))}
         {!kinds.length && <p className="text-sm text-slate-500">Tidak ada elemen struktur di {name(floor)}.</p>}
       </div>
       <div className="p-4">
@@ -97,6 +117,10 @@ export function StructPlanSection({ site }: { site: RabSiteModel }) {
           {plan.rooms.map((r) => (
             <polygon key={r.id} points={r.pts.map((p) => p.join(',')).join(' ')} fill="none" stroke="#cbd5e1" strokeWidth={f * 0.06} />
           ))}
+          {under.map((m) => {
+            const on = hot === `dak:${m.tag}`;
+            return <polygon key={m.id} points={memberPoly(m)} fill={DAK_GRAY} fillOpacity={on ? 0.45 : 0.14} stroke={DAK_GRAY} strokeOpacity={on ? 1 : 0.4} strokeWidth={f * 0.06} onClick={() => setHot(on ? null : `dak:${m.tag}`)} className="cursor-pointer" data-kind="DAK" />;
+          })}
           {[...list].sort((p, q) => Number(isCol(p.kind)) - Number(isCol(q.kind))).map((m) => {
             const c = MEMBER[m.kind].color;
             const dim = hot != null && hot !== m.tag;
@@ -120,7 +144,7 @@ export function StructPlanSection({ site }: { site: RabSiteModel }) {
         </svg>
         {note && <p className="mt-2 text-xs text-slate-500">{note} Ketuk satu elemen atau baris tabel untuk menyorot tipenya. Balok yang segaris dihitung sebagai satu batang menerus, jadi totalnya bisa sedikit berbeda dari volume RAB.</p>}
       </div>
-      {(types.length > 0 || dak > 0) && (
+      {(rows.length > 0 || dak > 0) && (
         <div className="overflow-x-auto border-t border-slate-200">
           <table className="w-full min-w-[440px] text-sm" data-testid="struct-table">
             <caption className="sr-only">Data struktur {name(floor)}</caption>
@@ -134,17 +158,17 @@ export function StructPlanSection({ site }: { site: RabSiteModel }) {
               </tr>
             </thead>
             <tbody className="tabular-nums">
-              {types.map((t) => {
+              {rows.map(({ t, key, muted }) => {
                 const len = t.list.map((m) => m.len);
                 const [lo, hi] = [Math.min(...len), Math.max(...len)];
-                const on = hot === t.tag;
+                const on = hot === key;
                 return (
-                  <React.Fragment key={t.tag}>
-                    <tr className={`cursor-pointer border-b border-slate-100 ${on ? 'bg-primary/15' : 'hover:bg-slate-50'}`} onClick={() => setHot(on ? null : t.tag)} data-testid={`struct-row-${t.tag}`}>
+                  <React.Fragment key={key}>
+                    <tr className={`cursor-pointer border-b border-slate-100 ${on ? 'bg-primary/15' : 'hover:bg-slate-50'}`} onClick={() => setHot(on ? null : key)} data-testid={`struct-row-${key}`}>
                       <td className={td}>
                         <button type="button" aria-expanded={on} className="flex items-center gap-2 text-left">
-                          <span className="grid h-7 min-w-[2.25rem] place-items-center rounded-control px-1 text-xs font-bold text-[#fff]" style={{ background: MEMBER[t.kind].color }}>{t.tag}</span>
-                          <span className="whitespace-nowrap font-semibold text-slate-900">{MEMBER[t.kind].label}</span>
+                          <span className="grid h-7 min-w-[2.25rem] place-items-center rounded-control px-1 text-xs font-bold text-[#fff]" style={{ background: muted ? '#94a3b8' : MEMBER[t.kind].color }}>{t.tag}</span>
+                          <span className="whitespace-nowrap font-semibold text-slate-900">{MEMBER[t.kind].label}{muted ? ' (dak lantai)' : ''}</span>
                           <ChevronDown className={`h-4 w-4 text-slate-400 ${on ? 'rotate-180' : ''}`} aria-hidden />
                         </button>
                       </td>

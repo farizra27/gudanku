@@ -15,7 +15,7 @@ import { drawWallT, floorKey, layoutSite, placeOpenings, roomEdges, roomPolyOf, 
 import { distToSeg, lineKey, linePoint, pointInPoly, polyArea, relToWorld, sideFromTo, type LineO, type Pt } from './rabGeom';
 import { OPEN_BEAM, headRuns, openHeadOf } from './rabOpenHead';
 import { mergeIntervals, roomOpenIntervals, subtractIntervals } from './rabRooms';
-import { anyBeamOff, areaHasDak, areaWallBeams, autoBeamSegs, columnDims, columnsOf, footCenter, parapetSkip, slabBeamSpans, sloofSegments, structureOf } from './rabStructure';
+import { anyBeamOff, areaHasDak, areaWallBeams, autoBeamSegs, beamAtTop, beamTopFloor, columnDims, columnsOf, footCenter, parapetSkip, slabBeamSpans, sloofSegments, structureOf } from './rabStructure';
 import { frameLines, wallLines } from './rabPlan';
 import { headHeight, KUSEN, openingZ } from './rabOpeningSize';
 import { isCustom, MULLION, paneLayout } from './rabWindowPanes';
@@ -1412,7 +1412,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       const beamLines: [Pt, Pt][] | null = anyBeamOff(rooms)
         ? [
             ...frameLines(site, f, pos).flatMap((wl) => slabBeamSpans(site, f, wl, pos).map(([a, b]) => [linePoint(wl.o, wl.c, a, wl.ang), linePoint(wl.o, wl.c, b, wl.ang)] as [Pt, Pt])),
-            ...(site.beams_added || []).filter((b) => !b.unit_k && (b.kind === 'RING' || floors.length < 2 ? b.floor : b.floor - 1) === f).map((b) => [[b.x1, b.y1], [b.x2, b.y2]] as [Pt, Pt]),
+            ...(site.beams_added || []).filter((b) => !b.unit_k && beamTopFloor(b, floors.length < 2) === f).map((b) => [[b.x1, b.y1], [b.x2, b.y2]] as [Pt, Pt]),
           ]
         : null;
       if (skin) for (const wl of frameLines(site, f, pos)) face(f, linePoint(wl.o, wl.c, wl.a, wl.ang), linePoint(wl.o, wl.c, wl.b, wl.ang), f2);
@@ -1468,10 +1468,10 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       for (const mb of site.beams_added || []) {
         if (mb.unit_k) continue;
         const single = floors.length < 2;
-        if (mb.kind !== 'RING' && !single && mb.floor === lowest) continue;
-        const at = mb.kind === 'RING' || single ? mb.floor : mb.floor - 1;
+        if (!beamAtTop(mb, single) && mb.floor === lowest) continue;
+        const at = beamTopFloor(mb, single);
         if (at !== f) continue;
-        const mSub: 'BALOK' | 'RING' = mb.kind === 'RING' ? 'RING' : beamSub;
+        const mSub: 'BALOK' | 'RING' = mb.kind === 'RING' && !mb.at ? 'RING' : beamSub;
         if (!beamOn(mSub)) continue;
         const L = Math.hypot(mb.x2 - mb.x1, mb.y2 - mb.y1);
         if (!(L > 0.02)) continue;

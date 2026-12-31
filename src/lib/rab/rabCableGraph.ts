@@ -14,7 +14,7 @@ import type { RabSiteModel } from '@/types/rab';
 import { drawWallT, floorKey, floorsOf, roomPolyOf, frameLines, type Rect } from './rabPlan';
 import { beamDimsAt, floorWallH } from './rabElevation';
 import { roomOpenIntervals } from './rabRooms';
-import { slabBeamSpans } from './rabStructure';
+import { beamAtTop, beamTopFloor, slabBeamSpans } from './rabStructure';
 import { ceilingTopZ } from './rabCeiling';
 import { levelDrop } from './rabCeilLevels';
 import { ceilingClear } from './rabFloorFinish';
@@ -203,8 +203,8 @@ export class CableGraph {
     }
     for (const mb of site.beams_added || []) {
       const single = floors.length < 2;
-      if (mb.kind !== 'RING' && !single && mb.floor === lowest) continue;
-      const f = mb.kind === 'RING' || single ? mb.floor : mb.floor - 1;
+      if (!beamAtTop(mb, single) && mb.floor === lowest) continue;
+      const f = beamTopFloor(mb, single);
       if (!bases.has(f)) continue;
       const bd = beamDimsAt(site, f);
       put(f, [mb.x1, mb.y1], [mb.x2, mb.y2], Number(mb.w) || bd.w, Number(mb.h) || bd.h);
