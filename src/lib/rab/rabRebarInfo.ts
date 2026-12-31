@@ -5,7 +5,7 @@ import { beamSpanZ } from './rab3dRebar';
 import { calcView, rawView } from './rabAreaRoom';
 import { floorName } from './rabFloors';
 import { floorsOf } from './rabPlan';
-import { barKg, barsAt, isColKind, REBAR_LABEL, rebarLengths, rebarPieces, rebarSpec, type RebarPiece, type RebarSpan } from './rabRebar';
+import { barKg, barsAt, isColKind, REBAR_LABEL, kindLengths, rebarPieces, rebarSpec, type RebarPiece, type RebarSpan } from './rabRebar';
 import { floorWallH, isRingFloor } from './rabElevation';
 import { snapToWall } from './rabStructure';
 
@@ -141,7 +141,9 @@ export function barsText(site: RabSiteModel, k: RabRebarKind): string {
 /** Alasan tiap bagian panjang tulangan. */
 export function partWhy(e: RebarEl, label: string): string {
   const col = isColKind(e.kind);
-  if (label === 'Hak') return col ? 'tekukan ujung supaya batang terkunci di beton' : 'tekukan di ujung balok supaya batang terkunci di kolom';
+  if (label === 'Hak') return col ? 'tekukan ujung supaya batang terkunci di beton' : 'tekukan di ujung balok supaya batang terkunci di beton';
+  if (label === 'Masuk balok penumpu') return 'dari muka balok penumpu sampai sisi luarnya, dikurangi selimut beton';
+  if (label === 'Panjang bersih') return e.p.spans.length > 1 ? `dari muka ke muka balok penumpu, menerus melewati ${e.p.spans.length} ruas` : 'jarak bersih dari muka ke muka balok penumpu';
   if (label === 'Anchorage') return 'kaki mendatar di dalam cakar ayam, menahan kolom tercabut';
   if (label === 'Dalam galian') return 'kolom tanam dari dasar cakar ayam sampai bawah sloof';
   if (label.startsWith('Sloof +')) return 'melewati sloof dan urugan sampai muka lantai';
@@ -167,7 +169,7 @@ export function rebarElKg(site: RabSiteModel, e: RebarEl): number {
 
 /** Keterangan hak, anchorage & stek yang dipakai elemen ini. */
 export function hookList(site: RabSiteModel, e: RebarEl): { label: string; m: number }[] {
-  const L = rebarLengths(site);
+  const L = kindLengths(site, e.kind);
   const has = (t: string) => e.p.parts.find((x) => x.label.startsWith(t));
   return [
     { label: 'Hak', m: L.hook },

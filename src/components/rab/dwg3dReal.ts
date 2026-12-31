@@ -740,6 +740,8 @@ interface LampSrc {
   reach: number;
   k: number;
   keys: string[];
+  /** Sejauh apa sumbernya diturunkan saat pendarnya kecil (m). */
+  sink: number;
   /** Gabungan beberapa ruangan: tidak bisa diberi penghalang dinding. */
   mixed: boolean;
 }
@@ -783,6 +785,9 @@ function washTexture(): THREE.CanvasTexture {
 const INDOOR_SKY = new THREE.Color(0xfffaf2);
 const INDOOR_SOIL = new THREE.Color(0xe6dccd);
 
+/** Pendar lampu bawaan. 1 = kekuatan sebelum 1 Jan, yang terlalu menyilaukan. */
+export const LAMP_GLOW = 0.4;
+
 export class RealKit {
   /** 29 Des: efek mode Super Realistis; null di mode Realistis. */
   fx: SuperFx | null = null;
@@ -790,6 +795,10 @@ export class RealKit {
   readonly day: Daylight;
   private bloom: UnrealBloomPass | null = null;
   private bloomK = 0.12;
+  /** Pendar lampu (0 = tanpa pendar). Hanya silaunya; terang ruangan tidak berubah. */
+  private lampGlow = LAMP_GLOW;
+  /** 0 malam … 1 siang, dari `applySun`. */
+  private dayK = 1;
   private tex = new Map<TexName, THREE.CanvasTexture>();
   private tileNormal: THREE.CanvasTexture | null = null;
   private photos = new Map<PhotoName, PhotoSet>();
@@ -1334,6 +1343,7 @@ export class RealKit {
     scene.fog = new THREE.Fog(new THREE.Color(0x0b1022).lerp(fogDay, day).getHex(), half * 5, half * 18);
     this.fx?.setSun(dir, elev, day, this.sun, half, scene.background === this.skyTex || scene.background === this.nightTex ? (scene.background as THREE.Texture | null) : null, scene.backgroundIntensity);
     // Super Realistis: lampu & langit terang berpendar lebih kuat saat gelap.
+    this.dayK = day;
     this.bloomK = this.fx ? 0.16 + 0.24 * (1 - day) : 0.12;
     this.exposure = 0.95 + 0.1 * (1 - day);
     // Lampu ruangan menyala saat senja/malam.
@@ -1396,6 +1406,8 @@ export class RealKit {
         reach: (g.n > 1 ? 9 : 7) * Math.max(0.8, Math.min(1.8, (g.k / g.n) ** 0.35)),
         k: Math.max(0.15, Math.max(1, near) ** -0.75) * Math.min(2.5, g.n) * (g.k / g.n) * g.dim,
         keys: g.keys,
+        // LED strip dan lampu kolam tidak diturunkan: bisa menembus lantai atau dasar kolam.
+        sink: g.dim > 0.99 && !g.keys.some((k) => k.startsWith('pool:')) ? 0.7 : 0,
         mixed: g.mixed,
       };
     };
@@ -1428,7 +1440,7 @@ export class RealKit {
         l.position.copy(s.at);
         l.color.copy(s.color);
         l.distance = s.reach;
-        l.userData = { k: s.k, keys: s.keys };
+        l.userData = { k: s.k, keys: s.keys, y: s.at.y, sink: s.sink };
       });
   }
 
@@ -1533,6 +1545,12 @@ export class RealKit {
     return busy;
   }
 
+  /** Slider Pendar lampu: lingkar cahaya, bercak di plafon, terang muka lampu, dan sebarannya di malam hari. */
+  setLampGlow(k: number) {
+    this.lampGlow = k;
+    this.lightLamps();
+  }
+
   /** Material muka lampu (satu per lampu): warnanya menurut Kelvin, menyala menurut saklar. */
   glowOf(it: Item3): THREE.Material {
     const key = it.lamp || '';
@@ -1548,7 +1566,8 @@ export class RealKit {
   }
 
   private glowK(key: string) {
-    return 0.08 + 2.7 * this.lampK * (this.lampLv.get(key) ?? 1);
+    // Tanpa pendar pun muka lampunya tetap terlihat menyala.
+    return 0.08 + (0.9 + 1.8 * this.lampGlow) * this.lampK * (this.lampLv.get(key) ?? 1);
   }
 
   private lightLamps() {
@@ -1558,10 +1577,15 @@ export class RealKit {
     for (const o of this.lamps.children) {
       const keys = o.userData.keys as string[];
       const on = keys.reduce((a, k) => a + lv(k), 0) / keys.length;
-      if ((o as THREE.PointLight).isPointLight) (o as THREE.PointLight).intensity = 7 * K * (o.userData.k as number) * on;
+      if ((o as THREE.PointLight).isPointLight) {
+        (o as THREE.PointLight).intensity = 7 * K * (o.userData.k as number) * on;
+        // Bercak putih di plafon muncul karena sumber cahayanya hampir menempel: makin kecil pendarnya, makin turun
+        // sumbernya. Lantai & dinding tetap hampir sama terang.
+        o.position.y = (o.userData.y as number) - (o.userData.sink as number) * Math.max(0, 1 - this.lampGlow);
+      }
       else {
-        (o as THREE.Sprite).material.opacity = 0.55 * K * on;
-        o.visible = K * on > 0.02;
+        (o as THREE.Sprite).material.opacity = Math.min(1, 0.55 * this.lampGlow * K * on);
+        o.visible = this.lampGlow * K * on > 0.02;
       }
     }
     for (const o of this.washes.children as THREE.Mesh[]) {
@@ -1644,7 +1668,7 @@ export class RealKit {
   /** Gambar satu frame: lewat efek (ambient occlusion + bloom) di desktop; langsung di HP (lebih ringan). */
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, doors: ReadonlyMap<string, number> = new Map()) {
     this.pickLamps(camera.position);
-    this.shade.before(this.lampSet.map((s) => (s.mixed ? null : s.at)), doors);
+    this.shade.before(this.lampSet.map((s, i) => (s.mixed ? null : { at: s.at, drop: s.at.y - this.lamps.children[i].position.y })), doors);
     scene.updateMatrixWorld();
     const mark = this.shadowMark(scene);
     if (mark !== this.shadowKey) {
@@ -1710,7 +1734,7 @@ export class RealKit {
       this.gtao = ao;
     }
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    if (this.bloom) this.bloom.strength = this.bloomK;
+    if (this.bloom) this.bloom.strength = this.bloomK * (this.dayK + (1 - this.dayK) * this.lampGlow);
     this.composer.render();
   }
 

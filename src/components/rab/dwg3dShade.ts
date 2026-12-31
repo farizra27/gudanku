@@ -25,6 +25,8 @@ const MAX_DOOR = 128;
 const HEAD = /* glsl */ `
 uniform highp sampler2DArray shTex;
 uniform float shLayer[SH_LAMPS];
+// Sumber cahaya diturunkan dari letak lampunya (Pendar lampu), sedangkan petanya dihitung dari letak lampu.
+uniform float shDrop[SH_LAMPS];
 uniform vec4 shDoor[${MAX_DOOR / 4}];
 /** Titik w (dari lampu) terhalang bidang n·x + d = 0: di baliknya & lebih jauh dari titik yang kena sinar texel u. */
 bool lampHid(vec3 w, float far, vec3 u, vec3 n, float d) {
@@ -37,6 +39,7 @@ float lampSeen(int i, vec3 toLamp, vec3 n) {
   int S = textureSize(shTex, 0).x;
   // Digeser menjauhi permukaannya selebar ±1 texel, supaya tepi cembung (anak tangga, tiang) tidak bergerigi.
   vec3 w = (vec4(n * (0.01 + 3.0 / float(S) * length(toLamp)) - toLamp, 0.0) * viewMatrix).xyz;
+  w.y -= shDrop[i];
   vec3 v = w / (abs(w.x) + abs(w.y) + abs(w.z));
   vec2 o = v.y >= 0.0 ? v.xz : (1.0 - abs(v.zx)) * vec2(v.x >= 0.0 ? 1.0 : -1.0, v.z >= 0.0 ? 1.0 : -1.0);
   vec2 p = (o * 0.5 + 0.5) * float(S) - 0.5;
@@ -79,7 +82,7 @@ const blank = () => {
 const at = (p: THREE.Vector3) => `${p.x.toFixed(3)},${p.y.toFixed(3)},${p.z.toFixed(3)}`;
 
 export class LampShade {
-  private u: { shTex: { value: THREE.DataArrayTexture }; shLayer: { value: number[] }; shDoor: { value: THREE.Vector4[] } };
+  private u: { shTex: { value: THREE.DataArrayTexture }; shLayer: { value: number[] }; shDrop: { value: number[] }; shDoor: { value: THREE.Vector4[] } };
   private done = new WeakSet<THREE.Material>();
   private worker: Worker | null = null;
   private dead = typeof Worker === 'undefined';
@@ -100,6 +103,7 @@ export class LampShade {
     this.u = {
       shTex: { value: blank() },
       shLayer: { value: Array.from({ length: max }, () => -1) },
+      shDrop: { value: Array.from({ length: max }, () => 0) },
       shDoor: { value: Array.from({ length: MAX_DOOR / 4 }, () => new THREE.Vector4()) },
     };
   }
@@ -166,11 +170,12 @@ export class LampShade {
   }
 
   /** Sebelum menggambar: lampu yang terpasang (urutan sama dengan di scene; null = tanpa penghalang) & bukaan pintu 0…1. */
-  before(lamps: (THREE.Vector3 | null)[], doors: ReadonlyMap<string, number>) {
-    const { shLayer, shDoor } = this.u;
+  before(lamps: ({ at: THREE.Vector3; drop: number } | null)[], doors: ReadonlyMap<string, number>) {
+    const { shLayer, shDrop, shDoor } = this.u;
     for (let i = 0; i < this.max; i++) {
       const p = lamps[i];
-      shLayer.value[i] = p ? (this.layers.get(at(p)) ?? -1) : -1;
+      shLayer.value[i] = p ? (this.layers.get(at(p.at)) ?? -1) : -1;
+      shDrop.value[i] = p?.drop ?? 0;
     }
     this.doorKeys.forEach((k, i) => shDoor.value[i >> 2].setComponent(i & 3, doors.get(k) ?? 0));
   }

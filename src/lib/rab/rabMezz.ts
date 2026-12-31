@@ -10,7 +10,7 @@ import { floorBases, floorWallH } from './rabElevation';
 import { coverZ } from './rab3dGeom';
 import { pointInPoly, type Pt } from './rabGeom';
 import { drawWallT, floorKey, layoutSite, roomPolyOf, type Prim } from './rabPlan';
-import { barKg, begelLen, coverAt, rebarLengths, rebarSpec } from './rabRebar';
+import { barKg, begelLen, coverAt, kindLengths, rebarSpec } from './rabRebar';
 import { structureOf } from './rabStructure';
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -546,7 +546,6 @@ export interface MezzQty {
 export function mezzQty(site: RabSiteModel, m: RabMezz): MezzQty {
   const D = mezzDims(site, m);
   const st = structureOf(site);
-  const L = rebarLengths(site);
   const area = m.w * m.l;
   const per = 2 * (m.w + m.l);
   const dak = D.base === 'DAK';
@@ -568,7 +567,7 @@ export function mezzQty(site: RabSiteModel, m: RabMezz): MezzQty {
   };
   const bar = (k: 'ANAK' | 'K1', w: number, h: number) => {
     const s = rebarSpec(site, k);
-    return s.n * barKg(s.d) + (begelLen(w, h, L, coverAt(site, k, w, h)) / s.begel_s) * barKg(s.begel_d);
+    return s.n * barKg(s.d) + (begelLen(w, h, kindLengths(site, k), coverAt(site, k, w, h)) / s.begel_s) * barKg(s.begel_d);
   };
   const colM = cols.length * (bare + D.bh + D.t + buried);
   const open = dak ? 0 : SIDES.reduce((a, s) => a + rest(sideOf(m, s).len, touching(site, m, s)).reduce((x, [p, q]) => x + q - p, 0), 0 as number);
