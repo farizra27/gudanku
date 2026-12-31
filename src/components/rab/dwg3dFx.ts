@@ -260,6 +260,7 @@ export class SuperFx {
     if (it.tx === 'PLASTER') return 'wall';
     if (it.kind === 'LAND') return 'land';
     if (it.kind === 'FLOOR' || it.kind === 'STAIR') return 'floor';
+    if (it.tile) return 'smooth';
     if (it.kind === 'WALL' || it.kind === 'KUDA' || it.kind === 'TOPIAN' || it.kind === 'LISP') return it.color && it.kind !== 'TOPIAN' && it.kind !== 'LISP' ? 'rough' : 'wall';
     const s = m as THREE.MeshPhysicalMaterial;
     if (s.sheen > 0) return 'cloth';

@@ -13,6 +13,7 @@ import { roomSideLabels } from '@/lib/rab/rabRoomShape';
 import { ceilingCanFollow, ceilingCm, linkCeiling, parentCeiling } from '@/lib/rab/rabUniversal';
 import { CeilingLevels } from './CeilingLevels';
 import { LinkRow } from './UniversalControls';
+import { RoomWallTileCard } from './TileUniversal';
 import { RoomTileCard } from './RoomTileCard';
 import { DraftNumber, Toggle } from './RabUi';
 import { roomSideBeams } from '@/lib/rab/rabStructure';
@@ -110,6 +111,7 @@ export function RoomFloorCeilingSection({
         </div>
       )}
       <RoomTileCard site={site} room={r} readOnly={readOnly} onSite={onSite} />
+      <RoomWallTileCard site={site} room={r} readOnly={!!readOnly} onSave={onSite} />
       {!areaGrass(r) && <div className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3">
         <b className="text-xs text-slate-900">Pasangan lantai / keramik (tebal dari dak)</b>
         <div className="grid grid-cols-2 gap-2">

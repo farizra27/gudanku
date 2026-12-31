@@ -542,7 +542,7 @@ export function Dwg3DView({
   // Pengaman: bila data denah memicu error, mode 3D tetap terbuka (model kosong + pesan), tidak membuat halaman crash.
   const { model, modelErr } = useMemo((): { model: Model3; modelErr: string | null } => {
     try {
-      const m = buildModel3(site, { struct: showStruct, show, plaster });
+      const m = buildModel3(site, { struct: showStruct, show, plaster, tiles: true });
       const { hideFurn: hf, hideElec: he, hidePipe: hp } = show || {};
       if (hf || he || hp)
         m.items = m.items.filter((it) => {

@@ -2,17 +2,34 @@
 /** 29 Des: Input Design lantai — gambar JPG/PNG, ukuran keping, dan bahannya. Dipakai di Edit Ruangan dan Master Data. */
 import React from 'react';
 import { ImagePlus } from 'lucide-react';
-import type { MasterFinishingAsset, RabTileKind } from '@/types/rab';
+import type { MasterFinishingAsset, RabTileKind, RabTileSurface } from '@/types/rab';
 import { importTileDesign } from '@/lib/rab/rabAssets';
-import { TILE_KIND_LABEL, TILE_PRESETS } from '@/lib/rab/rabFloorTile';
+import { TILE_KIND_LABEL, TILE_PRESETS, TILE_SURFACE } from '@/lib/rab/rabFloorTile';
 import { DraftNumber } from './RabUi';
 
 const field =
   'h-9 w-full rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-sm tabular-nums text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25';
 const lbl = 'flex min-w-0 flex-col gap-1 text-xs font-semibold text-slate-600';
 
-export const TILE_SIZES: [number, number][] = [[30, 30], [40, 40], [60, 60], [80, 80], [100, 100], [60, 120]];
+export const TILE_SIZES: [number, number][] = [[20, 20], [25, 40], [30, 30], [30, 60], [40, 40], [60, 60], [80, 80], [100, 100], [60, 120]];
 export const TILE_KINDS = Object.keys(TILE_KIND_LABEL) as RabTileKind[];
+
+/** Permukaan keping = cara motifnya memantulkan cahaya di 3D Realistis. */
+export function SurfaceField({ value, disabled, onChange, testId }: { value?: RabTileSurface; disabled?: boolean; onChange: (v?: RabTileSurface) => void; testId: string }) {
+  return (
+    <label className={`${lbl} col-span-2`}>
+      Permukaan (efek cahaya)
+      <select className={field} disabled={disabled} value={value ?? ''} onChange={(e) => onChange((e.target.value || undefined) as RabTileSurface | undefined)} data-testid={`${testId}-surface`}>
+        <option value="">Bawaan bahannya</option>
+        {(Object.keys(TILE_SURFACE) as RabTileSurface[]).map((k) => (
+          <option key={k} value={k}>
+            {TILE_SURFACE[k].label}: {TILE_SURFACE[k].hint.toLowerCase()}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
 
 /** Pilihan ukuran keping + dua isian saat Custom. */
 export function TileSizeFields({ p, l, disabled, onChange, testId }: { p: number; l: number; disabled?: boolean; onChange: (p: number, l: number) => void; testId: string }) {
@@ -61,12 +78,13 @@ export function TileSizeFields({ p, l, disabled, onChange, testId }: { p: number
   );
 }
 
-export function TileDesignForm({ onSaved, onCancel }: { onSaved: (a: MasterFinishingAsset) => void; onCancel?: () => void }) {
+export function TileDesignForm({ onSaved, onCancel, wall }: { onSaved: (a: MasterFinishingAsset) => void; onCancel?: () => void; /** Dibuka dari keramik dinding: ukuran awal 30 × 60. */ wall?: boolean }) {
   const [file, setFile] = React.useState<File | null>(null);
   const [url, setUrl] = React.useState('');
   const [name, setName] = React.useState('');
-  const [kind, setKind] = React.useState<RabTileKind>('GRANIT');
-  const [size, setSize] = React.useState<[number, number]>([60, 60]);
+  const [kind, setKind] = React.useState<RabTileKind>(wall ? 'KERAMIK' : 'GRANIT');
+  const [size, setSize] = React.useState<[number, number]>(wall ? [30, 60] : [60, 60]);
+  const [surface, setSurface] = React.useState<RabTileSurface | undefined>();
   const [pack, setPack] = React.useState<number | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [err, setErr] = React.useState('');
@@ -80,7 +98,7 @@ export function TileDesignForm({ onSaved, onCancel }: { onSaved: (a: MasterFinis
     setBusy(true);
     setErr('');
     try {
-      onSaved(await importTileDesign(file, name, { kind, p_cm: size[0], l_cm: size[1], pack: packN || undefined }));
+      onSaved(await importTileDesign(file, name, { kind, p_cm: size[0], l_cm: size[1], pack: packN || undefined, surface }));
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Gambar gagal disimpan.');
       setBusy(false);
@@ -89,7 +107,7 @@ export function TileDesignForm({ onSaved, onCancel }: { onSaved: (a: MasterFinis
   const [a, b] = [Math.max(...size), Math.min(...size)];
   return (
     <div className="flex flex-col gap-2 rounded-control border border-slate-200 bg-slate-50 p-3" data-testid="tile-design-form">
-      <b className="text-xs text-slate-900">Input Design lantai</b>
+      <b className="text-xs text-slate-900">{wall ? 'Upload motif keramik dinding' : 'Input Design lantai'}</b>
       <input
         ref={ref}
         type="file"
@@ -144,6 +162,7 @@ export function TileDesignForm({ onSaved, onCancel }: { onSaved: (a: MasterFinis
           <DraftNumber value={packN} decimals={0} onCommit={(v) => setPack(Math.max(0, Math.round(v)))} className={`${field} text-right`} aria-label="Isi per dus desain (keping)" />
         </label>
         <TileSizeFields p={size[0]} l={size[1]} onChange={(p, l) => setSize([p, l])} testId="tile-design" />
+        <SurfaceField value={surface} onChange={setSurface} testId="tile-design" />
       </div>
       {err && (
         <p className="text-xs font-semibold text-red-700" role="alert">

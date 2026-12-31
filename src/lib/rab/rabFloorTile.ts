@@ -7,7 +7,7 @@
  *   Keping utuh + potongan > ½ keping = 1 keping; dua potongan ≤ ½ keping diambil dari 1 keping.
  * - Volume pekerjaan RAB tetap m²; dus dan sisa potongan ditulis di penjelasan baris & Kebutuhan Material.
  */
-import type { RabFloorTile, RabRoom, RabSiteModel, RabTileKind } from '@/types/rab';
+import type { RabFloorTile, RabRoom, RabSiteModel, RabTileKind, RabTileSurface } from '@/types/rab';
 import { normalizeWorkName } from './rabCalc';
 import { hasPoly, polyArea, type Pt } from './rabGeom';
 import { floorKey, layoutSite, roomPolyOf, type Rect } from './rabPlan';
@@ -19,6 +19,51 @@ export const TILE_KIND_LABEL: Record<RabTileKind, string> = { KERAMIK: 'Keramik'
 const KIND_COLOR: Partial<Record<RabTileKind, string>> = { MARMER: '#eceae6', TERASO: '#d3cec5', TEGEL: '#a9a49a', BATU_ALAM: '#8c8a84', VINYL: '#b48a60', PARKET: '#a87445' };
 /** Kekasaran permukaan di Realistis / Super Realistis (0 = cermin). */
 export const TILE_ROUGH: Record<RabTileKind, number> = { KERAMIK: 0.22, GRANIT: 0.12, MARMER: 0.12, TERASO: 0.28, TEGEL: 0.5, BATU_ALAM: 0.85, VINYL: 0.5, PARKET: 0.42 };
+/** 31 Des: permukaan pilihan menggantikan kekasaran bawaan bahannya. */
+export const TILE_SURFACE: Record<RabTileSurface, { label: string; hint: string; rough: number }> = {
+  GLOSSY: { label: 'Glossy', hint: 'Mengilap, memantulkan lampu dan jendela', rough: 0.08 },
+  SATIN: { label: 'Satin', hint: 'Pantulan lembut', rough: 0.36 },
+  MATT: { label: 'Matt', hint: 'Tidak memantul', rough: 0.78 },
+  TIMBUL: { label: 'Timbul', hint: 'Matt bertekstur, bagian gelap motif jadi cekungan', rough: 0.62 },
+};
+export const tileRough = (t: Pick<RabFloorTile, 'kind' | 'surface'>) => (t.surface ? TILE_SURFACE[t.surface].rough : TILE_ROUGH[t.kind]);
+
+export interface TileMotif {
+  id: string;
+  name: string;
+  look: RabTileKind;
+  color: string;
+  surface: RabTileSurface;
+}
+/** Motif bawaan sistem: hanya tampilan, bahan dan ukuran keping tetap pilihan pengguna. */
+export const TILE_MOTIFS: TileMotif[] = [
+  { id: 'putih', name: 'Putih polos', look: 'KERAMIK', color: '#f3f2ee', surface: 'GLOSSY' },
+  { id: 'krem', name: 'Krem polos', look: 'KERAMIK', color: '#e4d9c3', surface: 'SATIN' },
+  { id: 'abu', name: 'Abu polos', look: 'KERAMIK', color: '#a9abad', surface: 'MATT' },
+  { id: 'hitam', name: 'Granit hitam', look: 'GRANIT', color: '#2d2d30', surface: 'GLOSSY' },
+  { id: 'marmer-putih', name: 'Marmer putih', look: 'MARMER', color: '#eceae6', surface: 'GLOSSY' },
+  { id: 'marmer-krem', name: 'Marmer krem', look: 'MARMER', color: '#dccdb2', surface: 'GLOSSY' },
+  { id: 'marmer-abu', name: 'Marmer abu', look: 'MARMER', color: '#b3b1ae', surface: 'SATIN' },
+  { id: 'teraso-putih', name: 'Teraso putih', look: 'TERASO', color: '#dcd8d0', surface: 'SATIN' },
+  { id: 'teraso-abu', name: 'Teraso abu', look: 'TERASO', color: '#9c9a96', surface: 'SATIN' },
+  { id: 'oak', name: 'Kayu oak', look: 'PARKET', color: '#c49a6c', surface: 'SATIN' },
+  { id: 'jati', name: 'Kayu jati', look: 'PARKET', color: '#8a5a34', surface: 'SATIN' },
+  { id: 'andesit', name: 'Batu andesit', look: 'BATU_ALAM', color: '#5d5f62', surface: 'TIMBUL' },
+  { id: 'palimanan', name: 'Batu palimanan', look: 'BATU_ALAM', color: '#d6c096', surface: 'TIMBUL' },
+];
+export const motifOf = (t: Pick<RabFloorTile, 'motif'>) => TILE_MOTIFS.find((m) => m.id === t.motif);
+/** Motif = tampilan; ukuran, bahan, pola pasang & isi dus tidak berubah. */
+export function withMotif<T extends RabFloorTile>(t: T, m: TileMotif): T {
+  const { design_id, name, ...rest } = t;
+  // Nama produk dari Master Spesifikasi tetap; nama gambar upload ikut lepas bersama gambarnya.
+  return { ...rest, ...(name && !design_id ? { name } : {}), motif: m.id, look: m.look, color: m.color, surface: m.surface } as T;
+}
+/** Gambar upload = tampilan + ukuran, bahan & isi dus yang diisi saat upload. */
+export function withDesign<T extends RabFloorTile>(t: T, d: RabFloorTile): T {
+  const { motif: _m, look: _l, color: _c, surface: _s, spec_id: _p, pack: _k, name: _n, ...rest } = t;
+  return { ...rest, ...d } as T;
+}
+
 const KIND_RE: [RabTileKind, RegExp][] = [['KERAMIK', /keramik/], ['MARMER', /marmer|marble/], ['TERASO', /teraso|terrazzo/], ['TEGEL', /tegel/], ['BATU_ALAM', /batu alam/], ['VINYL', /vinyl/], ['PARKET', /parket|parquet/], ['GRANIT', /granit|homogen|porcelain/]];
 /** Bahan yang disebut di nama produk atau uraian; null = bukan penutup lantai. */
 export const tileKindIn = (name: string): RabTileKind | null => KIND_RE.find(([, re]) => re.test(name.toLowerCase()))?.[0] ?? null;
@@ -40,21 +85,24 @@ export const TILE_PRESETS: RabFloorTile[] = [
   { kind: 'GRANIT', p_cm: 100, l_cm: 100, pack: 2 },
 ];
 /** Lantai tanpa pengaturan sendiri di proyek yang sudah memakai keramik per ruangan. */
-const FALLBACK: RabFloorTile = { kind: 'KERAMIK', p_cm: 60, l_cm: 60, pack: 4 };
+export const FALLBACK_TILE: RabFloorTile = { kind: 'KERAMIK', p_cm: 60, l_cm: 60, pack: 4 };
 
 const num = (v: unknown) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 0);
 const f2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', { maximumFractionDigits: 2 });
 /** Ukuran selalu ditulis kecil × besar supaya 60x120 dan 120x60 satu baris. */
-const dims = (t: Pick<RabFloorTile, 'p_cm' | 'l_cm'>): [number, number] => {
+export const tileDims = (t: Pick<RabFloorTile, 'p_cm' | 'l_cm'>): [number, number] => {
   const a = Math.max(5, num(t.p_cm) || 60);
   const b = Math.max(5, num(t.l_cm) || 60);
   return a <= b ? [a, b] : [b, a];
 };
-export const tileSizeText = (t: Pick<RabFloorTile, 'p_cm' | 'l_cm'>, sep = 'x') => dims(t).map(f2).join(sep);
+export const tileSizeText = (t: Pick<RabFloorTile, 'p_cm' | 'l_cm'>, sep = 'x') => tileDims(t).map(f2).join(sep);
 export const tileLabel = (t: RabFloorTile) => `${t.name || TILE_KIND_LABEL[t.kind]} ${t.name && /\d\s*[x×]\s*\d/.test(t.name) ? '' : tileSizeText(t, '×')}`.trim();
 /** Uraian baris RAB, mis. "Pasang granit lantai 60x120". */
 export const tileRowName = (t: RabFloorTile) => `Pasang ${TILE_KIND_LABEL[t.kind].toLowerCase()} lantai ${tileSizeText(t)}`;
 const rowKey = (t: RabFloorTile) => `${t.kind}|${tileSizeText(t)}`;
+
+/** Barang yang sama di toko: bahan, ukuran, motif/warna, permukaan & isi dus sama. */
+export const tileProductKey = (t: RabFloorTile) => `${rowKey(t)}|${tileColor(t)}|${t.design_id || t.spec_id || t.name || ''}|${num(t.pack)}${t.motif || t.surface ? `|${t.motif || ''}|${t.surface || ''}` : ''}`;
 
 /** Proyek memakai keramik per ruangan? */
 export const hasFloorTiles = (site: Pick<RabSiteModel, 'floor_tile' | 'rooms' | 'calc_area_rooms'>) => !!site.floor_tile || site.rooms.some((r) => !!r.floor_tile) || !!site.calc_area_rooms?.some((r) => !!r.floor_tile);
@@ -72,13 +120,13 @@ export function roomTile(site: RabSiteModel, r: RabRoom): RabFloorTile | null {
   return tileRoom(site, r) ? r.floor_tile || site.floor_tile || null : null;
 }
 /** Keramik ruangan untuk hitungan (belum diatur = 60×60). */
-const countedTile = (site: RabSiteModel, r: RabRoom) => roomTile(site, r) || FALLBACK;
+const countedTile = (site: RabSiteModel, r: RabRoom) => roomTile(site, r) || FALLBACK_TILE;
 
 /** Ukuran & jenis yang disebut di uraian baris lembar. */
-export function tileInName(name: string): { size: string; kind: RabTileKind | null } | null {
+export function tileInName(name: string, wall = false): { size: string; kind: RabTileKind | null } | null {
   const t = normalizeWorkName(name);
   const kind = tileKindIn(t);
-  if (!kind || /(dinding|plint|trap|tangga)/.test(t)) return null;
+  if (!kind || /(plint|trap|tangga)/.test(t) || /dinding/.test(t) !== wall) return null;
   const m = /(\d{1,3}(?:[.,]\d+)?)\s*(?:cm)?\s*[x×]\s*(\d{1,3}(?:[.,]\d+)?)/i.exec(name);
   if (!m) return null;
   const [p_cm, l_cm] = [m[1], m[2]].map((v) => Number(v.replace(',', '.')));
@@ -159,7 +207,7 @@ export interface TileCount {
 
 /** Hitung keping satu ruangan dari susunannya. `m2` = luas lantai RAB (dipakai menyamakan luas miring & objek yang menimpa). */
 export function countTiles(site: RabSiteModel, r: RabRoom, t: RabFloorTile, rc: Rect | undefined, m2: number): TileCount {
-  const [s, l] = dims(t).map((v) => v / 100);
+  const [s, l] = tileDims(t).map((v) => v / 100);
   const one = s * l;
   if (!(m2 > 0)) return { m2: 0, full: 0, cut: 0, pcs: 0, scrap: 0 };
   const poly = rc ? roomPolyOf(r, rc) : [];
@@ -218,7 +266,7 @@ export interface TileProduct {
 export const tileSpare = (site: Pick<RabSiteModel, 'floor_tile_spare'>) => (site.floor_tile_spare != null && Number(site.floor_tile_spare) >= 0 ? Number(site.floor_tile_spare) : TILE_SPARE);
 export const tileColor = (t: RabFloorTile) => (t.color || KIND_COLOR[t.kind] || TILE_COLOR).toLowerCase();
 /** Warna yang ditulis di daftar belanja; keramik bergambar disebut dengan nama desainnya. */
-export const tileColorText = (t: RabFloorTile) => (t.design_id ? '' : tileColor(t).toUpperCase());
+export const tileColorText = (t: RabFloorTile) => (t.design_id ? '' : motifOf(t) && motifOf(t)!.color === t.color ? `motif ${motifOf(t)!.name.toLowerCase()}` : tileColor(t).toUpperCase());
 
 /** `floorM2` = luas lantai satu ruangan (roomQty.LANTAI), `units` = jumlah unit kembarnya. */
 export function tileProducts(site: RabSiteModel, floorM2: (r: RabRoom) => number, units: (r: RabRoom) => number = () => 1, mult = 1): TileProduct[] {
@@ -234,7 +282,7 @@ export function tileProducts(site: RabSiteModel, floorM2: (r: RabRoom) => number
     if (!(m2 > 0 && n > 0)) continue;
     const t = countedTile(site, r);
     const c = countTiles(site, r, t, pos.get(r.id), m2);
-    const key = `${rowKey(t)}|${tileColor(t)}|${t.design_id || t.spec_id || t.name || ''}|${num(t.pack)}`;
+    const key = tileProductKey(t);
     let p = map.get(key);
     if (!p) map.set(key, (p = { key, tile: t, rooms: [], m2: 0, pcs: 0, cut: 0, scrap: 0, buy: 0, dus: null }));
     p.rooms.push({ id: r.id, name: r.name, floor: floorKey(r), n, c });
@@ -267,7 +315,11 @@ export function tileDetail(site: RabSiteModel, p: TileProduct): string {
 
 /** Kunci sinkron baris RAB; keramik 60x60 memakai kunci lama supaya lembar yang sudah ada tetap tersambung. */
 export const tileRef = (name: string) => (name === 'Pasang keramik lantai 60x60' ? 'LANTAI|pasang keramik lantai' : `LANTAI|${name.toLowerCase()}`);
-export const isTileRef = (ref?: string | null) => /^LANTAI\|pasang (keramik|granit|marmer|teraso|tegel|batu alam|vinyl|parket) lantai( [\d.,]+x[\d.,]+)?$/.test(ref || '');
+const FLOOR_REF = /^LANTAI\|pasang (keramik|granit|marmer|teraso|tegel|batu alam|vinyl|parket) lantai( [\d.,]+x[\d.,]+)?$/;
+/** 31 Des: baris keramik dinding; bentuk lamanya "… dinding kamar mandi" (25x40) tetap dikenali. */
+const WALL_REF = /^DINDING\|pasang (keramik|granit|marmer|teraso|tegel|batu alam|vinyl|parket) dinding( kamar mandi| [\d.,]+x[\d.,]+)$/;
+export const isWallTileRef = (ref?: string | null) => WALL_REF.test(ref || '');
+export const isTileRef = (ref?: string | null) => FLOOR_REF.test(ref || '') || isWallTileRef(ref);
 
 type SyncRow = { ref?: string; name?: string; unit?: string; volume: number; explain?: string; price?: number };
 /**
@@ -275,15 +327,23 @@ type SyncRow = { ref?: string; name?: string; unit?: string; volume: number; exp
  * dipakai lagi (volumenya jadi 0). Kosong bila lembar belum pernah menerima baris keramik dari Saran RAB.
  */
 export function tileSync(sheetRefs: (string | null | undefined)[], sections: { rows: SyncRow[] }[]): { add: SyncRow[]; gone: Set<string> } {
-  const have = new Set(sheetRefs.filter(isTileRef) as string[]);
-  const want = sections.flatMap((s) => s.rows).filter((r) => isTileRef(r.ref));
-  if (!have.size || !want.length) return { add: [], gone: new Set() };
-  return { add: want.filter((r) => !have.has(r.ref!)), gone: new Set([...have].filter((k) => !want.some((r) => r.ref === k))) };
+  const out: { add: SyncRow[]; gone: Set<string> } = { add: [], gone: new Set() };
+  // Lantai & dinding diperiksa terpisah: lembar tanpa baris keramik dinding tidak tiba-tiba mendapatkannya dari sini.
+  for (const re of [FLOOR_REF, WALL_REF]) {
+    const have = new Set(sheetRefs.filter((k): k is string => re.test(k || '')));
+    const want = sections.flatMap((s) => s.rows).filter((r) => re.test(r.ref || ''));
+    if (!have.size || !want.length) continue;
+    out.add.push(...want.filter((r) => !have.has(r.ref!)));
+    for (const k of have) if (!want.some((r) => r.ref === k)) out.gone.add(k);
+  }
+  return out;
 }
 
 /** Harga keramik beda ukuran atau beda bahan tidak saling meniru. */
 export function sameTile(a: string, b: string): boolean {
-  const x = tileInName(a);
-  const y = tileInName(b);
-  return !x || !y || (x.size === y.size && x.kind === y.kind);
+  return [false, true].every((wall) => {
+    const x = tileInName(a, wall);
+    const y = tileInName(b, wall);
+    return !x || !y || (x.size === y.size && x.kind === y.kind);
+  });
 }

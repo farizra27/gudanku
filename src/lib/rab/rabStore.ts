@@ -38,7 +38,7 @@ import { syncWallName } from './rabWallMat';
 import { dwgRefOf } from './autoRab';
 import { panelGone } from './rabPanel';
 import { missingAnchor, type MissingSection } from './rabMissing';
-import { isTileRef, tileSync } from './rabFloorTile';
+import { isTileRef, isWallTileRef, tileSync } from './rabFloorTile';
 import { canUseRabApp } from '@/lib/roles';
 import { levelOf } from '@/lib/live/access';
 import { rememberSite, sameSite } from './rabSameData';
@@ -1351,12 +1351,15 @@ export async function updateRabFromDwg(
     }
     await T.items().update(it.id, next);
   }
-  if (tiles.add.length) {
+  // Baris baru disisipkan di bawah baris keramik sejenisnya (lantai atau dinding).
+  for (const wall of [false, true]) {
+    const add = tiles.add.filter((r) => isWallTileRef(r.ref) === wall);
+    if (!add.length) continue;
     const cur = await sheetItems(rabId);
-    const at = cur.reduce((k, r, i) => (isTileRef(r.dwg_source_ref) ? i : k), -1);
+    const at = cur.reduce((k, r, i) => (isTileRef(r.dwg_source_ref) && isWallTileRef(r.dwg_source_ref) === wall ? i : k), -1);
     const near = cur[at];
     const ts = nowIso();
-    const made = tiles.add.map((r): RabWorkItem => {
+    const made = add.map((r): RabWorkItem => {
       const a = autoVolumeFor({ work_name: r.name!, unit: r.unit || 'm2' }, headingContextFor(cur, near.id), h.site);
       return {
         id: rabUid(),

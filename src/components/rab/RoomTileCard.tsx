@@ -15,7 +15,8 @@ import { roomQty, unitCount } from '@/lib/rab/rabRooms';
 import { areaGrass, GRASS, GRASS_H, GRASS_MATS, type GrassMat } from '@/lib/rab/rabGrass';
 import { ColorField } from './RoomPaintSection';
 import { DraftNumber, Toggle } from './RabUi';
-import { TILE_KINDS, TileDesignForm, TileSizeFields } from './TileDesignForm';
+import { SurfaceField, TILE_KINDS, TileDesignForm, TileSizeFields } from './TileDesignForm';
+import { MotifPicker } from './TileMotif';
 
 const field =
   'h-9 w-full rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-sm tabular-nums text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:bg-slate-50 disabled:text-slate-500';
@@ -66,7 +67,7 @@ export function RoomTileCard({ site, room: r, readOnly, onSite }: { site: RabSit
     // Ganti jenis rumput: tinggi & warna kembali ke bawaan jenis itu, tebal tanah tetap.
     if (v.startsWith('grass:')) return setGrass({ mat: v.slice(6) as GrassMat, ...(r.floor_grass?.t != null ? { t: r.floor_grass.t } : {}) });
     // Warna, pola & arah yang sudah dipilih tetap dipakai saat ukuran diganti.
-    const look: Partial<RabFloorTile> = t ? { ...(t.color && !t.design_id ? { color: t.color } : {}), ...(t.pattern ? { pattern: t.pattern } : {}), ...(t.turn ? { turn: true } : {}) } : {};
+    const look: Partial<RabFloorTile> = t ? { ...(t.color && !t.design_id ? { color: t.color } : {}), ...(t.motif ? { motif: t.motif, look: t.look } : {}), ...(t.surface && !t.design_id ? { surface: t.surface } : {}), ...(t.pattern ? { pattern: t.pattern } : {}), ...(t.turn ? { turn: true } : {}) } : {};
     if (v === 'custom') return setOwn({ kind: t?.kind ?? 'KERAMIK', p_cm: t?.p_cm ?? 60, l_cm: t?.l_cm ?? 60, ...(t?.pack ? { pack: t.pack } : {}), ...look });
     const d = v.startsWith('design:') ? designs.find((a) => a.asset_id === v.slice(7)) : undefined;
     if (d) return setOwn({ ...look, ...designTile(d)! });
@@ -184,9 +185,11 @@ export function RoomTileCard({ site, room: r, readOnly, onSite }: { site: RabSit
           )}
           {!t.design_id && <div className="flex flex-col gap-1">
             <span className="text-xs font-semibold text-slate-600">Warna</span>
-            <ColorField label="keramik lantai" value={t.color} placeholder={tileColor({ ...t, color: undefined })} disabled={readOnly} onChange={(h) => patch({ color: h })} testId="tile-color" />
+            <ColorField label="keramik lantai" value={t.color} placeholder={tileColor({ ...t, color: undefined })} disabled={readOnly} onChange={(h) => patch({ color: h, motif: undefined })} testId="tile-color" />
           </div>}
+          <MotifPicker value={t} disabled={readOnly} onPick={setOwn} testId="room-tile" upload={false} />
           <div className="grid grid-cols-2 gap-2">
+            <SurfaceField value={t.surface} disabled={readOnly} onChange={(surface) => patch({ surface })} testId="tile" />
             <label className={lbl}>
               Pola pasang
               <select className={field} disabled={readOnly} value={t.pattern ?? 'LURUS'} onChange={(e) => patch({ pattern: e.target.value === 'LURUS' ? undefined : (e.target.value as RabFloorTile['pattern']) })} data-testid="tile-pattern">

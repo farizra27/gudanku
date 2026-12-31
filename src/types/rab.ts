@@ -270,6 +270,10 @@ export interface RabRoom {
   floor_finish?: RabRoomFloorFinish;
   /** Batch 22: keramik ruangan ini. Kosong = ikut keramik rumah (RabSiteModel.floor_tile). */
   floor_tile?: RabFloorTile;
+  /** 31 Des: keramik dinding ruangan ini sendiri. Kosong = kamar mandi ikut RabSiteModel.wall_tile, ruangan lain tanpa keramik dinding. */
+  wall_tile?: RabWallTile;
+  /** Kamar mandi ini sengaja tanpa keramik dinding. */
+  wall_tile_off?: boolean;
   /** 29 Des: Area berlantai rumput (menggantikan keramik). `h` = tinggi helai, `t` = tebal tanah subur (m); kosong = bawaan jenisnya. */
   floor_grass?: { mat: 'GAJAH_MINI' | 'JEPANG' | 'SINTETIS'; h?: number; t?: number; color?: string };
   /** Revisi 17 Des: Ceiling Clearance (cm) = jarak bawah balok induk ke plafon. Kosong = 0 (plafon di bawah balok). */
@@ -1711,6 +1715,19 @@ export interface RabFloorTile {
   /** 29 Des: gambar permukaan keping (Master Desain Lantai). Warna di atas = warna rata-rata gambarnya. */
   design_id?: string;
   name?: string;
+  /** 31 Des: motif bawaan sistem (id di TILE_MOTIFS) & serat gambarnya; bahan di `kind` tidak ikut berubah. */
+  motif?: string;
+  look?: RabTileKind;
+  /** Permukaan: menentukan pantulan cahaya di Realistis. Kosong = bawaan bahannya. */
+  surface?: RabTileSurface;
+}
+
+/** 31 Des: GLOSSY = mengilap, SATIN = agak redup, MATT = tidak memantul, TIMBUL = matt dengan relief mengikuti gelap-terang motifnya. */
+export type RabTileSurface = 'GLOSSY' | 'SATIN' | 'MATT' | 'TIMBUL';
+
+/** 31 Des: keramik dinding, dipasang dari muka lantai setinggi `h` m. */
+export interface RabWallTile extends RabFloorTile {
+  h?: number;
 }
 
 /** Revisi 17 Des: kelandaian tanah — miring `slope_pct` % turun ke arah `dir` (sisi denah). */
@@ -1872,6 +1889,8 @@ export interface RabSiteModel {
   floor_finish_types?: RabFloorFinishType[];
   /** Batch 22: keramik rumah (semua ruangan yang tidak diatur sendiri) & cadangan pecah (%). Kosong = belum diatur. */
   floor_tile?: RabFloorTile;
+  /** 31 Des: keramik dinding universal untuk semua kamar mandi. Kosong = hitungan lama (25x40, 1,8 m) & tidak digambar di 3D. */
+  wall_tile?: RabWallTile;
   floor_tile_spare?: number;
   /** Update 22 Des malam #2: nilai induk di tab Finishing — Kelvin semua lampu & Ceiling Clearance (cm) semua ruangan. Kosong = masing-masing. */
   universal?: { kelvin?: number; ceiling_cm?: number; /** Batch 23: cat dinding dalam semua ruangan. */ paint_in?: string; /** Daya (W) per jenis lampu; LED = per meter LED strip. */ watt?: Partial<Record<RabLampType | 'LED', number>>; /** Elevasi (m dari lantai ruangan) saklar, stopkontak listrik & stopkontak AC. */ elec_z?: Partial<Record<'SAKLAR' | 'STOPKONTAK' | 'AC', number>>; /** Pemipaan: elevasi pasang (m dari lantai) per jenis alat. */ fix_z?: Partial<Record<RabFixtureZKind, number>>; /** Pemipaan: ukuran pipa otomatis (inci) per bagian. Kosong = bawaan. */ pipe_inch?: Partial<Record<RabPipePart, string>>; /** Pipa otomatis dipakai. Kosong = menyala kecuali proyek punya jalur pipa manual. */ pipe_auto?: boolean; /** Elevasi ball valve ruangan & water heater (m dari lantai). */ valve_z?: number; /** Kemiringan pipa kotor, buangan & air hujan (%). Kosong = 2%. */ pipe_slope?: number; /** Gagang semua pintu (kecuali pintu garasi). */ handle?: RabDoorHandle };

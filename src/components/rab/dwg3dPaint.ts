@@ -177,7 +177,7 @@ export function makePaint3(site: RabSiteModel, model: Model3, real: boolean) {
     return out;
   };
   /** Item ini tertutup cat (selain itu memakai material aslinya). */
-  const painted = (it: Item3) => (PAINTED.has(it.kind) || !!it.faces || it.sub === 'PARAPET' || (baseHex !== undefined && it.gsub === 'SLOOF' && baseOn(site, it.kind === 'SLOOF' ? 'SLOOF' : 'PONDASI'))) && it.floor !== GROUND && !(it.gable && !gableOn);
+  const painted = (it: Item3) => !it.tile && (PAINTED.has(it.kind) || !!it.faces || it.sub === 'PARAPET' || (baseHex !== undefined && it.gsub === 'SLOOF' && baseOn(site, it.kind === 'SLOOF' ? 'SLOOF' : 'PONDASI'))) && it.floor !== GROUND && !(it.gable && !gableOn);
   /** Warna cat muka tegak benda di titik (x, y, z) denah yang menghadap (nx, ny). */
   const sideColor = (it: Item3, x: number, y: number, z: number, nx: number, ny: number, shade: boolean): [number, number, number] => {
     const inner = it.kind === 'BEAM' && !it.hang && !outside(x + nx * 0.02, y + ny * 0.02, z);

@@ -60,6 +60,7 @@ export function PlanView({
   underlay,
   badge,
   openSignal,
+  openTab,
   rabId,
   checkOpen,
   onCheckOpened,
@@ -93,6 +94,8 @@ export function PlanView({
   badge?: string;
   /** Import DXF: angka berubah = langsung buka Editor DWG fullscreen. */
   openSignal?: number;
+  /** Tab sidebar yang langsung terbuka saat openSignal berubah. */
+  openTab?: 'finish';
   /** Live & Bagikan: RAB pemilik denah ini. Kosong = tanpa Live. */
   live?: { projectId: string; projectName: string; rabId: string };
 }) {
@@ -100,7 +103,7 @@ export function PlanView({
   const [floorSel, setFloorSel] = useState<number | null>(null);
   const floor = floorSel != null && floors.includes(floorSel) ? floorSel : floors[0] ?? 1;
   const [fullscreen, setFullscreen] = useState(!!startOpen);
-  const [startTab, setStartTab] = useState<'check' | undefined>();
+  const [startTab, setStartTab] = useState<'check' | 'finish' | undefined>();
   /** Denah untuk kartu pratinjau; tidak ikut berubah selama tertutup editor layar penuh. */
   const calm = useHeld(fullscreen, () => site, [site]);
   const card = React.useRef<React.ReactNode>(null);
@@ -135,8 +138,12 @@ export function PlanView({
   }, [followDwg]);
   const openRef = React.useRef(openSignal);
   React.useEffect(() => {
-    if (openSignal != null && openSignal !== openRef.current) setFullscreen(true);
+    if (openSignal != null && openSignal !== openRef.current) {
+      setStartTab(openTab);
+      setFullscreen(true);
+    }
     openRef.current = openSignal;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openSignal]);
   // QA 11 Des 2026: dropdown filter dimensi melayang + dropdown Unduh (PDF, DXF)
   const [dimOpen, setDimOpen] = useState(false);

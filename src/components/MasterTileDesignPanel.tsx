@@ -5,7 +5,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import type { MasterFinishingAsset, RabFloorTile, RabTileKind } from '@/types/rab';
 import { TILE_DESIGN_TARGET, deleteAsset, updateAsset, useFinishAssets } from '@/lib/rab/rabAssets';
 import { TILE_KIND_LABEL } from '@/lib/rab/rabFloorTile';
-import { TILE_KINDS, TileDesignForm, TileSizeFields } from '@/components/rab/TileDesignForm';
+import { SurfaceField, TILE_KINDS, TileDesignForm, TileSizeFields } from '@/components/rab/TileDesignForm';
 
 const inp = 'h-9 w-full rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-sm focus:border-primary focus:outline-none';
 
@@ -30,6 +30,7 @@ function Card({ a }: { a: MasterFinishingAsset }) {
         </select>
       </label>
       <TileSizeFields p={t.p_cm} l={t.l_cm} onChange={(p_cm, l_cm) => put({ p_cm, l_cm })} testId="tile-design-card" />
+      <SurfaceField value={t.surface} onChange={(surface) => put({ surface })} testId="tile-design-card" />
       <button type="button" className="inline-flex min-h-[30px] items-center gap-1 self-start rounded-full px-2 text-xs font-semibold text-red-700 hover:bg-red-50 [&_svg]:h-3.5 [&_svg]:w-3.5" onClick={() => void deleteAsset(a.asset_id)}>
         <Trash2 /> Hapus
       </button>
@@ -45,9 +46,9 @@ export function MasterTileDesignPanel() {
     <section className="flex flex-col gap-3" data-testid="master-tile-design">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="text-base font-bold text-slate-900">Desain Lantai</h3>
+          <h3 className="text-base font-bold text-slate-900">Desain Keramik</h3>
           <p className="text-xs text-slate-500">
-            Gambar permukaan keramik, granit, marmer, dan lainnya. Pilih di Edit Ruangan, Lantai &amp; Plafon. Mengubah ukuran di sini berlaku untuk pemakaian berikutnya; ruangan yang sudah memakainya tetap.
+            Gambar permukaan keramik, granit, marmer, dan lainnya untuk lantai dan dinding. Pilih di Finishing, Keramik atau di Edit Ruangan, Lantai &amp; Plafon. Mengubah ukuran di sini berlaku untuk pemakaian berikutnya; ruangan yang sudah memakainya tetap.
           </p>
         </div>
         {!add && (

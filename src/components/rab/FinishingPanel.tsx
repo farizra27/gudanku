@@ -17,7 +17,9 @@ import { floorKey } from '@/lib/rab/rabPlan';
 import type { EdgeFinishKind, ParapetMat, FurnitureKind, MasterFinishingAsset, RabEdgeFinish, RabFurniture, RabRailingType, RabSiteModel } from '@/types/rab';
 import { DraftNumber } from './RabUi';
 import { PaletteItem, type ToPlan } from './PaletteDrag';
+import { FIN_TABS, finTabNow, onFinTab, openFinTab, type FinTab } from './finTab';
 import { HandleSection } from './HandleTools';
+import { TileSection } from './TileUniversal';
 import { PaintingSection } from './PaintUniversal';
 import { PipeSettingsSection } from './PipeSettings';
 import { CeilingSection, ElecSection, LightingSection } from './UniversalControls';
@@ -477,41 +479,12 @@ function FurnitureSection({ group, site, floor, readOnly, onSave, selKey, onSel,
   );
 }
 
-const TABS = [
-  { id: 'light', label: 'Lighting' },
-  { id: 'elec', label: 'Kelistrikan' },
-  { id: 'pipe', label: 'Pemipaan' },
-  { id: 'ceiling', label: 'Ceiling' },
-  { id: 'paint', label: 'Pengecatan' },
-  { id: 'railing', label: 'Tipe Railing' },
-  { id: 'handle', label: 'Gagang/Handle Pintu' },
-  { id: 'furn', label: 'Furniture' },
-  { id: 'beton', label: 'Beton non-Struktur' },
-] as const;
-export type FinTab = (typeof TABS)[number]['id'];
-/** Tab terakhir diingat selama editor terbuka (panel dilepas saat pindah tab sidebar). */
-let lastTab: FinTab = 'light';
-let applyTab: ((t: FinTab) => void) | null = null;
-/** Cari: buka tab Finishing tertentu, baik panelnya sudah terpasang maupun belum. */
-export function openFinTab(t: FinTab) {
-  lastTab = t;
-  applyTab?.(t);
-}
-
 /** Update 22 Des malam #2: tab Finishing dibagi Lighting, Kelistrikan, Ceiling, Pengecatan, Tipe Railing, Furniture, Beton non-Struktur. */
 export function FinishingSection(props: FinishingProps) {
   const { site, floor, readOnly, onSave, selKey, toPlan, onAimEdge } = props;
-  const [tab, setTabRaw] = React.useState<FinTab>(lastTab);
-  const setTab = (t: FinTab) => {
-    lastTab = t;
-    setTabRaw(t);
-  };
-  React.useEffect(() => {
-    applyTab = setTabRaw;
-    return () => {
-      applyTab = null;
-    };
-  }, []);
+  const [tab, setTabRaw] = React.useState<FinTab>(finTabNow);
+  const setTab = openFinTab;
+  React.useEffect(() => onFinTab(setTabRaw), []);
   // Furnitur yang dipilih di denah / 3D membuka tab tempatnya.
   const selKind = selKey?.startsWith('F|') ? site.furniture?.find((f) => `F|${f.id}` === selKey)?.kind : undefined;
   React.useEffect(() => {
@@ -521,7 +494,7 @@ export function FinishingSection(props: FinishingProps) {
   return (
     <div className="flex flex-col gap-3" data-testid="finishing-section">
       <div role="tablist" aria-label="Finishing" className="flex flex-wrap gap-1.5">
-        {TABS.map((t) => (
+        {FIN_TABS.map((t) => (
           <button
             key={t.id}
             type="button"
@@ -539,6 +512,7 @@ export function FinishingSection(props: FinishingProps) {
       {tab === 'elec' && <ElecSection site={site} readOnly={readOnly} onSave={onSave} />}
       {tab === 'pipe' && <PipeSettingsSection site={site} readOnly={readOnly} onSave={onSave} />}
       {tab === 'ceiling' && <CeilingSection site={site} readOnly={readOnly} onSave={onSave} />}
+      {tab === 'tile' && <TileSection site={site} readOnly={readOnly} onSave={onSave} />}
       {tab === 'paint' && <PaintingSection site={site} readOnly={readOnly} onSave={onSave} />}
       {tab === 'railing' && <RailingTypesSection site={site} floor={floor} readOnly={readOnly} onSave={onSave} toPlan={toPlan} onAimEdge={onAimEdge} />}
       {tab === 'handle' && <HandleSection site={site} readOnly={readOnly} onSave={onSave} />}

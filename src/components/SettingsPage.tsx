@@ -715,7 +715,7 @@ export function SettingsPage() {
                 { id: 'structure', label: 'Master Ukuran Struktur', icon: Ruler, count: structureCount },
                 { id: 'finishing', label: 'Master Finishing', icon: ImageIcon, count: finishingCount },
                 { id: 'doors', label: 'Desain Pintu', icon: DoorOpen, count: doorDesignCount },
-                { id: 'tiles', label: 'Desain Lantai', icon: ImageIcon, count: tileDesignCount },
+                { id: 'tiles', label: 'Desain Keramik', icon: ImageIcon, count: tileDesignCount },
                 { id: 'specs', label: 'Master Spesifikasi Material', icon: Ruler, count: specCount },
               ] as const
             ).map((m) => (

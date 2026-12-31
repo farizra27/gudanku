@@ -19,7 +19,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { POOL_WATER } from '@/lib/rab/rabPool';
 import { Daylight } from './dwg3dDay';
 import type { Item3, Model3 } from '@/lib/rab/rab3d';
-import { TILE_ROUGH } from '@/lib/rab/rabFloorTile';
+import { tileRough } from '@/lib/rab/rabFloorTile';
 import { assetById } from '@/lib/rab/rabAssets';
 
 /**
@@ -348,7 +348,7 @@ function makeTileNormal(): THREE.CanvasTexture {
 const tileTex = new Map<string, { map: THREE.CanvasTexture; normal: THREE.CanvasTexture }>();
 type Tile3 = NonNullable<Item3['tile']>;
 const designStamp = (id: string) => `${id}:${assetById(id)?.image?.length ?? 0}`;
-const tileKey = (t: Tile3) => `${t.s}|${t.l}|${t.color}|${t.granit}|${t.bond}${t.kind ? `|${t.kind}` : ''}${t.design ? `|${designStamp(t.design)}` : ''}`;
+const tileKey = (t: Tile3) => `${t.s}|${t.l}|${t.color}|${t.granit}|${t.bond}${t.kind ? `|${t.kind}` : ''}${t.design ? `|${designStamp(t.design)}` : ''}${t.surface ? `|${t.surface}` : ''}`;
 /** 29 Des: dipanggil setelah gambar Desain Lantai selesai dimuat, supaya layar 3D digambar ulang. */
 export const onTileImage = new Set<() => void>();
 const tileImg = new Map<string, Promise<HTMLImageElement | null>>();
@@ -379,6 +379,40 @@ function paintDesign(g: CanvasRenderingContext2D, im: HTMLImageElement, x: numbe
   if (turn) g.rotate(Math.PI / 2);
   g.drawImage(im, (im.naturalWidth - sw) / 2, (im.naturalHeight - sh) / 2, sw, sh, -w / 2, -h / 2, w, h);
   g.restore();
+}
+/**
+ * 31 Des: permukaan Timbul. Gelap-terang motif dibaca sebagai tinggi (gelap = cekung) lalu diubah menjadi arah pantul cahaya,
+ * jadi foto keramik yang diupload ikut punya bayangan halus dari lampu & matahari. Dihitung di ukuran kecil, relief tidak perlu setajam gambarnya.
+ */
+function relief(src: HTMLCanvasElement, normal: THREE.CanvasTexture) {
+  const k = Math.min(1, 512 / Math.max(src.width, src.height));
+  const [w, h] = [Math.max(16, Math.round(src.width * k)), Math.max(16, Math.round(src.height * k))];
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(src, 0, 0, w, h);
+  const img = g.getImageData(0, 0, w, h);
+  const px = img.data;
+  const lum = new Float32Array(w * h);
+  for (let i = 0; i < lum.length; i++) lum[i] = (px[i * 4] * 0.3 + px[i * 4 + 1] * 0.59 + px[i * 4 + 2] * 0.11) / 255;
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const [l, r, u, d] = [y * w + ((x - 1 + w) % w), y * w + ((x + 1) % w), ((y - 1 + h) % h) * w + x, ((y + 1) % h) * w + x];
+      const nx = (lum[l] - lum[r]) * 4;
+      const ny = (lum[d] - lum[u]) * 4;
+      const n = Math.hypot(nx, ny, 1);
+      const i = (y * w + x) * 4;
+      px[i] = ((nx / n) * 0.5 + 0.5) * 255;
+      px[i + 1] = ((ny / n) * 0.5 + 0.5) * 255;
+      px[i + 2] = ((1 / n) * 0.5 + 0.5) * 255;
+      px[i + 3] = 255;
+    }
+  g.putImageData(img, 0, 0);
+  // Ukuran kanvas normal yang sudah terkirim ke kartu grafis dipertahankan.
+  const to = normal.image as HTMLCanvasElement;
+  to.getContext('2d')!.drawImage(c, 0, 0, to.width, to.height);
+  normal.needsUpdate = true;
 }
 export function floorTileTexture(t: Tile3) {
   const key = tileKey(t);
@@ -476,6 +510,7 @@ export function floorTileTexture(t: Tile3) {
     }
   }, 'rgb(128,128,255)');
   const out = { map, normal };
+  if (t.surface === 'TIMBUL') relief(map.image as HTMLCanvasElement, normal);
   const pic = t.design ? tileImage(t.design) : null;
   if (pic)
     map.userData.ready = pic.then((im) => {
@@ -490,6 +525,7 @@ export function floorTileTexture(t: Tile3) {
         gg.restore();
       });
       map.needsUpdate = true;
+      if (t.surface === 'TIMBUL') relief(map.image as HTMLCanvasElement, normal);
       onTileImage.forEach((f) => f());
     });
   tileTex.set(key, out);
@@ -504,6 +540,19 @@ export function tileUV(g: THREE.BufferGeometry, t: Tile3) {
   const na = g.getAttribute('normal');
   const [c, s] = [Math.cos(t.ang), Math.sin(t.ang)];
   const uv = new Float32Array(pa.count * 2);
+  if (t.wall) {
+    // Dinding: a = mendatar ke kanan, b = naik dari lantai. Keping tegak memutar gambarnya seperempat putaran.
+    const { e, z, turn } = t.wall;
+    for (let i = 0; i < pa.count; i++) {
+      const a0 = (pa.getX(i) - t.ox) * e[0] + (pa.getZ(i) - t.oy) * e[1];
+      const b0 = pa.getY(i) - z;
+      const [a, b] = [a0 * c + b0 * s, -a0 * s + b0 * c];
+      uv[i * 2] = (turn ? b : a) / (2 * t.l);
+      uv[i * 2 + 1] = turn ? 1 - a / (2 * t.s) : b / (2 * t.s);
+    }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    return;
+  }
   for (let i = 0; i < pa.count; i++) {
     const [dx, dy] = [pa.getX(i) - t.ox, pa.getZ(i) - t.oy];
     const top = na.getY(i) > 0.5;
@@ -938,6 +987,13 @@ export class RealKit {
 
   private specOf(it: Item3): { key: string; make: () => THREE.Material } {
     const col = (d: number) => (it.color ? new THREE.Color(it.color) : new THREE.Color(d));
+    // Batch 22: keramik yang diatur mengalahkan tebakan dari nama ruangan (31 Des: juga keramik dinding).
+    if (it.tile && !it.tx) {
+      const t = it.tile;
+      const tx = floorTileTexture(t);
+      const bump = t.surface === 'TIMBUL' ? 1.1 : 0.6;
+      return this.std(`floor-own${tileKey(t)}`, { map: tx.map, normalMap: tx.normal, normalScale: new THREE.Vector2(bump, bump), color: new THREE.Color(0.86, 0.86, 0.86), roughness: tileRough({ kind: t.kind ?? (t.granit ? 'GRANIT' : 'KERAMIK'), surface: t.surface }), metalness: 0, userData: { ownUV: true } });
+    }
     switch (it.kind) {
       case 'WALL':
       case 'KUDA':
@@ -950,12 +1006,6 @@ export class RealKit {
         return this.std('topian', { ...this.wallTex(), color: 0xf2ece2 });
       case 'FLOOR': {
         if (it.tx) return this.landMat(it);
-        // Batch 22: keramik yang diatur di ruangan mengalahkan tebakan dari nama ruangan.
-        if (it.tile) {
-          const t = it.tile;
-          const tx = floorTileTexture(t);
-          return this.std(`floor-own${tileKey(t)}`, { map: tx.map, normalMap: tx.normal, normalScale: new THREE.Vector2(0.6, 0.6), color: new THREE.Color(0.86, 0.86, 0.86), roughness: TILE_ROUGH[t.kind ?? (t.granit ? 'GRANIT' : 'KERAMIK')], metalness: 0, userData: { ownUV: true } });
-        }
         const st = it.roomId ? this.floorStyle.get(it.roomId) : undefined;
         if (st === 'stone') return this.std('floor-stone', { ...this.pbr('stonetile', 'concrete'), roughness: 1 });
         if (st === 'wood') return this.std('floor-wood', { ...this.pbr('laminate', 'wood', 0.6), color: 0xe8d2b6, roughness: 0.75 });

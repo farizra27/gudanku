@@ -242,7 +242,8 @@ import { StairsSection, defaultStairHeight } from './StairsPanel';
 import { createAutoStair, type AutoShape } from '@/lib/rab/rabStairAuto';
 import { holeH, windowSill } from '@/lib/rab/rabOpeningSize';
 import { pipeDeletePt, pipeDeleteSeg, pipeInsertPt, pipeLinked, pipeMovePt, pipeSegHit } from '@/lib/rab/rabPipeEdit';
-import { FinishingSection, openFinTab } from './FinishingPanel';
+import { FinishingSection } from './FinishingPanel';
+import { openFinTab } from './finTab';
 import { finishEdges, finishSpan, getFinish, setFinish, type FinishEdge } from '@/lib/rab/rabFinishing';
 import { beamDist, editBeamDefaults, editBeams, moveBeamsWithRoom, patchEditBeam, removeEditBeam, restoreEditBeam, type EditBeam } from '@/lib/rab/rabBeamEdit';
 import { furnAsset, furnBox, furnSize, furniturePrims1 } from '@/lib/rab/rabFurniture';
@@ -492,7 +493,7 @@ export function PlanFullscreenEditor({
   live,
 }: {
   /** Tab sidebar yang langsung terbuka (mis. Cek Denah dari halaman RAB). */
-  startTab?: 'check';
+  startTab?: 'check' | 'finish';
   /** Id RAB (hanya denah utama): menyalakan menu Tautan 3D klien. */
   rabId?: string;
   site: RabSiteModel;

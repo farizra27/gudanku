@@ -7,9 +7,10 @@
  */
 import { areaGrass } from './rabGrass';
 import { roomTile, tileColor, tileFrame } from './rabFloorTile';
+import { hasWallTiles, wallTileItems } from './rabWallTile';
 import { clipPiece, wallShapeOf, wallSideH, type LineShape } from './rabWallShape';
 import { beamHosts, formedWallBeams, wallBeamDims, wallBeamSpans } from './rabWallBeam';
-import type { RabFurniture, RabOpeningType, RabPlumbPipe, RabRoom, RabSiteModel, RabTileKind, RoofTileProfile } from '@/types/rab';
+import type { RabFurniture, RabOpeningType, RabPlumbPipe, RabRoom, RabSiteModel, RabTileKind, RabTileSurface, RoofTileProfile } from '@/types/rab';
 import { drawWallT, floorKey, layoutSite, placeOpenings, roomEdges, roomPolyOf, type PlacedOpening, type Rect } from './rabPlan';
 import { distToSeg, lineKey, linePoint, pointInPoly, polyArea, relToWorld, sideFromTo, type LineO, type Pt } from './rabGeom';
 import { OPEN_BEAM, headRuns, openHeadOf } from './rabOpenHead';
@@ -252,7 +253,7 @@ export interface Item3 {
   /** Atap genteng berbentuk: bentuk & ukuran efektif keping (m). Mode Realistis menggambar tiap kepingnya timbul. p = 0: keping nok. */
   rt?: { profile: RoofTileProfile; p: number; l: number; matt?: boolean };
   /** Batch 22: keramik ruangan (hanya bila diatur) — ukuran keping (m), warna, pola & kisi di denah. */
-  tile?: { s: number; l: number; color: string; granit: boolean; bond: boolean; ox: number; oy: number; ang: number; kind?: RabTileKind; design?: string };
+  tile?: { s: number; l: number; color: string; granit: boolean; bond: boolean; ox: number; oy: number; ang: number; kind?: RabTileKind; design?: string; surface?: RabTileSurface; /** Keramik dinding: arah kanan muka (dilihat dari dalam ruangan) & tinggi awal kisi; ox, oy = titik awal di arah itu. */ wall?: { e: Pt; z: number; turn?: true } };
   /** Mode Super Realistis: furnitur asal (jenis, posisi, putaran, ukuran, muka lantai) & urutan bagian — untuk diganti model 3D. */
   furn?: { id: string; kind: string; x: number; y: number; rot: number; w: number; l: number; z0: number; part: number };
 }
@@ -437,7 +438,8 @@ function tile3(site: RabSiteModel, r: RabRoom, poly: Pt[]): Item3['tile'] | null
   const t = roomTile(site, r);
   if (!t || poly.length < 3) return null;
   const { o, ang } = tileFrame(site, r, t, poly);
-  return { s: Math.min(t.p_cm, t.l_cm) / 100, l: Math.max(t.p_cm, t.l_cm) / 100, color: tileColor(t), granit: t.kind === 'GRANIT' || t.kind === 'MARMER', bond: t.pattern === 'BATA', ox: o[0], oy: o[1], ang, ...(t.kind !== 'KERAMIK' && t.kind !== 'GRANIT' ? { kind: t.kind } : {}), ...(t.design_id ? { design: t.design_id } : {}) };
+  const look = t.look ?? t.kind;
+  return { s: Math.min(t.p_cm, t.l_cm) / 100, l: Math.max(t.p_cm, t.l_cm) / 100, color: tileColor(t), granit: look === 'GRANIT' || look === 'MARMER', bond: t.pattern === 'BATA', ox: o[0], oy: o[1], ang, ...(look !== 'KERAMIK' && look !== 'GRANIT' ? { kind: look } : {}), ...(t.design_id ? { design: t.design_id } : {}), ...(t.surface ? { surface: t.surface } : {}) };
 }
 
 /** Titik berada tepat di samping ruas a–b (bukan melewati ujungnya), paling jauh `off` m. */
@@ -449,7 +451,7 @@ const beside = (p: Pt, a: Pt, b: Pt, off: number): boolean => {
 };
 
 /** Membangun model 3D seluruh bangunan (semua lantai). Filter lantai dilakukan di tampilan. */
-export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?: Show3; plaster?: boolean } = {}): Model3 {
+export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?: Show3; plaster?: boolean; /** Panel keramik dinding ikut dibuat (tampilan 3D & ekspor; gambar kerja tidak memakainya). */ tiles?: boolean } = {}): Model3 {
   if (opts.show?.besi && (opts.plaster || !opts.struct)) return buildModel3(site, { ...opts, struct: true, plaster: false });
   if (opts.show?.frame && (opts.plaster || !opts.struct)) return buildModel3(site, { ...opts, struct: true, plaster: false });
   const sh3 = opts.show || {};
@@ -2294,6 +2296,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     cableItems(cablesOf(siteF)).forEach((it) => shown.has(it.floor) && items.push(it));
   }
   for (const it of pipeItems(site, !!sh3.pipa, !!sh3.pipaLuar)) items.push(it);
+  if (opts.tiles && !sh3.besi && !sh3.frame && !sh3.pipa && hasWallTiles(site)) items.push(...wallTileItems(site, items, pos));
   if (sh3.frame) {
     const areas = new Set(site.rooms.filter((r) => r.area).map((r) => r.id));
     const frame = items.flatMap((i): Item3[] => {

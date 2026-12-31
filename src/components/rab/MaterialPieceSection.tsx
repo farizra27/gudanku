@@ -14,6 +14,7 @@ import { PIPE_LABEL } from '@/lib/rab/rabPlumbing';
 import { allPlumbing } from '@/lib/rab/rabPipeRab';
 import { isWet } from '@/lib/rab/autoRab';
 import { hasFloorTiles, tileDetail, tileProducts } from '@/lib/rab/rabFloorTile';
+import { hasWallTiles, wallTileDetail, wallTileProducts } from '@/lib/rab/rabWallTile';
 import { calcView } from '@/lib/rab/rabAreaRoom';
 
 const field =
@@ -53,6 +54,8 @@ export function MaterialPieceSection({ site, readOnly, onChange }: { site: RabSi
     return tileProducts(cv, (r) => roomQty(r, cv).LANTAI, (r) => unitCount(cv.unit_types, r.unit_type_id));
   }, [site]);
   const kmM2 = useMemo(() => site.rooms.filter((r) => isWet(r.name)).reduce((a, r) => a + roomQty(r, site).KELILING * 1.8, 0), [site]);
+  // 31 Des: keramik dinding yang diatur di Finishing › Keramik.
+  const walls = useMemo(() => (hasWallTiles(site) ? wallTileProducts(calcView(site), (r) => roomQty(r, site).KELILING) : null), [site]);
   const ps = useMemo(() => allPlumbing(site).pipes, [site]);
   const lq = pick.lantai ? tileQty(lantaiM2, pick.lantai, all) : null;
   const kq = pick.dinding_km ? tileQty(kmM2, pick.dinding_km, all) : null;
@@ -92,9 +95,17 @@ export function MaterialPieceSection({ site, readOnly, onChange }: { site: RabSi
           )}
         </div>
         <div className="flex flex-col gap-1 text-xs">
-          <span className="font-semibold text-slate-600">Keramik dinding kamar mandi · {fmt(kmM2)} m²</span>
-          <Pick specs={tiles} value={pick.dinding_km} disabled={readOnly} onPick={(r) => setPick({ dinding_km: r })} testid="piece-km" empty="— pilih spesifikasi —" />
-          {kq && (
+          <span className="font-semibold text-slate-600">{walls ? 'Keramik dinding' : 'Keramik dinding kamar mandi'} · {fmt(walls ? walls.reduce((a, p) => a + p.m2, 0) : kmM2)} m²</span>
+          {walls ? (
+            <ul className="flex flex-col gap-1 text-slate-600" data-testid="piece-walls">
+              {walls.map((p) => (
+                <li key={p.key}>
+                  {wallTileDetail(site, p)} <span className="text-slate-500">({p.rooms.map((r) => r.name).join(', ')})</span>
+                </li>
+              ))}
+            </ul>
+          ) : <Pick specs={tiles} value={pick.dinding_km} disabled={readOnly} onPick={(r) => setPick({ dinding_km: r })} testid="piece-km" empty="— pilih spesifikasi —" />}
+          {kq && !walls && (
             <span className="text-slate-600" data-testid="piece-km-qty">
               <b className="text-slate-900">
                 {fmt(kq.qty)} {kq.unit}
