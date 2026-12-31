@@ -65,6 +65,7 @@ import { getPhases, getProject, getTaskPhasePairs } from '@/lib/rab/gudangkuRead
 import { buildClientOffer, exportClientOfferXlsx, printClientOffer, type ClientOfferDoc } from '@/lib/rab/clientOffer';
 import { isItemRow, orderedSheetRows, type PhaseGuessContext } from '@/lib/rab/rabSheet';
 import { MAIN_TAB_ID, fmtDateDmy, isApproved, projectVersions, rabDisplayName, rowTabId, sheetTabs, versionLabel } from '@/lib/rab/rabVersions';
+import { OldPriceFill } from '@/components/rab/OldPriceFill';
 import { SheetTable, type SheetView } from '@/components/rab/SheetTable';
 import { NotificationBell } from '@/components/TopBarPanels';
 import { OnlineStatusChip } from '@/components/OnlineStatusChip';
@@ -621,6 +622,7 @@ export default function RabWorksheetPage() {
           {showTools && !readOnly && <PhaseToolsBar header={header} phaseId={null} phaseName="seluruh RAB" allItems={items} allOnly />}
           {tabs.length > 1 && <div className="text-xs text-slate-500">{tabItemCount} item di tab ini</div>}
           {/* ===== Section 3: tabel per Bagian ===== */}
+          {!readOnly && view === 'RAB' && <OldPriceFill rabId={header.id} rows={tabRows} />}
           <SheetTable
             header={header}
             rows={tabRows}

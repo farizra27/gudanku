@@ -14,7 +14,7 @@ import { archTotals } from './rabArch';
 import { wallBeamTotals } from './rabWallBeam';
 import { baseArea, baseOn, exposedBase } from './rabBaseFace';
 import { kudaVoid, rooftopQty, TOP_ROOF_LABEL } from './rabRooftop';
-import type { MasterMaterialSpec, RabItemPart, RabOpeningType, RabRowType, RabSiteModel, RabWorkItem, RabWorkMaster } from '@/types/rab';
+import type { MasterMaterialSpec, RabHistoricalImport, RabItemPart, RabOpeningType, RabRowType, RabSiteModel, RabWorkItem, RabWorkMaster } from '@/types/rab';
 import { normalizeWorkName } from './rabCalc';
 import { normUnit } from './rabCoefficients';
 import { sameWallMat, WALL_MAT, wallMatOfSite } from './rabWallMat';
@@ -60,6 +60,7 @@ import { roofMaterialQty } from './rabRoofMaterial';
 import { FASCIA_BAR, GUTTER_BAR, roofParts, STEEL_BAR } from './rabRoofFrame';
 import { tileQty } from './rabPieceQty';
 import { hasFloorTiles, sameTile, tileDetail, tileProducts, tileRef, tileRows } from './rabFloorTile';
+import { isByOwner, isLaborOnly, workKey } from './rabWorkKey';
 import { hasWallTiles, wallTileRows } from './rabWallTile';
 import { extraWallBeton } from './rabExtraWall';
 import { furnitureRab, towerRows } from './rabFurniture';
@@ -120,43 +121,84 @@ function similarity(a: string, b: string): number {
   return inter / (A.size + B.size - inter);
 }
 
-/** Kemiripan dua uraian pekerjaan (0–1). 0 = bukan pekerjaan yang sama (satuan, bahan dinding, ukuran keramik, atau tahap cat berbeda). */
-export function workMatch(rawA: string, unitA: string, rawB: string, unitB: string): number {
-  const a = stripCoats(rawA);
-  if (normUnit(unitA) !== normUnit(unitB) || !samePaintStep(a, rawB) || !sameWallMat(a, rawB) || !sameTile(a, rawB)) return 0;
-  if (normalizeWorkName(rawA) === normalizeWorkName(rawB)) return 1;
-  const s = similarity(a, stripCoats(rawB));
-  return s < 0.5 ? 0 : s;
-}
+const COUNTED = ['bh', 'unit', 'set', 'ls'];
 
 /**
- * Pencari harga: Master Pekerjaan (tahun referensi terbaru) lalu baris RAB lain (terbaru).
- * Uraian harus mirip (≥ 50%) dan satuan sama.
+ * Kemiripan dua uraian pekerjaan (0–1). 0 = bukan pekerjaan yang sama (satuan, bahan dinding, ukuran keramik, atau tahap cat berbeda).
+ * 31 Des: uraian berpadanan (rabWorkKey.ts) dianggap sama walau katanya berbeda; barang hitungan boleh beda sebutan (bh / unit / set).
  */
-export function makePriceFinder(masters: RabWorkMaster[], items: RabWorkItem[], excludeRabId?: string) {
-  const ms = masters.filter((m) => Number(m.unit_price) > 0);
+export function workMatch(rawA: string, unitA: string, rawB: string, unitB: string): number {
+  const ka = workKey(rawA);
+  const kb = workKey(rawB);
+  if (ka && kb && ka !== kb) return 0;
+  const same = !!ka && ka === kb;
+  const ua = normUnit(unitA);
+  const ub = normUnit(unitB);
+  if (ua !== ub && !(same && COUNTED.includes(ua) && COUNTED.includes(ub))) return 0;
+  const a = stripCoats(rawA);
+  if (!samePaintStep(a, rawB) || !sameWallMat(a, rawB) || !sameTile(a, rawB)) return 0;
+  if (normalizeWorkName(rawA) === normalizeWorkName(rawB)) return 1;
+  const s = similarity(a, stripCoats(rawB));
+  if (same) return 0.95 + s * 0.05;
+  return s < (ka || kb ? 0.6 : 0.5) ? 0 : s;
+}
+
+/** Tanggal RAB lama untuk urutan "proyek terakhir": tanggal bila ada, kalau tidak tahunnya. */
+export const importAt = (i: Pick<RabHistoricalImport, 'rab_date' | 'rab_year'> | undefined, year = 0) => i?.rab_date || String(i?.rab_year || year || '');
+
+/** Harga dari impor Excel RAB lama: padanannya di proyek yang paling baru. */
+export function oldPriceFinder(masters: RabWorkMaster[], imports: RabHistoricalImport[]) {
+  const files = new Map(imports.map((i) => [i.id, i]));
+  const ms = masters
+    .filter((m) => m.source_type === 'EXCEL_IMPORT' && Number(m.unit_price) > 0)
+    .map((m) => ({ m, at: importAt(files.get(m.import_id || ''), m.reference_year) }));
+  return (name: string, unit: string): PriceHint | null => {
+    if (isByOwner(name)) return null;
+    let best: { s: number; at: string; m: RabWorkMaster } | null = null;
+    for (const { m, at } of ms) {
+      const s = workMatch(name, unit, m.work_name, m.unit);
+      if (!s) continue;
+      const exact = s >= 0.95;
+      const was = !!best && best.s >= 0.95;
+      if (!best || (exact && !was) || (exact === was && (at > best.at || (at === best.at && s > best.s)))) best = { s, at, m };
+    }
+    if (!best) return null;
+    const f = files.get(best.m.import_id || '');
+    return { price: Number(best.m.unit_price), from: `${OLD_PRICE}${oldSource(f, best.m)}` };
+  };
+}
+
+const OLD_PRICE = 'RAB lama: ';
+export const oldSource = (f: RabHistoricalImport | undefined, m: Pick<RabWorkMaster, 'work_name' | 'reference_year'>) =>
+  `${f?.old_project_name || 'Excel'}${m.reference_year && !f?.old_project_name?.includes(String(m.reference_year)) ? ` (${m.reference_year})` : ''}${isLaborOnly(m.work_name) ? ', ongkos pasang saja' : ''}`;
+/** Asal harga RAB lama dari keterangan harga saran; null = harga dari sumber lain. */
+export const oldSourceOf = (from: string | null | undefined) => (from?.startsWith(OLD_PRICE) ? from.slice(OLD_PRICE.length) : null);
+
+/**
+ * Pencari harga: pekerjaan yang sama di RAB aplikasi, lalu Excel RAB lama dari proyek terakhir, lalu RAB aplikasi yang hanya mirip.
+ */
+export function makePriceFinder(masters: RabWorkMaster[], items: RabWorkItem[], excludeRabId?: string, imports: RabHistoricalImport[] = []) {
+  const ms = masters.filter((m) => m.source_type !== 'EXCEL_IMPORT' && Number(m.unit_price) > 0);
   const its = items.filter((i) => Number(i.unit_price_rab) > 0 && (i.row_type || 'ITEM') === 'ITEM' && i.rab_id !== excludeRabId);
-  return (rawName: string, unit: string): PriceHint | null => {
-    const u = normUnit(unit);
-    const name = stripCoats(rawName);
-    let best: { s: number; year: string; hint: PriceHint } | null = null;
+  const old = oldPriceFinder(masters, imports);
+  return (name: string, unit: string): PriceHint | null => {
+    if (isByOwner(name)) return null;
+    let best: { s: number; at: string; hint: PriceHint } | null = null;
     for (const m of ms) {
-      if (normUnit(m.unit) !== u || !samePaintStep(name, m.work_name) || !sameWallMat(name, m.work_name) || !sameTile(name, m.work_name)) continue;
-      const s = similarity(name, stripCoats(m.work_name));
-      if (s < 0.5) continue;
-      const year = String(m.reference_year || 0);
-      if (!best || s > best.s + 0.05 || (Math.abs(s - best.s) <= 0.05 && year > best.year))
-        best = { s, year, hint: { price: Number(m.unit_price), from: `Master: ${m.work_name} (${m.reference_year})` } };
+      const s = workMatch(name, unit, m.work_name, m.unit);
+      const at = String(m.reference_year || 0);
+      if (s && (!best || s > best.s + 0.05 || (Math.abs(s - best.s) <= 0.05 && at > best.at)))
+        best = { s, at, hint: { price: Number(m.unit_price), from: `Master: ${m.work_name} (${m.reference_year})` } };
     }
-    if (best) return best.hint;
-    let bi: { s: number; at: string; it: RabWorkItem } | null = null;
-    for (const it of its) {
-      if (normUnit(it.unit) !== u || !samePaintStep(name, it.work_name) || !sameWallMat(name, it.work_name) || !sameTile(name, it.work_name)) continue;
-      const s = similarity(name, stripCoats(it.work_name));
-      if (s < 0.5) continue;
-      if (!bi || s > bi.s + 0.05 || (Math.abs(s - bi.s) <= 0.05 && it.updated_at > bi.at)) bi = { s, at: it.updated_at, it };
+    if (!best || best.s < 0.8) {
+      let bi: { s: number; at: string; it: RabWorkItem } | null = null;
+      for (const it of its) {
+        const s = workMatch(name, unit, it.work_name, it.unit);
+        if (s && (!bi || s > bi.s + 0.05 || (Math.abs(s - bi.s) <= 0.05 && it.updated_at > bi.at))) bi = { s, at: it.updated_at, it };
+      }
+      if (bi && (!best || bi.s >= 0.8)) best = { s: bi.s, at: '', hint: { price: Number(bi.it.unit_price_rab), from: `RAB lain: ${bi.it.work_name}` } };
     }
-    return bi ? { price: Number(bi.it.unit_price_rab), from: `RAB lain: ${bi.it.work_name}` } : null;
+    return best && best.s >= 0.8 ? best.hint : (old(name, unit) ?? best?.hint ?? null);
   };
 }
 

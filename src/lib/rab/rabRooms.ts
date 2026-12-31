@@ -384,7 +384,8 @@ function wallFormulaPart(r: RabRoom, site: RabSiteModel, kind: QtyKind, value: n
  * Volume ⚡ dari denah. Update 10 Des: unit duplikat ber-RAB menambah (m − 1) × volume unit asli.
  * Tanpa duplikat ber-RAB hasilnya sama persis dengan autoVolumeFor1.
  */
-export function autoVolumeFor(item: Pick<RabWorkItem, 'work_name' | 'unit' | 'detail'>, heading: string, site: RabSiteModel | undefined): AutoVolume | null {
+export function autoVolumeFor(item: Pick<RabWorkItem, 'work_name' | 'unit' | 'detail' | 'unit_conv'>, heading: string, site: RabSiteModel | undefined): AutoVolume | null {
+  if (item.unit_conv) return null; // satuannya diganti: volumenya hasil konversi, bukan hitungan ruangan
   const a = autoVolumeUnits(item, heading, site);
   // Baris gaya RAB lama: pecahan kuda-kuda & parapet (rincian) ikut dijumlahkan.
   const more = partsVolume(item.detail);

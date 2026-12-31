@@ -38,7 +38,8 @@ import { compactPlan, samePartsText, syncSpec } from './rabFold';
 import { estimateGone } from './rabSheetStyle';
 import { coatsOf, paintStepOf, syncCoats, withCoats } from './rabPaintCoats';
 import { syncWallName } from './rabWallMat';
-import { dwgRefOf } from './autoRab';
+import { dwgRefOf, makePriceFinder, oldSourceOf } from './autoRab';
+import { changeUnit, volumeInUnit } from './rabUnitConv';
 import { panelGone } from './rabPanel';
 import { missingAnchor, type MissingSection } from './rabMissing';
 import { isTileRef, isWallTileRef, tileSync } from './rabFloorTile';
@@ -476,6 +477,7 @@ export type ItemPatch = Partial<
     | 'volume'
     | 'unit'
     | 'unit_price_rab'
+    | 'price_source'
     | 'unit_price_rap'
     | 'highlight_status'
     | 'is_discountable'
@@ -598,6 +600,7 @@ export async function updateWorkItem(user: UserRecord | null, itemId: string, pa
   await assertEditable(rabId);
   const cur = (await T.items().get(itemId))!;
   const next: Partial<RabWorkItem> = { ...patch, updated_at: nowIso() };
+  if (patch.unit_price_rab !== undefined && patch.price_source === undefined && cur.price_source) next.price_source = null;
   if (cur.rap_mode === 'RINCI' && patch.unit_price_rap !== undefined) delete next.unit_price_rap; // RINCI = otomatis
   if (cur.rap_mode === 'RINCI' && patch.volume !== undefined) {
     const bds = await T.breakdowns().where('work_item_id').equals(itemId).toArray();
@@ -605,6 +608,60 @@ export async function updateWorkItem(user: UserRecord | null, itemId: string, pa
   }
   await T.items().update(itemId, next);
   if (patch.work_name !== undefined || patch.unit !== undefined || patch.volume_mode === 'AUTO') await applyAutoVolumes(rabId);
+}
+
+/** Penanda baris yang harganya diambil dari Excel RAB lama. */
+const oldPriceFields = (from: string | null | undefined): Partial<RabWorkItem> => {
+  const src = oldSourceOf(from);
+  return src ? { price_source: src, highlight_status: 'CEK_HARGA' } : {};
+};
+
+/**
+ * 31 Des: ganti satuan baris; volume & harga satuannya ikut dikonversi (lihat rabUnitConv.ts). Mengembalikan keterangan untuk pemakai.
+ * `price` = harga yang dipilih dari riwayat untuk satuan baru itu.
+ */
+export async function changeItemUnit(user: UserRecord | null, itemId: string, unit: string, price?: { price: number; source: string | null }): Promise<string> {
+  assertOwner(user);
+  const rabId = await itemRabId(itemId);
+  await assertEditable(rabId);
+  const cur = (await T.items().get(itemId))!;
+  const [masters, items, imports] = price ? [[], [], []] : await Promise.all([T.masters().toArray(), T.items().toArray(), T.imports().toArray()]);
+  const hint = price ? null : makePriceFinder(masters, items, rabId, imports)(cur.work_name, unit);
+  const c = changeUnit(cur, unit, price ?? (hint ? { price: hint.price, source: oldSourceOf(hint.from) } : null));
+  if (!c) {
+    await updateWorkItem(user, itemId, { unit, ...(price ? { unit_price_rab: price.price, price_source: price.source } : {}) });
+    return `Satuan ditulis ${unit}. Volume dan harga tidak berubah.`;
+  }
+  const { source, ...next } = c;
+  if (cur.rap_mode === 'RINCI') {
+    const bds = await T.breakdowns().where('work_item_id').equals(itemId).toArray();
+    if (bds.length) next.unit_price_rap = rinciUnitPrice(next.volume, bds);
+  }
+  await T.items().update(itemId, { ...next, volume_mode: 'MANUAL', price_source: source, ...(source ? { highlight_status: 'CEK_HARGA' as const } : {}), updated_at: nowIso() });
+  // Kembali ke satuan asal: volume denah boleh mengisi lagi bila hitungannya sama.
+  if (!next.unit_conv) {
+    const h = await T.headers().get(rabId);
+    const a = autoVolumeFor({ ...cur, ...next }, headingContextFor(await sheetItems(rabId), itemId), h?.site);
+    if (a && Math.abs(a.value - next.volume) < 0.005) await T.items().update(itemId, { volume_mode: 'AUTO' });
+  }
+  const f = (v: number) => v.toLocaleString('id-ID', { maximumFractionDigits: 2 });
+  return `${f(Number(cur.volume))} ${cur.unit} menjadi ${f(next.volume)} ${unit}, harga Rp. ${f(next.unit_price_rab)}/${unit}${source ? ` dari ${source}` : hint && next.unit_price_rab === hint.price ? ' dari RAB lain' : ''}.`;
+}
+
+/** Isi harga baris yang masih Rp. 0 (pilihan pemakai di jendela Isi harga RAB lama). Baris yang sudah berharga tidak disentuh. */
+export async function fillOldPrices(user: UserRecord | null, rabId: string, picks: { id: string; price: number; source: string | null }[]): Promise<number> {
+  assertOwner(user);
+  await assertEditable(rabId);
+  let n = 0;
+  await db.transaction('rw', [T.items()], async () => {
+    for (const p of picks) {
+      const it = await T.items().get(p.id);
+      if (!it || it.rab_id !== rabId || Number(it.unit_price_rab) > 0 || !(p.price > 0)) continue;
+      await T.items().update(p.id, { unit_price_rab: p.price, price_source: p.source, highlight_status: 'CEK_HARGA', updated_at: nowIso() });
+      n++;
+    }
+  });
+  return n;
 }
 
 /**
@@ -1125,12 +1182,13 @@ export interface ImportRowInput {
 
 export async function saveHistoricalImport(
   user: UserRecord | null,
-  meta: { rab_year: number; old_project_name: string; file_name: string | null },
+  meta: { rab_year: number; old_project_name: string; file_name: string | null; rab_date?: string | null },
   rows: ImportRowInput[]
 ): Promise<number> {
   assertOwner(user);
   const year = Math.round(Number(meta.rab_year));
-  if (!year || year < 1990 || year > 2200) throw new Error('Tahun RAB tidak valid.');
+  // 0 = tahunnya memang tidak tertulis di file (dari kolom Tanggal yang kosong).
+  if (year !== 0 && (!year || year < 1990 || year > 2200)) throw new Error('Tahun RAB tidak valid.');
   if (!meta.old_project_name.trim()) throw new Error('Nama Proyek Lama wajib diisi.');
   const valid = rows.filter((r) => r.work_name.trim() && Number(r.unit_price) > 0);
   if (valid.length === 0) throw new Error('Tidak ada baris pekerjaan yang valid untuk disimpan.');
@@ -1140,6 +1198,7 @@ export async function saveHistoricalImport(
     rab_year: year,
     old_project_name: meta.old_project_name.trim(),
     file_name: meta.file_name,
+    ...(meta.rab_date ? { rab_date: meta.rab_date } : {}),
     items_extracted: valid.length,
     imported_by: user?.user_id || null,
     created_at: ts,
@@ -1163,6 +1222,15 @@ export async function saveHistoricalImport(
     );
   });
   return valid.length;
+}
+
+/** Satu file berisi beberapa RAB lama (kolom Proyek & Tanggal): tiap proyek disimpan sebagai impor sendiri. */
+export async function saveHistoricalImports(user: UserRecord | null, list: { meta: Parameters<typeof saveHistoricalImport>[1]; rows: ImportRowInput[] }[]): Promise<number> {
+  let n = 0;
+  await db.transaction('rw', [T.imports(), T.masters()], async () => {
+    for (const x of list) n += await saveHistoricalImport(user, x.meta, x.rows);
+  });
+  return n;
 }
 
 export async function deleteHistoricalImport(user: UserRecord | null, importId: string) {
@@ -1208,7 +1276,7 @@ export async function deleteCompanionRule(user: UserRecord | null, id: string) {
 export async function appendDraftSections(
   user: UserRecord | null,
   rabId: string,
-  sections: { key?: string; title: string; rows: { ref?: string; explain?: string; type: RabRowType; name: string; unit: string; volume: number; price: number; parts?: RabItemPart[] }[] }[]
+  sections: { key?: string; title: string; rows: { ref?: string; explain?: string; type: RabRowType; name: string; unit: string; volume: number; price: number; priceFrom?: string | null; parts?: RabItemPart[] }[] }[]
 ): Promise<number> {
   assertOwner(user);
   const h = await assertEditable(rabId);
@@ -1249,6 +1317,7 @@ export async function appendDraftSections(
           unit: r.unit,
           volume: r.volume,
           unit_price_rab: r.price,
+          ...oldPriceFields(r.priceFrom),
           row_type: 'ITEM',
           volume_mode: mode,
           ...(r.parts?.length ? { detail: r.parts } : {}),
@@ -1287,6 +1356,7 @@ export async function addMissingRows(user: UserRecord | null, rabId: string, mis
         volume: round2(row.volume),
         unit: row.unit,
         unit_price_rab: row.price || 0,
+        ...oldPriceFields(row.priceFrom),
         highlight_status: 'CEK_HARGA',
         row_type: 'ITEM',
         volume_mode: a && Math.abs(a.value - row.volume) < 0.005 ? 'AUTO' : 'MANUAL',
@@ -1332,7 +1402,8 @@ export async function updateRabFromDwg(
     if (rowTypeOf(it) !== 'ITEM' || !it.dwg_source_ref) continue;
     const d = draft.get(it.dwg_source_ref) ?? (est.has(it.dwg_source_ref) ? { explain: 'Sekarang sudah digambar di denah: dihitung di baris lain', volume: 0 } : gates.has(it.dwg_source_ref) ? { explain: 'Desain daunnya berubah: bahannya dihitung di baris lain', volume: 0 } : tiles.gone.has(it.dwg_source_ref) ? { explain: 'Tidak ada ruangan yang memakai keramik ukuran ini', volume: 0 } : undefined);
     if (!d) continue;
-    const vol = Math.round(d.volume * 100) / 100;
+    // 31 Des: satuan yang diganti pemakai tetap; volume denah dikonversi ke satuan itu.
+    const vol = Math.round((volumeInUnit(it, d.volume) ?? Number(it.volume)) * 100) / 100;
     const changedVol = Math.abs(vol - Number(it.volume)) >= 0.005;
     // Update 22 Des: jumlah lapis cat diganti di Ringkasan bangunan → uraian "(n lapis)" ikut.
     const wall = d.name ? syncWallName(it.work_name, d.name) : null;
