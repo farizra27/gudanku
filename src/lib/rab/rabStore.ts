@@ -35,6 +35,7 @@ import { normalizeWorkName, rinciUnitPrice, round2, roundUpTo, type PhaseRef } f
 import { sectionBlock, headingContextFor, legacyToSheet, rowTypeOf } from './rabSheet';
 import { autoVolumeFor, volumeModeOf } from './rabRooms';
 import { compactPlan, samePartsText, syncSpec } from './rabFold';
+import { estimateGone } from './rabSheetStyle';
 import { coatsOf, paintStepOf, syncCoats, withCoats } from './rabPaintCoats';
 import { syncWallName } from './rabWallMat';
 import { dwgRefOf } from './autoRab';
@@ -1326,9 +1327,10 @@ export async function updateRabFromDwg(
   const tiles = tileSync(rows.map((r) => r.dwg_source_ref), sections);
   // 28 Des: pagar & pintu yang berganti cara hitung (per m² ⇄ per bahan) tidak boleh terhitung dua kali.
   const gates = panelGone(rows.map((r) => r.dwg_source_ref), sections);
+  const est = estimateGone(rows, sections);
   for (const it of rows) {
     if (rowTypeOf(it) !== 'ITEM' || !it.dwg_source_ref) continue;
-    const d = draft.get(it.dwg_source_ref) ?? (gates.has(it.dwg_source_ref) ? { explain: 'Desain daunnya berubah: bahannya dihitung di baris lain', volume: 0 } : tiles.gone.has(it.dwg_source_ref) ? { explain: 'Tidak ada ruangan yang memakai keramik ukuran ini', volume: 0 } : undefined);
+    const d = draft.get(it.dwg_source_ref) ?? (est.has(it.dwg_source_ref) ? { explain: 'Sekarang sudah digambar di denah: dihitung di baris lain', volume: 0 } : gates.has(it.dwg_source_ref) ? { explain: 'Desain daunnya berubah: bahannya dihitung di baris lain', volume: 0 } : tiles.gone.has(it.dwg_source_ref) ? { explain: 'Tidak ada ruangan yang memakai keramik ukuran ini', volume: 0 } : undefined);
     if (!d) continue;
     const vol = Math.round(d.volume * 100) / 100;
     const changedVol = Math.abs(vol - Number(it.volume)) >= 0.005;

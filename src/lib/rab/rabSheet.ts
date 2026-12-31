@@ -201,8 +201,9 @@ const BUCKETS: { re: RegExp; phaseKeys: string[] }[] = [
 
 /** Nomor lantai dari teks ("lt.2", "lantai 2", "Lt 1"). */
 export function floorOf(text: string): number | null {
-  const m = normalizeWorkName(text).match(/\b(?:lt|lantai)\s*(\d{1,2})\b/);
-  return m ? Number(m[1]) : null;
+  const t = normalizeWorkName(text);
+  const m = t.match(/\b(?:lt|lantai)\s*(\d{1,2})\b/);
+  return m ? Number(m[1]) : /\blantai dasar\b/.test(t) ? 1 : null;
 }
 
 /**

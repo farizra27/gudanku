@@ -242,7 +242,7 @@ export function RoomsPanel({ header, rows: liveRows, readOnly, projectName, chec
       </div>
       )}
 
-      {main === 'STRUKTUR' && <StructurePanel site={site} readOnly={readOnly} onChange={(st) => save({ ...base(), structure: st })} onWallT={(t) => save({ ...base(), wall_t: t })} />}
+      {main === 'STRUKTUR' && <StructurePanel site={site} readOnly={readOnly} onChange={(st) => save({ ...base(), structure: st })} onWallT={(t) => save({ ...base(), wall_t: t })} onWallMat={(m) => save({ ...base(), wall_mat: m })} />}
 
       {main === 'DATA' && tab === 'RUANGAN' && <RoomsListSection site={site} readOnly={readOnly} onSave={save} />}
 

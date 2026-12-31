@@ -93,8 +93,9 @@ export const SPEC_COMPONENTS: SpecComponent[] = [
   {
     id: 'dinding',
     type: 'DINDING',
-    label: 'Dinding',
+    label: 'Tebal Dinding Jadi',
     fields: [{ key: 'wall_t', label: 'Tebal dinding jadi (cm)', cm: true, dims: ['w'], fallback: DEFAULT_WALL_T }],
+    note: 'Tebal dinding di denah = bahan dinding + plester, acian, dan cat di kedua mukanya. Mengganti bahan dinding tidak mengubah angka ini.',
   },
   {
     id: 'balok_induk',
