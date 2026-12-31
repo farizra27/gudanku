@@ -29,7 +29,7 @@ import { geomOf, meshLines } from './dwg3dGeom';
 import { SHEET_KINDS, SHEET_LABEL, SHEETS, GROUP_LABEL, type SheetGroup, type SheetKind } from './workSheetKinds';
 import { buildingData, ceilingFigs, finishTable, floorPlanFigs, roofFig, stairFigs, wallFigs } from './workSheetArs';
 import { landFigs, rainFigs, shadeFigs, sunFigs } from './workSheetSite';
-import { buyFigs, keyplanFigs } from './workSheetBuy';
+import { buyFigs, keyplanSets } from './workSheetBuy';
 import { isoFigs, lampFigs, panelFigs, pipeFigs, powerFigs, socketFigs, waterFigs } from './workSheetMep';
 import { beamFigs, calcFigs, columnFigs, detailFigs, elementFigs, foundationFigs, rebarFigs, trussFigs } from './workSheetStr';
 import { beside, cm, dimChain, f2, fitScale, GAP, GREY, hexRgb, INK, kop, lev, levelMark, line, pack, PAPER, primOps, tableFigs, text, usable, wrap, type Fig, type Row, type Sheet } from './workSheetKit';
@@ -574,7 +574,7 @@ export async function workDrawingPdf(full: RabSiteModel, name: string, o: WorkDr
     M_ISO: () => fit('Isometri Pipa', (s) => isoFigs(site, s, [{ title: 'Isometri Air Bersih', kinds: ['BERSIH'] }, { title: 'Isometri Air Kotor & Bekas', kinds: ['KOTOR'] }, { title: 'Isometri Air Hujan', kinds: ['HUJAN'] }]), 50),
     M_AIR: () => pack('Hitungan Air & Pipa', waterFigs(site, o.ws, U, th), paper),
     B_DAFTAR: () => pack('Daftar Belanja', buyFigs(site, U, th), paper),
-    B_LETAK: () => keyplanFigs(site, 50, U, th).flatMap((j, i) => fit(j.title, (s) => keyplanFigs(site, s, U, th)[i].figs, 50, fixed)),
+    B_LETAK: () => keyplanSets(site, U, th).flatMap((j) => fit(j.title, j.figs, 50, fixed)),
     T_MATAHARI: () => fit('Matahari Tiap Jendela', (s) => sunFigs(site, o.ws, s, U, th, paper === 'A4'), 50, fixed),
     T_BAYANGAN: () => pack('Bayangan di Halaman', shadeFigs(site, o.ws, U), paper),
     T_LUAS: () => fit('KDB, KLB & KDH', (s) => landFigs(site, o.ws, s, U, th), 50, fixed),

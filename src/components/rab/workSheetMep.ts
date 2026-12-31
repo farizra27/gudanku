@@ -3,14 +3,14 @@ import type { RabElecDevice, RabSiteModel, RabWorkSheet } from '@/types/rab';
 import { cablePrims, type CableKind } from '@/lib/rab/rabCable';
 import { allElec, elecSymbol, gangOf, type PlacedElec } from '@/lib/rab/rabElec';
 import { AC_SIZES, acRows, CABLE_AMP, LAMP_USE, luxRows, panelLoads, powerSum, rodOhm, SOCKET_USE, SOCKET_VA, SPARE } from '@/lib/rab/rabElecCalc';
-import { floorBases } from '@/lib/rab/rabElevation';
+import { floorBases, roomElev } from '@/lib/rab/rabElevation';
 import { floorName, isRooftopFloor } from '@/lib/rab/rabFloors';
 import { furniturePrims, FURNITURE_LABEL } from '@/lib/rab/rabFurniture';
 import type { Pt } from '@/lib/rab/rabGeom';
 import { allLamps, LAMP_META, lampSymbol } from '@/lib/rab/rabLamp';
 import { floorsOf, type Prim } from '@/lib/rab/rabPlan';
-import { netColor, netPrims, pipeNetOf, type NetKind } from '@/lib/rab/rabPipeNet';
-import { INCH_LABEL, PIPE_LABEL, PIPE_COLOR, plumbingPrims, POINT_LABEL } from '@/lib/rab/rabPlumbing';
+import { netColor, netPrims, pipeNetOf, type NetKind, type NetSeg } from '@/lib/rab/rabPipeNet';
+import { INCH_LABEL, PIPE_LABEL, PIPE_COLOR, plumbingPrims, POINT_LABEL, zAt as pipeZ } from '@/lib/rab/rabPlumbing';
 import type { Rgb, SheetOp } from '@/lib/rab/rabSheetPdf';
 import { waterChecks } from '@/lib/rab/rabWaterCalc';
 import { labelAt, nestedIn, spotsOn } from './workSheetArs';
@@ -177,9 +177,9 @@ export function powerFigs(site: RabSiteModel, ws: RabWorkSheet, U: { w: number; 
 // ---------------------------------------------------------------- pipa
 
 const NET_TITLE = { BERSIH: 'Rencana Air Bersih', BUANG: 'Rencana Air Kotor & Hujan' };
-const pipeKeys = (site: RabSiteModel, kinds: NetKind[], f?: number): Key[] => {
+const pipeKeys = (site: RabSiteModel, kinds: NetKind[], f?: number, more: NetSeg[] = []): Key[] => {
   const seen = new Map<string, { k: NetKind; inch: string; m: number }>();
-  for (const s of pipeNetOf(site).segs) if (kinds.includes(s.kind) && (f == null || s.floor === f)) { const q = `${s.kind}|${s.inch}`; const e = seen.get(q) || { k: s.kind, inch: s.inch, m: 0 }; e.m += Math.hypot(s.a[0] - s.b[0], s.a[1] - s.b[1], s.a[2] - s.b[2]); seen.set(q, e); }
+  for (const s of [...pipeNetOf(site).segs, ...more]) if (kinds.includes(s.kind) && (f == null || s.floor === f)) { const q = `${s.kind}|${s.inch}`; const e = seen.get(q) || { k: s.kind, inch: s.inch, m: 0 }; e.m += Math.hypot(s.a[0] - s.b[0], s.a[1] - s.b[1], s.a[2] - s.b[2]); seen.set(q, e); }
   return [...seen.values()].sort((a, b) => a.k.localeCompare(b.k) || Number(a.inch) - Number(b.inch)).map((e) => ({ sym: keyLine(hexRgb(netColor(e.k, e.inch)), Number(e.inch) >= 3 ? 0.7 : 0.45), s: `${PIPE_LABEL[e.k]} ${INCH_LABEL[e.inch] ?? e.inch}`, sub: `${num2(e.m, 1)} m` }));
 };
 const manual = (site: RabSiteModel, kinds: NetKind[], f?: number) => (site.plumbing?.pipes || []).filter((p) => kinds.includes(p.kind) && (f == null || p.floor === f));
@@ -208,6 +208,14 @@ export function pipeFigs(site: RabSiteModel, scale: number, what: 'BERSIH' | 'BU
   });
 }
 
+/** Pipa yang digambar sendiri di denah, sebagai ruas 3D seperti pipa otomatis. */
+const manualSegs = (site: RabSiteModel, kinds: NetKind[], base: Map<number, number>): NetSeg[] => manual(site, kinds).flatMap((p) => {
+  const f = p.floor ?? 1;
+  const pts = (p.pts || []).map((q, i): [number, number, number] => [q[0], q[1], (base.get(f) ?? 0) + pipeZ(p, i) / 100]);
+  if (p.vert && pts[0]) pts.splice(1, pts.length, [pts[0][0], pts[0][1], pts[0][2] + (Number(p.vert.h) || 1) * (p.vert.dir === 'TURUN' ? -1 : 1)]);
+  return pts.slice(1).map((b, i): NetSeg => ({ kind: p.kind as NetKind, inch: String(p.inch ?? ''), floor: f, a: pts[i], b } as NetSeg));
+});
+
 /** Isometri: sumbu X & Y denah miring 30°, sumbu Z tegak. */
 export function isoFigs(site: RabSiteModel, scale: number, set: { title: string; kinds: NetKind[] }[]): Fig[] {
   const net = pipeNetOf(site);
@@ -215,10 +223,10 @@ export function isoFigs(site: RabSiteModel, scale: number, set: { title: string;
   const P = (x: number, y: number, z: number): Pt => [(x - y) * c, (x + y) * s - z];
   const base = floorBases(site);
   return set.flatMap(({ title, kinds }) => {
-    const segs = net.segs.filter((q) => kinds.includes(q.kind));
+    const segs = [...net.segs.filter((q) => kinds.includes(q.kind)), ...manualSegs(site, kinds, base)];
     if (!segs.length) return [];
     const fl = [...new Set(segs.map((q) => q.floor))].filter((f) => !isRooftopFloor(site, f) || segs.some((q) => q.floor === f)).sort((a, b) => a - b);
-    const rooms = fl.flatMap((f) => spotsOn(site, f).map((r) => r.poly.map(([x, y]) => P(x, y, base.get(f) ?? 0))));
+    const rooms = fl.flatMap((f) => spotsOn(site, f).map((r) => r.poly.map(([x, y]) => P(x, y, roomElev(site, r.r, base)))));
     const pts = segs.flatMap((q): Pt[] => [P(...q.a), P(...q.b)]);
     const box = grow(boxOf([...pts, ...rooms.flat()]), 0.3);
     // Ujung jalur diberi nama alat atau titiknya.
@@ -227,11 +235,12 @@ export function isoFigs(site: RabSiteModel, scale: number, set: { title: string;
     for (const p of net.paths) if (kinds.includes(p.kind)) for (const [at, name] of [[p.pts[0], p.from], [p.pts[p.pts.length - 1], p.to]] as const) if (at) { const q = P(...at); const nm = name.replace(/ Ruangan .*$/, ''); if (!near(q)) ends.set(`${nm}|${q[0].toFixed(2)}|${q[1].toFixed(2)}`, { at: q, s: nm }); }
     const fig = worldFig(title, box, scale, (T) => {
       const ops: SheetOp[] = rooms.map((r): SheetOp => ({ t: 'poly', pts: r.map(([x, y]): [number, number] => [T.X(x), T.Y(y)]), w: 0.1, c: [203, 213, 225], closed: true }));
-      for (const f of fl) { const r = spotsOn(site, f)[0]; if (r) { const b = boxOf(spotsOn(site, f).flatMap((q) => q.poly)); const q = P(b.x0, b.y1, base.get(f) ?? 0); ops.push(text(T.X(q[0]) - 1, T.Y(q[1]) + 0.6, 1.7, floorName(site, f), { align: 'R', c: GREY })); } }
+      // Nama lantai menempel di sudut paling kiri lantainya.
+      for (const f of fl) { const q = spotsOn(site, f).flatMap((r) => r.poly.map(([x, y]) => P(x, y, roomElev(site, r.r, base)))).sort((a, b) => a[0] - b[0])[0]; if (q) ops.push(text(T.X(q[0]) - 1, T.Y(q[1]) + 0.6, 1.7, floorName(site, f), { align: 'R', c: GREY })); }
       for (const q of segs) { const [a, b] = [P(...q.a), P(...q.b)]; ops.push(line(T.X(a[0]), T.Y(a[1]), T.X(b[0]), T.Y(b[1]), Number(q.inch) >= 3 ? 0.65 : Number(q.inch) >= 1 ? 0.45 : 0.3, hexRgb(netColor(q.kind, q.inch)))); }
       const used: { x: number; y: number; w: number }[] = [];
       const free = (x: number, y: number, w: number) => { if (used.some((u) => Math.abs(u.y - y) < 2 && x < u.x + u.w && u.x < x + w)) return false; used.push({ x, y, w }); return true; };
-      for (const e of ends.values()) { const [x, y] = [T.X(e.at[0]), T.Y(e.at[1])]; ops.push(circleOp(x, y, 0.6, 0.2, INK, [255, 255, 255])); const w = e.s.length * 0.85; for (const [dx, dy] of [[1, -0.7], [1, 1.8], [-w - 1, -0.7], [-w - 1, 1.8]]) if (free(x + dx, y + dy, w)) { ops.push(text(x + dx, y + dy, 1.5, e.s)); break; } }
+      for (const e of ends.values()) { const [x, y] = [T.X(e.at[0]), T.Y(e.at[1])]; ops.push(circleOp(x, y, 0.6, 0.2, INK, [255, 255, 255])); const w = e.s.length * 0.95; for (const [dx, dy] of [[1, -0.7], [1, 1.8], [-w - 1, -0.7], [-w - 1, 1.8], [1, -2.9], [-w - 1, -2.9], [1, 4], [-w - 1, 4]]) if (free(x + dx, y + dy, w)) { ops.push(text(x + dx, y + dy, 1.5, e.s)); break; } }
       for (const q of [...segs].sort((m, n) => Math.hypot(n.a[0] - n.b[0], n.a[1] - n.b[1], n.a[2] - n.b[2]) - Math.hypot(m.a[0] - m.b[0], m.a[1] - m.b[1], m.a[2] - m.b[2]))) {
         const [a, b] = [P(...q.a), P(...q.b)];
         if (Math.hypot(a[0] - b[0], a[1] - b[1]) * T.k < 8) continue;
@@ -240,7 +249,7 @@ export function isoFigs(site: RabSiteModel, scale: number, set: { title: string;
       }
       return ops;
     }, { l: 14 });
-    return [beside(fig, legendFig(pipeKeys(site, kinds), { w: 62, notes: ['Garis abu-abu = tepi ruangan tiap lantai.', 'Skala berlaku di ketiga arah sumbunya.'] }))];
+    return [beside(fig, legendFig(pipeKeys(site, kinds, undefined, manualSegs(site, kinds, base)), { w: 62, notes: ['Garis abu-abu = tepi lantai tiap ruangan, sesuai peilnya.', 'Skala berlaku di ketiga arah sumbunya.'] }))];
   });
 }
 
