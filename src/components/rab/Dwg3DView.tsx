@@ -41,7 +41,7 @@ import { PIPE_FURN } from '@/lib/rab/rabPipeSnap';
 import type { NetPath } from '@/lib/rab/rabPipeNet';
 import { Pipe3D } from './Pipe3D';
 import { landBare, withLandFrame } from '@/lib/rab/rabPlotFrame';
-import { designTexture, floorStyleOf, floorTileTexture, onTileImage, planeUV, tileUV, RealKit, sunDirection, worldUV, type SunOpts } from './dwg3dReal';
+import { designTexture, floorStyleOf, floorTileTexture, LAMP_GLOW, onTileImage, planeUV, tileUV, RealKit, sunDirection, worldUV, type SunOpts } from './dwg3dReal';
 import { WALL_FINISHES, type WallFinish } from './dwg3dWall';
 import { allElec, gangOf, lampsOfKey, twoWayOf, unitOf, type PlacedElec } from '@/lib/rab/rabElec';
 import type { PlacedLamp } from '@/lib/rab/rabLamp';
@@ -157,6 +157,17 @@ function readSun(): SunOpts {
     return { hour: n(v.hour, 0, 24, d.hour), day: n(v.day, 1, 365, d.day), lat: n(v.lat, -60, 60, d.lat), north: n(v.north, 0, 359, d.north) };
   } catch {
     return d;
+  }
+}
+/** Pendar lampu dalam persen (100 = kekuatan lama), disimpan per perangkat. */
+const LS_GLOW = 'rabku.dwg3d.glow';
+function readGlow(): number {
+  try {
+    const s = localStorage.getItem(LS_GLOW);
+    const v = Number(s);
+    return s !== null && s !== '' && isFinite(v) ? Math.max(0, Math.min(150, v)) : LAMP_GLOW * 100;
+  } catch {
+    return LAMP_GLOW * 100;
   }
 }
 const LS_WALL = 'rabku.dwg3d.wall';
@@ -515,6 +526,7 @@ export function Dwg3DView({
   const [sunRaw, setSun] = useState<SunOpts>(readSun);
   // 27 Des: kompas proyek yang diputar menentukan arah utara matahari; tanpa itu dipakai isian di panel ini.
   const sun = useMemo(() => (site.north ? { ...sunRaw, north: site.north } : sunRaw), [sunRaw, site.north]);
+  const [glow, setGlow] = useState(readGlow);
   const [sunLoc, setSunLoc] = useState(false);
   const [sunOpen, setSunOpen] = useState(!mobile);
   const sunBox = useClickAway(isReal && sunOpen, () => setSunOpen(false), { tap: true });
@@ -1600,6 +1612,7 @@ export function Dwg3DView({
     }
     const kit = real ? c.kit : null;
     kit?.setFx(superMode);
+    kit?.setLampGlow(glow / 100);
     kit?.setFinish(finish);
     if (kit && !kit.photoReady && photoOk === null) {
       setPhotoOk(false);
@@ -2146,6 +2159,19 @@ export function Dwg3DView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sun]);
 
+  // Slider Pendar lampu: hanya nilai cahaya yang berubah, model tidak dibangun ulang.
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_GLOW, String(glow));
+    } catch {
+      /* abaikan */
+    }
+    const c = ctx.current;
+    if (!c?.kit) return;
+    c.kit.setLampGlow(glow / 100);
+    c.dirty = true;
+  }, [glow]);
+
   /** Render Foto: path tracing dari posisi kamera sekarang (mode Realistis). */
   const startShot = async () => {
     const c = ctx.current;
@@ -2518,8 +2544,8 @@ export function Dwg3DView({
             className={`relative grid h-10 w-10 place-items-center rounded-card border bg-white/95 text-slate-700 shadow-md backdrop-blur hover:bg-slate-50 [&_svg]:h-[1.125rem] [&_svg]:w-[1.125rem] ${sunOpen ? 'border-primary ring-2 ring-primary/60' : 'border-slate-200'}`}
             onClick={() => setSunOpen((v) => !v)}
             aria-pressed={sunOpen}
-            aria-label={sunOpen ? 'Tutup panel Matahari' : 'Buka panel Matahari (siang/malam, posisi matahari)'}
-            title={`${sunElev > 0 ? 'Siang' : 'Malam'}: atur siang/malam & posisi matahari`}
+            aria-label={sunOpen ? 'Tutup panel Matahari' : 'Buka panel Matahari (siang/malam, posisi matahari, pendar lampu)'}
+            title={`${sunElev > 0 ? 'Siang' : 'Malam'}: atur siang/malam, posisi matahari & pendar lampu`}
             data-night={sunElev > 0 ? undefined : 'true'}
             data-testid="dwg3d-sun-toggle"
           >
@@ -2576,6 +2602,24 @@ export function Dwg3DView({
               />
               <span className="w-10 text-right font-semibold tabular-nums text-slate-800">{dayLabel(sun.day)}</span>
             </label>
+            {!!model.lamps?.length && (
+              <label className="flex items-center gap-2 border-t border-slate-200 pt-1 text-[0.6875rem] text-slate-600">
+                <span className="shrink-0">Pendar lampu</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={150}
+                  step={5}
+                  value={glow}
+                  onChange={(e) => setGlow(Number(e.target.value))}
+                  className="min-w-0 flex-1 accent-primary"
+                  aria-label="Pendar lampu (persen)"
+                  title="Mengatur silaunya saja. Terang ruangan tidak berubah."
+                  data-testid="dwg3d-lamp-glow"
+                />
+                <span className="w-10 text-right font-semibold tabular-nums text-slate-800">{glow}%</span>
+              </label>
+            )}
             {sunLoc && (
               <>
                 <label className="flex items-center gap-2 text-[0.6875rem] text-slate-600">
