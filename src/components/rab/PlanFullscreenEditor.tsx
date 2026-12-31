@@ -254,6 +254,7 @@ import { useFinishAssets } from '@/lib/rab/rabAssets';
 import { stairCenter, stairGeometry, stairHit, stairPrims, stairsOn } from '@/lib/rab/rabStairs';
 import { pointInPoly, sideFromTo } from '@/lib/rab/rabGeom';
 import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
+import { modalKeys } from './useModalKeys';
 import { getUiZoom, toCssPx } from '@/lib/uiScale';
 import dynamic from 'next/dynamic';
 
@@ -1776,6 +1777,7 @@ export function PlanFullscreenEditor({
       });
     };
     const down = (e: KeyboardEvent) => {
+      if (modalKeys.open) return;
       const v = ARROWS[e.key];
       if (!v) {
         if (!['Shift', 'Control', 'Meta', 'Alt'].includes(e.key)) flush();
