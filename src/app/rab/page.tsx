@@ -330,7 +330,7 @@ function RabHome() {
       {shareFor && <ShareModal projectId={shareFor.project.project_id} projectName={shareFor.project.project_name} rabId={shareFor.header?.id} onClose={() => setShareFor(null)} />}
       {aksi === 'baru' && <NewRabModal onClose={closeModal} presetProjectId={presetProject} />}
       {aksi === 'impor' && <ImportExcelModal onClose={closeModal} />}
-      {aksi === 'pustaka' && <PriceLibraryModal onClose={closeModal} />}
+      {aksi === 'pustaka' && <PriceLibraryModal key={params.get('kata') || ''} initial={params.get('kata') || ''} onClose={closeModal} />}
       {aksi === 'aturan' && <CompanionRulesModal onClose={closeModal} />}
     </div>
   );
