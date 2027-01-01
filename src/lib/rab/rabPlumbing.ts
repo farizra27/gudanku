@@ -93,6 +93,19 @@ export const OUTLET_KINDS: RabPlumbPointKind[] = ['BUANG_HUJAN', 'BUANG_GOT'];
 export const outletLook = (q: Pick<RabPlumbPoint, 'floor' | 'look'>): 1 | 2 => (q.floor > 1 ? 2 : q.look ?? 1);
 /** Tinggi as ujung pipa pembuangan air hujan dari lantainya (m). */
 export const SPOUT_Z = 0.15;
+/** Badan roof drain di dalam dak (m); di bawahnya pipa turun jaringan otomatis. */
+export const DRAIN_STUB = 0.05;
+/** Atur panjang pipa turun satu roof drain (null = otomatis); `mates` = roof drain di rangkaian pipa yang sama, yang mengikutinya. */
+export function setDrop(site: RabSiteModel, id: string, drop: number | null, mates: string[]): RabSiteModel {
+  const pl = site.plumbing;
+  if (!pl) return site;
+  const points = pl.points.map((q) => {
+    if (q.id !== id && !mates.includes(q.id)) return q;
+    const { drop: _old, ...rest } = q;
+    return q.id === id && drop != null ? { ...rest, drop: r3(drop) } : rest;
+  });
+  return { ...site, plumbing: { ...pl, points } };
+}
 /** Tinggi bawaan ujung pipa angin septictank dari lantai / tanah (m). */
 export const VENT_Z = 2;
 /** Titik yang elevasinya bisa diatur. */

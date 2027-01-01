@@ -21,6 +21,7 @@ import { floorName } from '@/lib/rab/rabFloors';
 import { rabUid } from '@/lib/rab/rabStore';
 import { DraftNumber } from './RabUi';
 import { lampField } from './LampCards';
+import { RoofDrainFields } from './RoofDrainFields';
 import { LinkRow } from './UniversalControls';
 
 const lbl = 'flex min-w-0 flex-col gap-1 text-xs font-semibold text-slate-600';
@@ -187,6 +188,7 @@ export function PipeNetCard({ site, sel, pos, paths, path, onPath, more = [], mu
     const slim = segs.every((s) => isSlim(s.inch)) && segs.some((s) => !s.under);
     const walled = slim && runInWall(site, net, run);
     const mv = site.pipe_edits?.moves?.find((m) => m.id === run.mv);
+    const drain = run.net === 'HUJAN' && run.ax === 2 ? site.plumbing?.points.find((q) => q.kind === 'ROOF_DRAIN' && net.drains.has(q.id) && Math.hypot(q.x - run.a[0], q.y - run.a[1]) < 0.04 && run.b[2] > net.drains.get(q.id)!.knee) : undefined;
     const own = run.add ? site.pipe_edits?.moves?.find((m) => m.id === run.add) : undefined;
     // Pipa miring: elevasi yang ditulis adalah ujung rendahnya.
     const [zLow, zHigh] = run.see ? [Math.min(run.see[0][2], run.see[1][2]), Math.max(run.see[0][2], run.see[1][2])] : [run.a[2], run.a[2]];
@@ -230,6 +232,7 @@ export function PipeNetCard({ site, sel, pos, paths, path, onPath, more = [], mu
             </select>
           </label>
         )}
+        {drain && <RoofDrainFields site={site} q={drain} readOnly={readOnly} onSite={onSite} />}
         {run.lock ? (
           <p className="text-xs text-slate-500">Sambungan ini mengikuti alatnya. Geser alatnya untuk memindahkan pipa ini.</p>
         ) : (
@@ -653,6 +656,7 @@ export function PipeAccCard({ site, acc, pos, readOnly, onSite, onSelect, onClos
           </label>
         )}
       </div>
+      {acc.q?.kind === 'ROOF_DRAIN' && <RoofDrainFields site={site} q={acc.q} readOnly={readOnly} onSite={onSite} />}
       {acc.q?.kind === 'PIPA_ANGIN' && (
         <div className="grid grid-cols-2 gap-2">
           <label className={lbl}>

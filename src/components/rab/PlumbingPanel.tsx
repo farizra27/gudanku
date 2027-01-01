@@ -38,6 +38,7 @@ import { FURNITURE_LABEL, furnSize } from '@/lib/rab/rabFurniture';
 import { layoutSite } from '@/lib/rab/rabPlan';
 import { rabUid } from '@/lib/rab/rabStore';
 import { PipeAutoCard } from './PipeSettings';
+import { RoofDrainFields } from './RoofDrainFields';
 import { TankFields } from './TankTools';
 import { PipeSummary } from './PipeSummary';
 import { PointIso, PointPlan } from './PointThumb';
@@ -255,7 +256,7 @@ export function PlumbingSection({
         .filter((q) => q.floor === floor && (ground || floor !== Math.min(...floors) || !BURIED_KINDS.includes(q.kind)))
         .map((q) => (
           <SanPointCard
-                site={site} key={q.id} q={q} active={selPoint === `P|${q.id}`} readOnly={readOnly} onPatch={(p) => set({ ...pl, points: pl.points.map((x) => (x.id === q.id ? { ...x, ...p } : x)) })} onDelete={() => onSave(removePoint(site, q.id))} />
+                site={site} key={q.id} q={q} active={selPoint === `P|${q.id}`} readOnly={readOnly} onSite={onSave} onPatch={(p) => set({ ...pl, points: pl.points.map((x) => (x.id === q.id ? { ...x, ...p } : x)) })} onDelete={() => onSave(removePoint(site, q.id))} />
         ))}
       {pl.pipes
         .filter((q) => q.floor === floor && (!pipeFilter || q.kind === pipeFilter))
@@ -281,7 +282,7 @@ const field = 'h-8 w-full rounded-control border border-slate-200 bg-white px-2 
 const lbl = 'flex min-w-0 flex-col gap-1 text-[11px] font-semibold text-slate-600';
 
 /** Revisi 15 Des: titik sanitasi diedit seperti ruangan (ukuran P × L × kedalaman, putar, posisi, hapus). */
-function SanPointCard({ site, q, active, readOnly, onPatch, onDelete }: { site: RabSiteModel; q: RabPlumbPoint; active?: boolean; readOnly?: boolean; onPatch: (p: Partial<RabPlumbPoint>) => void; onDelete: () => void }) {
+function SanPointCard({ site, q, active, readOnly, onSite, onPatch, onDelete }: { site: RabSiteModel; onSite: (s: RabSiteModel) => void; q: RabPlumbPoint; active?: boolean; readOnly?: boolean; onPatch: (p: Partial<RabPlumbPoint>) => void; onDelete: () => void }) {
   const buried = BURIED_KINDS.includes(q.kind);
   const inch = hasPointInch(q.kind);
   const outlet = OUTLET_KINDS.includes(q.kind);
@@ -331,6 +332,7 @@ function SanPointCard({ site, q, active, readOnly, onPatch, onDelete }: { site: 
           <p className="text-[11px] text-slate-500">{q.kind === 'PIPA_ANGIN' ? 'Tinggi mulut pipa angin. Pipanya tersambung sendiri dari septictank terdekat.' : 'Minus = tertanam di dalam bak bertutup rata tanah. 0 = di atas muka tanah.'}</p>
         </div>
       )}
+      {q.kind === 'ROOF_DRAIN' && <RoofDrainFields site={site} q={q} readOnly={readOnly} onSite={onSite} />}
       {outlet && (
         <div className="flex flex-col gap-1">
           <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label={`Tampilan ${POINT_LABEL[q.kind]}`} data-testid="point-look">

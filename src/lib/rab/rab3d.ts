@@ -1636,7 +1636,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       const cover = q.kind === 'GROUND_TANK' || (!inRoom && f === lowest) ? coverZ(site, (r) => (pos.get(r.id) ? roomPolyOf(r, pos.get(r.id)!) : null), base, f, q.x, q.y) : null;
       const zq = cover != null ? cover : buried && !inRoom ? Math.min(z0, groundAt(site, q.x, q.y, buildingCenter(site, pos))) : floorAt(f, q.x, q.y);
       const outZ = cover == null && !buried && !inRoom && f === lowest ? Math.min(z0, groundAt(site, q.x, q.y, buildingCenter(site, pos))) : zq;
-      for (const p of pointParts(q, outZ, OUTLET_KINDS.includes(q.kind) ? pipeNetOf(site).outs.get(q.id) : null, q.kind === 'SEPTIC' && ventsOf(site, q.id).length > 0)) add({ kind: 'SAN', floor: p.deep && f === lowest ? GROUND : f, color: p.color, ...(p.mat ? { mat: p.mat } : {}), solid: p.solid, ...(q.kind === 'GROUND_TANK' ? { tank: q.id } : { pk: `fix:P|${q.id}` }) });
+      for (const p of pointParts(q, outZ, OUTLET_KINDS.includes(q.kind) ? pipeNetOf(site).outs.get(q.id) : null, q.kind === 'SEPTIC' && ventsOf(site, q.id).length > 0, q.kind === 'ROOF_DRAIN' && pipeNetOf(site).paths.some((p) => p.id.startsWith(`${q.id}>`)))) add({ kind: 'SAN', floor: p.deep && f === lowest ? GROUND : f, color: p.color, ...(p.mat ? { mat: p.mat } : {}), solid: p.solid, ...(q.kind === 'GROUND_TANK' ? { tank: q.id } : { pk: `fix:P|${q.id}` }) });
     }
   }
 
