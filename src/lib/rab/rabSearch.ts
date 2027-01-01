@@ -130,7 +130,7 @@ const FEATURES: SearchHit[] = [
   F('Mode Struktur di 3D', '3D', { do: 'view3d' }, 'rangka cakar ayam sloof kolom balok dak kuda-kuda atap struktur saja'),
   F('Ceiling Clearance kurang untuk pipa', 'Pemipaan', { tab: 'pipe', find: 'Ringkasan pipa' }, 'plafon pipa kotor hujan wc menembus peringatan'),
   F('Mode MEP di 3D', '3D', { do: 'view3d' }, 'instalasi listrik kabel lampu stopkontak pipa transparan tembus pandang x-ray'),
-  F('Lihat aliran listrik dan air di 3D', '3D', { do: 'view3d' }, 'animasi gerak arus kabel pipa mep jeda beban pln hujan'),
+  F('Lihat aliran listrik dan air di 3D', '3D', { do: 'view3d' }, 'animasi gerak arus kabel pipa mep jeda beban pln hujan mcb matikan tuas'),
   F('Hide Furniture & Aksesoris', 'Mode & Layer', { bar: 'bar-mode', el: 'show-NO_FURN' }, 'sembunyikan lampu kran saklar mcb'),
   F('Mode Bersih', 'Mode & Layer', { bar: 'bar-mode', el: 'show-BERSIH' }, 'clean sembunyikan garis as'),
   F('Hanya Tampilkan Ruangan', 'Mode & Layer', { bar: 'bar-mode', el: 'view-room' }, 'sembunyikan tangga'),

@@ -114,11 +114,11 @@ export const D6: Record<string, Prak> = {
     t: [pilih('g', 'Hidden Line', 'Pilih Hidden Line'), pilih('g', 'Realistis', 'Pilih Realistis'), pilih('g', 'Super Realistis', 'Pilih Super Realistis')],
   },
   'aliran-3d': {
-    s: { on: false, j: 'Air bersih', p: false },
-    v: (s) => { const C: Record<string, [string, string][]> = { Listrik: [['M30 130V46H150V80', '#d97706'], ['M150 46H276V120', '#d97706']], 'Air bersih': [['M36 160H84V36H214V96', WATER], ['M84 90H110', WATER]], 'Air kotor': [['M124 118V160H262V172', '#92400e']] }; const n = { Listrik: 'Meteran ke panel, lalu ke lampu dan stopkontak', 'Air bersih': 'Sumur ke kran dan WC', 'Air kotor': 'WC ke septictank' }[String(s.j)]; return <g><R x={60} y={26} w={210} h={120} f="#f8fafc" />{Object.entries(C).map(([k, l]) => l.map(([d, c]) => <L key={d} d={d} c={k === s.j ? c : '#d4d4d8'} w={k === s.j ? 4 : 2} />))}{!!s.on && C[s.j].map(([d]) => <path key={d} d={d} fill="none" stroke="#fde047" strokeWidth={2.6} strokeDasharray="8 14">{!s.p && <animate attributeName="stroke-dashoffset" from="22" to="0" dur="0.8s" repeatCount="indefinite" />}</path>)}<T x={164} y={188} s={n} b size={7.5} /></g>; },
-    c: [tog('on', 'Lihat aliran'), pick('j', 'Jaringan', ['Listrik', 'Air bersih', 'Air kotor']), tog('p', 'Jeda')],
+    s: { on: false, j: 'Air bersih', p: false, m: true },
+    v: (s) => { const C: Record<string, [string, string][]> = { Listrik: [['M30 130V46H150V80', '#d97706'], ['M150 46H276V120', '#d97706']], 'Air bersih': [['M36 160H84V36H214V96', WATER], ['M84 90H110', WATER]], 'Air kotor': [['M124 118V160H262V172', '#92400e']] }; const n = { Listrik: 'Meteran ke panel, lalu ke lampu dan stopkontak', 'Air bersih': 'Sumur ke kran dan WC', 'Air kotor': 'WC ke septictank' }[String(s.j)]; return <g><R x={60} y={26} w={210} h={120} f="#f8fafc" />{Object.entries(C).map(([k, l]) => l.map(([d, c]) => <L key={d} d={d} c={k === s.j && !(k === 'Listrik' && !s.m && d.startsWith('M150')) ? c : '#d4d4d8'} w={k === s.j ? 4 : 2} />))}{!!s.on && C[s.j].filter(([d]) => s.m || !d.startsWith('M150')).map(([d]) => <path key={d} d={d} fill="none" stroke="#fde047" strokeWidth={2.6} strokeDasharray="8 14">{!s.p && <animate attributeName="stroke-dashoffset" from="22" to="0" dur="0.8s" repeatCount="indefinite" />}</path>)}<T x={164} y={188} s={n} b size={7.5} /></g>; },
+    c: [tog('on', 'Lihat aliran'), pick('j', 'Jaringan', ['Listrik', 'Air bersih', 'Air kotor']), tog('m', 'MCB stopkontak'), tog('p', 'Jeda')],
     fig: [['Listrik', { j: 'Listrik', on: true, p: true }], ['Air bersih', { on: true, p: true }], ['Air kotor', { j: 'Air kotor', on: true, p: true }]],
-    t: [nyala('on', 'Nyalakan Lihat aliran'), pilih('j', 'Air kotor', 'Pilih jaringan Air kotor'), nyala('p', 'Tekan Jeda untuk menghentikan garisnya')],
+    t: [nyala('on', 'Nyalakan Lihat aliran'), pilih('j', 'Listrik', 'Pilih jaringan Listrik'), nyala('m', 'Matikan MCB stopkontak. Garis ke stopkontak berhenti', false), nyala('p', 'Tekan Jeda untuk menghentikan garisnya')],
   },
   matahari: {
     s: { j: 9, p: 40 },

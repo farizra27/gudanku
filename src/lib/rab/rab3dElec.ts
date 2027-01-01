@@ -66,7 +66,7 @@ export function elecItems(site: RabSiteModel, p: PlacedElec, open = false, selec
     // Tutup dengan jendela gelap di depan barisan MCB.
     add(slab(p, -w - 0.006, w + 0.006, -h - 0.006, h + 0.006, t - 0.012, t), '#fafaf9');
     add(slab(p, -w + 0.025, w - 0.025, -0.045, 0.045, t, t + 0.003), '#57534e');
-    mcbs.forEach((m, i) => add(slab(p, mcbX(i, n) - 0.006, mcbX(i, n) + 0.006, -0.01, 0.014, t + 0.003, t + 0.006), AMP_COLOR[MCB_META[m.role].amp]));
+    mcbs.forEach((m, i) => add(slab(p, mcbX(i, n) - 0.006, mcbX(i, n) + 0.006, -0.01, 0.014, t + 0.003, t + 0.006), AMP_COLOR[MCB_META[m.role].amp], { mcb: m.id, lever: 0.012 }));
     return out;
   }
   // Kotak terbuka: punggung + 4 dinding, rel, MCB, terminal netral (biru) & arde (hijau).
@@ -89,7 +89,7 @@ export function elecItems(site: RabSiteModel, p: PlacedElec, open = false, selec
     const e = { mcb: m.id };
     add(slab(p, x - 0.0085, x + 0.0085, -0.042, 0.042, 0.012, 0.05), body, e);
     add(slab(p, x - 0.0085, x + 0.0085, -0.0225, 0.0225, 0.05, 0.058), body, e);
-    add(slab(p, x - 0.0045, x + 0.0045, 0.0, 0.013, 0.058, 0.069), AMP_COLOR[MCB_META[m.role].amp], e);
+    add(slab(p, x - 0.0045, x + 0.0045, 0.0, 0.013, 0.058, 0.069), AMP_COLOR[MCB_META[m.role].amp], { ...e, lever: 0.015 });
     add(slab(p, x - 0.0065, x + 0.0065, -0.017, -0.006, 0.058, 0.0586), AMP_COLOR[MCB_META[m.role].amp], e);
     for (const s of [-1, 1]) add({ type: 'tube', a: at(p, x, s * 0.033, 0.05), b: at(p, x, s * 0.033, 0.052), r: 0.0035 }, '#71717a', e);
   });
@@ -107,6 +107,12 @@ export function panelWires(p: PlacedElec, mcbs: RabMcb[], color: (m: RabMcb) => 
     const pts: P3[] = [at(p, x, p.h / 2 + 0.09, 0.02), at(p, x, p.h / 2 - 0.02, 0.02), at(p, x, 0.058, 0.038), at(p, x, 0.036, 0.046)];
     return pts.slice(1).map((b, k): Item3 => ({ kind: 'CABLE', floor: p.floor, elec: p.d.id, mcb: m.id, solid: { type: 'tube', a: pts[k], b, r: 0.0028 }, color: c }));
   });
+}
+
+/** Jalur arus di dalam Rumah MCB terbuka: dari kabel di atas kotak, lewat muka MCB ke-i, sampai sisir penghubung. */
+export function mcbLead(p: PlacedElec, i: number, n: number): P3[] {
+  const x = mcbX(i, n);
+  return [at(p, x, p.h / 2, 0.006), at(p, x, p.h / 2 - 0.02, 0.022), at(p, x, 0.058, 0.041), at(p, x, 0.042, 0.053), at(p, x + 0.0068, 0.024, 0.0605), at(p, x + 0.0068, -0.024, 0.0605), at(p, x, -0.042, 0.053), at(p, x, -0.048, 0.039)];
 }
 
 export const cableItems = (cs: Cable[], floor?: number): Item3[] =>

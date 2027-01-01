@@ -44,7 +44,7 @@ import { Pipe3D } from './Pipe3D';
 import { landBare, withLandFrame } from '@/lib/rab/rabPlotFrame';
 import { designTexture, floorStyleOf, floorTileTexture, LAMP_GLOW, onTileImage, planeUV, tileUV, RealKit, sunDirection, worldUV, type SunOpts } from './dwg3dReal';
 import { WALL_FINISHES, type WallFinish } from './dwg3dWall';
-import { allElec, gangOf, lampsOfKey, twoWayOf, unitOf, type PlacedElec } from '@/lib/rab/rabElec';
+import { allElec, gangOf, lampsOfKey, MCB_META, mcbLoads, mcbTitle, panelMcbs, twoWayOf, unitOf, type PlacedElec } from '@/lib/rab/rabElec';
 import type { PlacedLamp } from '@/lib/rab/rabLamp';
 import { SwitchPopup3D, type SwitchPopupHandle } from './SwitchPopup3D';
 import { FURN_MODEL, SuperKit } from './dwg3dSuper';
@@ -57,6 +57,10 @@ import { makeSeams, makeUnionEdges } from './dwg3dEdges';
 import { FLOW_PICKS, flowsOf, traceFlow, type FlowKind, type FlowPick } from '@/lib/rab/rabFlow';
 import { FlowLayer } from './dwg3dFlow';
 import { FlowPanel } from './FlowPanel';
+import { floorName } from '@/lib/rab/rabFloors';
+import { McbPopup3D } from './McbPopup3D';
+import { mcbLive } from '@/lib/rab/rabMcbLive';
+import { AMP_COLOR } from '@/lib/rab/rab3dElec';
 import { modalKeys } from './useModalKeys';
 import { groundZ, walkKind, walkWorldOf } from './dwg3dWalk';
 import { WALK_EYE, type Foot, type WalkWorld } from '@/lib/rab/rabWalk';
@@ -615,8 +619,8 @@ export function Dwg3DView({
     const meterLamps = (m: PlacedElec) => [...new Set(lamps.map((l) => l.key))].filter((k) => alone || unit.get(k.split('|')[0]) === unitOf(m.room));
     return new Map(
       all
-        .filter((p) => p.d.kind === 'SAKLAR' || p.d.kind === 'METER')
-        .map((p) => [p.d.id, { p, btn: p.d.kind === 'METER' ? [meterLamps(p)] : Array.from({ length: gangOf(p.d) }, (_, i) => [...new Set((p.d.btn?.[i] || []).flatMap((k) => lampsOfKey(lamps, k).map((l) => l.key)))]) }] as const),
+        .filter((p) => p.d.kind === 'SAKLAR' || p.d.kind === 'METER' || p.d.kind === 'PANEL')
+        .map((p) => [p.d.id, { p, btn: p.d.kind === 'PANEL' ? [] : p.d.kind === 'METER' ? [meterLamps(p)] : Array.from({ length: gangOf(p.d) }, (_, i) => [...new Set((p.d.btn?.[i] || []).flatMap((k) => lampsOfKey(lamps, k).map((l) => l.key)))]) }] as const),
     );
   }, [site, model]);
   const day = sunElev > 0;
@@ -632,9 +636,30 @@ export function Dwg3DView({
       if (!nx.delete(id)) nx.add(id);
       return nx;
     });
+  /** MCB yang dimatikan di 3D (id MCB); tidak disimpan. */
+  const [mcbOff, setMcbOff] = useState<ReadonlySet<string>>(new Set());
+  const toggleMcb = (id: string) =>
+    setMcbOff((cur) => {
+      const nx = new Set(cur);
+      if (!nx.delete(id)) nx.add(id);
+      return nx;
+    });
+  const power = useMemo(() => mcbLive(model.flow?.cableSite ?? site, mcbOff, mainOff), [model, site, mcbOff, mainOff]);
   const [swPop, setSwPop] = useState<string | null>(null);
   const swCur = swPop ? switches.get(swPop) : undefined;
   const swMain = swCur?.p.d.kind === 'METER';
+  /** Isi Rumah MCB yang sedang dibuka. */
+  const mcbRows = useMemo(() => {
+    const p = swCur?.p;
+    if (p?.d.kind !== 'PANEL') return [];
+    const loads = mcbLoads(site, p);
+    return panelMcbs(site, p.d, p.floor).map((m) => {
+      const n = (loads.get(m.id) || []).length;
+      const what = m.role === 'SUMBER' ? 'semua MCB di kotak ini' : m.role === 'LANTAI' ? `semua listrik ${floorName(site, m.floor ?? 2)}` : n ? `${n} ${m.role === 'LAMPU' ? 'saklar' : 'stopkontak'}` : 'belum ada alat';
+      return { id: m.id, title: mcbTitle(site, m), amp: MCB_META[m.role].amp, color: AMP_COLOR[MCB_META[m.role].amp], on: !mcbOff.has(m.id), live: !power.mcbs.has(m.id), what };
+    });
+  }, [swCur, site, mcbOff, power]);
+  const mcbCut = mcbRows.length && mcbRows.every((m) => !m.live) && mcbRows[0].on ? 'Listrik belum sampai ke kotak ini karena sumbernya dimatikan.' : null;
   /** Lampu yang mati: bawaan siang/malam, dibalik bila tombol yang ditekan ganjil (dua saklar satu lampu = saklar tukar). */
   const lampOff = useMemo(() => {
     const off = new Set<string>(day ? (model.lamps || []).map((l) => l.key) : []);
@@ -643,8 +668,9 @@ export function Dwg3DView({
         if (swFlip.has(`${id}#${i}`)) for (const k of keys) if (!off.delete(k)) off.add(k);
       });
     for (const id of mainOff) for (const k of switches.get(id)?.btn[0] ?? []) off.add(k);
+    for (const k of power.lamps) off.add(k);
     return off;
-  }, [switches, swFlip, mainOff, day, model]);
+  }, [switches, swFlip, mainOff, power, day, model]);
 
   // Objek three.js yang hidup selama komponen terpasang.
   const hotKey = hotOps?.join() ?? '';
@@ -673,6 +699,9 @@ export function Dwg3DView({
     shell?: { wall: THREE.Material; glass: THREE.Material; line: THREE.Material } | null;
     /** Muka lampu yang dimatikan (mode non-Realistis). */
     lampDark: THREE.MeshBasicMaterial;
+    /** Kabel & alat yang listriknya mati: muka & garisnya abu-abu. */
+    cutFace: THREE.MeshBasicMaterial;
+    cutLine: THREE.LineBasicMaterial;
     /** Garis kuning saklar yang lampunya mati; tidak ikut Render Foto. */
     swRing: THREE.Group | null;
     /** Garis berjalan Lihat aliran. */
@@ -683,9 +712,10 @@ export function Dwg3DView({
   } | null>(null);
   // Nilai terbaru untuk loop animasi (tanpa memasang ulang loop).
   const step = stepPart(site, stepPop?.key);
-  const flows = useMemo(() => (flow && model.flow ? flowsOf(model.flow) : []), [flow, model]);
-  const flowHas = useMemo(() => new Set<FlowKind>(flows.map((g) => g.kind)), [flows]);
-  const flowTrace = useMemo(() => (flow && flowKey && model.flow ? traceFlow(model.flow, flowKey) : null), [flow, flowKey, model]);
+  const flows = useMemo(() => (flow && model.flow ? flowsOf(model.flow, power.still) : []), [flow, model, power]);
+  /** Jenis aliran yang ada di denah, juga yang sedang dimatikan. */
+  const flowHas = useMemo(() => new Set<FlowKind>((flow && model.flow ? flowsOf(model.flow) : []).map((g) => g.kind)), [flow, model]);
+  const flowTrace = useMemo(() => (flow && flowKey && model.flow ? traceFlow(model.flow, flowKey, power.still) : null), [flow, flowKey, model, power]);
   /** Klik saat Lihat aliran: sorot jalur benda itu; klik tempat kosong = semua bergerak lagi. */
   const pickFlow = (key: string | null) => {
     const ok = !!key && !!model.flow && !!traceFlow(model.flow, key);
@@ -832,7 +862,7 @@ export function Dwg3DView({
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 2000);
     camera.rotation.order = 'YXZ';
-    const c = { renderer, scene, camera, yaw: 0, pitch: -0.5, keys: new Set<string>(), built: null as Built | null, grid: null as THREE.GridHelper | null, dirty: true, kit: null as RealKit | null, lawn: null as GrassLayer | null, photo: null as PhotoRender | null, stickMove: [0, 0] as [number, number], stickLook: [0, 0] as [number, number], sup: null as SuperKit | null, lampDark: new THREE.MeshBasicMaterial({ color: 0x64748b, side: THREE.DoubleSide, userData: { kit: true } }), swRing: null as THREE.Group | null, flow: null as FlowLayer | null, flowRun: true, walk: null as { world: WalkWorld; foot: Foot } | null };
+    const c = { renderer, scene, camera, yaw: 0, pitch: -0.5, keys: new Set<string>(), built: null as Built | null, grid: null as THREE.GridHelper | null, dirty: true, kit: null as RealKit | null, lawn: null as GrassLayer | null, photo: null as PhotoRender | null, stickMove: [0, 0] as [number, number], stickLook: [0, 0] as [number, number], sup: null as SuperKit | null, lampDark: new THREE.MeshBasicMaterial({ color: 0x64748b, side: THREE.DoubleSide, userData: { kit: true } }), cutFace: new THREE.MeshBasicMaterial({ color: 0xa8adb5, side: THREE.DoubleSide, userData: { kit: true } }), cutLine: new THREE.LineBasicMaterial({ color: 0x8b919b, userData: { kit: true } }), swRing: null as THREE.Group | null, flow: null as FlowLayer | null, flowRun: true, walk: null as { world: WalkWorld; foot: Foot } | null };
     ctx.current = c;
     if (liveCamOut.current)
       liveCamOut.current.current = {
@@ -1400,10 +1430,33 @@ export function Dwg3DView({
       }
       return best;
     }
+    /** Rumah MCB / meteran di titik ini saat Lihat aliran. Dari jauh kotaknya kecil, jadi beberapa piksel di sekitarnya ikut. */
+    function boxAt(x: number, y: number, touch: boolean): string | null {
+      const op = hitAt(x, y)?.op;
+      const is = (id: string) => /^(PANEL|METER)$/.test(live.current.switches.get(id)?.p.d.kind ?? '');
+      if (op?.startsWith('elec:') && is(op.slice(5))) return op.slice(5);
+      if (op && !op.startsWith('cab:')) return null;
+      const r = el.getBoundingClientRect();
+      let best: string | null = null;
+      let bd = touch ? 24 : 9;
+      const v = new THREE.Vector3();
+      for (const [id, s] of live.current.switches) {
+        if (!is(id)) continue;
+        v.set(s.p.x, s.p.z, s.p.y).project(camera);
+        if (v.z > 1) continue;
+        const d = Math.hypot(r.left + ((v.x + 1) / 2) * r.width - x, r.top + ((1 - v.y) / 2) * r.height - y);
+        if (d < bd) [bd, best] = [d, id];
+      }
+      return best;
+    }
     /** Ketuk saklar → tombol-tombolnya muncul melayang. Ketuk tempat lain → tombol saklar ditutup. */
     function tapSwitch(x: number, y: number, touch: boolean): boolean {
       if (live.current.flow) {
-        live.current.pickFlow(hitAt(x, y, touch)?.op ?? null);
+        // Rumah MCB & meteran membuka tuasnya; benda lain disorot jalurnya.
+        const box = boxAt(x, y, touch);
+        live.current.setSwPop(box);
+        live.current.pickFlow(box ? null : hitAt(x, y, touch)?.op ?? null);
+        c.dirty = true;
         return true;
       }
       // Kran & ball valve: tuasnya berputar buka / tutup; klik mouse sekaligus memilihnya.
@@ -1493,12 +1546,13 @@ export function Dwg3DView({
           return;
         }
         if (live.current.flow) {
-          const on = !!hitAt(x, y)?.op;
+          const bx = boxAt(x, y, false);
+          const on = !!bx || !!hitAt(x, y)?.op;
           tip.style.display = on ? 'block' : 'none';
           el.style.cursor = on ? 'pointer' : 'default';
           if (!on) return;
           const r = box!.getBoundingClientRect();
-          tip.textContent = 'Klik untuk melihat jalurnya saja';
+          tip.textContent = bx ? `Klik untuk mematikan atau menyalakan ${live.current.switches.get(bx)?.p.d.kind === 'METER' ? 'listrik rumah' : 'MCB'}` : 'Klik untuk melihat jalurnya saja';
           tip.style.left = `${x - r.left + 14}px`;
           tip.style.top = `${y - r.top + 14}px`;
           return;
@@ -1797,6 +1851,8 @@ export function Dwg3DView({
       c.sup?.dispose();
       c.lawn?.dispose();
       c.lampDark.dispose();
+      c.cutFace.dispose();
+      c.cutLine.dispose();
       c.flow?.dispose();
       c.grid?.geometry.dispose();
       renderer.dispose();
@@ -2352,11 +2408,21 @@ export function Dwg3DView({
         p.mesh.material = lampOff.has(p.it.lamp) ? c.lampDark : (p.mesh.userData.mat0 as THREE.Material);
       }
     }
-    // Tuas MCB meteran turun saat listrik dimatikan.
-    for (const p of c.built.parts) if (p.it.lever) for (const o of [p.mesh, p.edges]) o.position.y = mainOff.has(p.it.elec!) ? -p.it.lever : 0;
+    // Tuas MCB & meteran turun saat dimatikan.
+    for (const p of c.built.parts) if (p.it.lever) for (const o of [p.mesh, p.edges]) o.position.y = (p.it.mcb ? mcbOff.has(p.it.mcb) : mainOff.has(p.it.elec!)) ? -p.it.lever : 0;
+    // Kabel yang listriknya mati menjadi abu-abu; di Mode MEP alat & lampunya juga.
+    for (const { it, mesh, edges } of c.built.parts) {
+      const wire = it.kind === 'CABLE';
+      if (!wire && it.mep !== 'KABEL_LAMPU' && it.mep !== 'KABEL_STOP' && it.mep !== 'LAMPU') continue;
+      const cut = wire ? power.dead.has(it.cable ?? it.mcb ?? '') : it.lamp ? power.lamps.has(it.lamp) : power.devs.has(it.elec ?? '');
+      mesh.userData.own ??= [mesh.material, edges.material];
+      const [face, line] = mesh.userData.own as [THREE.Material, THREE.Material];
+      mesh.material = cut ? c.cutFace : face;
+      edges.material = cut ? c.cutLine : line;
+    }
     c.dirty = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lampOff, mainOff, model, render, floor, level, selectedRoomId, selectedOpKey, hotKey, stairId, roofMode, photoOk, paintMode, superOk, finish]);
+  }, [lampOff, mainOff, mcbOff, power, model, render, floor, level, selectedRoomId, selectedOpKey, hotKey, stairId, roofMode, photoOk, paintMode, superOk, finish]);
   // 1 Jan: garis kuning tipis di sekeliling saklar yang semua lampunya mati. Saklar tanpa lampu tidak diberi garis.
   useEffect(() => {
     const c = ctx.current;
@@ -2543,7 +2609,25 @@ export function Dwg3DView({
         <span className="block h-full w-full rounded-full border-[3px] border-primary bg-primary/15" style={{ animation: `dwg3d-hold ${HOLD_MS}ms ease-in both` }} />
         <style>{'@keyframes dwg3d-hold{from{transform:scale(.25);opacity:0}30%{opacity:.35}to{transform:scale(1);opacity:1}}'}</style>
       </div>
-      {swCur && !shot && (
+      {swCur && !shot && swCur.p.d.kind === 'PANEL' && (
+        <McbPopup3D
+          ref={swRef}
+          title={`Rumah MCB ${floorName(site, swCur.p.floor)} · ${swCur.p.room.name}`}
+          rows={mcbRows}
+          cut={mcbCut}
+          onToggle={toggleMcb}
+          onEdit={
+            locked || !onPickOpening || flow
+              ? undefined
+              : () => {
+                  setSwPop(null);
+                  onPickOpening(`elec:${swPop}`, swCur.p.floor);
+                }
+          }
+          onClose={() => setSwPop(null)}
+        />
+      )}
+      {swCur && !shot && swCur.p.d.kind !== 'PANEL' && (
         <SwitchPopup3D
           ref={swRef}
           title={swMain ? 'Meteran Listrik' : `Saklar · ${swCur.p.room.name}`}
@@ -2559,7 +2643,7 @@ export function Dwg3DView({
             })
           }
           onEdit={
-            locked || !onPickOpening
+            locked || !onPickOpening || flow
               ? undefined
               : () => {
                   setSwPop(null);
@@ -2620,7 +2704,7 @@ export function Dwg3DView({
             />
             <span className="w-9 text-right tabular-nums">{clear}%</span>
           </label>
-          {flow && flows.length > 0 && (
+          {flow && flowHas.size > 0 && (
             <FlowPanel
               site={site}
               has={flowHas}
@@ -2640,9 +2724,15 @@ export function Dwg3DView({
               onSite={locked ? undefined : onSite}
               numbers={!first}
               mobile={mobile}
+              off={power.mcbs}
+              offN={mcbOff.size + mainOff.size}
+              onAllOn={() => {
+                setMcbOff(new Set());
+                setMainOff(new Set());
+              }}
             />
           )}
-          {!(flow && flows.length > 0) && <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap justify-center gap-x-3 gap-y-1 rounded-card bg-white/90 px-3 py-1.5 text-xs font-semibold text-slate-700 shadow max-[429px]:bottom-[9.5rem]" data-testid="dwg3d-mep-legend">
+          {!(flow && flowHas.size > 0) && <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap justify-center gap-x-3 gap-y-1 rounded-card bg-white/90 px-3 py-1.5 text-xs font-semibold text-slate-700 shadow max-[429px]:bottom-[9.5rem]" data-testid="dwg3d-mep-legend">
             {model.items.some((it) => it.mep && it.mep !== 'SHELL') ? null : 'Belum ada kelistrikan atau pemipaan di denah ini.'}
             {(Object.keys(MEP_KIND) as MepKind[])
               .filter((k) => model.items.some((it) => it.mep === k))
