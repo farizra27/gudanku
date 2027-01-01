@@ -110,7 +110,7 @@ export class Daylight {
   ) {}
 
   /** Hitung ulang bila dinding, lantai, atap, atau bukaan berubah. */
-  setParts(parts: { it: Item3; mesh: THREE.Mesh }[], door: 'AUTO' | 'OPEN' | 'CLOSED') {
+  setParts(parts: { it: Item3; mesh: THREE.Mesh }[], door: 'AUTO' | 'OPEN' | 'CLOSED', strict: boolean) {
     if (this.dead) return;
     const solid = soup(parts.filter(({ it }) => SOLID.includes(it.kind) && !it.low && it.floor > -90));
     const doors = soup(parts.filter(({ it }) => it.kind === 'LEAF' && !!it.op && door !== 'OPEN'));
@@ -122,12 +122,12 @@ export class Daylight {
       mesh.geometry.computeBoundingBox();
       floorY = Math.max(floorY, mesh.geometry.boundingBox!.max.y);
     }
-    const key = `${mark(doors, mark(solid))}|${solid.length}|${door}`;
+    const key = `${mark(doors, mark(solid))}|${solid.length}|${door}|${strict}`;
     if (key === this.key) return;
     this.key = key;
     window.clearTimeout(this.timer);
     // Saat titik ruangan sedang diseret, tunggu sampai berhenti.
-    this.timer = window.setTimeout(() => this.start({ id: ++this.seq, solid, doors, pass: door === 'CLOSED' ? 0.04 : 0.4, cell: 0.28, floorY, rays: this.mobile ? 40 : 64 }), this.ready ? 500 : 0);
+    this.timer = window.setTimeout(() => this.start({ id: ++this.seq, solid, doors, pass: door === 'CLOSED' ? 0.04 : 0.4, cell: 0.28, floorY, strict, rays: this.mobile ? 40 : 64 }), this.ready ? 500 : 0);
   }
 
   private start(job: DayJob) {

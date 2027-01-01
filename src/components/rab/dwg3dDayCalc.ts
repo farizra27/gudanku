@@ -17,6 +17,8 @@ export interface DayJob {
   cell: number;
   /** Muka tertinggi pelat lantai terbawah: di bawah pelat itu hanya tanah. */
   floorY: number;
+  /** Super Realistis: cahaya halaman tidak terbaca menembus dinding tipis. Realistis memakai hitungan ringan sebelum PR 315. */
+  strict: boolean;
   rays: number;
 }
 export interface DayGrid {
@@ -171,10 +173,18 @@ export function dayGrid(job: DayJob): DayGrid | null {
       if (hit) {
         hits++;
         if (hit.face && hit.face.normal.dot(d) > 0) back++;
-        p.copy(hit.point).addScaledVector(d, -Math.min(h, hit.distance));
-        let s = landing(hit.point, hit.face?.normal, d, p);
-        // Kena sisi belakang bidang = titik ini menempel di dalam badan dinding; bukan cahaya halaman.
-        if (s === OUT && hit.face && hit.face.normal.dot(d) > 0) s = DARK;
+        let s = OUT;
+        if (job.strict) {
+          p.copy(hit.point).addScaledVector(d, -Math.min(h, hit.distance));
+          s = landing(hit.point, hit.face?.normal, d, p);
+          // Kena sisi belakang bidang = titik ini menempel di dalam badan dinding; bukan cahaya halaman.
+          if (s === OUT && hit.face && hit.face.normal.dot(d) > 0) s = DARK;
+        } else {
+          p.copy(hit.point).addScaledVector(d, -h);
+          const [i, j, k] = [Math.round((p.x - min[0]) / step[0]), Math.round((p.y - min[1]) / step[1]), Math.round((p.z - min[2]) / step[2])];
+          const cell = i < 0 || j < 0 || k < 0 || i >= nx || j >= ny || k >= nz ? -1 : at(i, j, k);
+          if (cell >= 0 && covered[cell]) s = slot[cell];
+        }
         if (s !== OUT) {
           if (t === 1 && s !== DARK) land[n * R + r] = s;
           L = 0;

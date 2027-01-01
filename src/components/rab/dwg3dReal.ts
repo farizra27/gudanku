@@ -932,6 +932,11 @@ export class RealKit {
   private finish: WallFinish = 'HALUS';
   private walls = new Map<WallFinish, WallTex>();
 
+  /** Penghalang cahaya lampu & ruangan hampir gelap (PR 315) hanya di Super Realistis; Realistis tetap ringan. */
+  get full() {
+    return !!this.fx;
+  }
+
   /** Nyalakan/matikan efek Super Realistis; material dibuat ulang karena shadernya berbeda. */
   setFx(on: boolean) {
     if (on === !!this.fx) return;
@@ -1397,7 +1402,7 @@ export class RealKit {
     };
     const src = (g: G): LampSrc => {
       // Titik tengah gabungan bisa jatuh di dalam dinding (ruangan berbentuk L); dipakai lampu terdekat dengannya.
-      const at = g.n > 1 && !g.mixed ? g.own.reduce((a, b) => (b.at.distanceTo(g.at) < a.at.distanceTo(g.at) ? b : a)).at.clone() : g.at;
+      const at = g.n > 1 && !g.mixed && this.full ? g.own.reduce((a, b) => (b.at.distanceTo(g.at) < a.at.distanceTo(g.at) ? b : a)).at.clone() : g.at;
       // Lampu yang berdekatan berbagi terang supaya ruangan berlampu banyak tidak silau.
       const near = own.filter((o) => Math.hypot(o.at.x - at.x, o.at.z - at.z) < 3 && Math.abs(o.at.y - at.y) < 1.5).length;
       return {
@@ -1411,7 +1416,8 @@ export class RealKit {
         mixed: g.mixed,
       };
     };
-    const rooms = merge(all, false);
+    // Realistis: lampu digabung sekali untuk seluruh rumah, tanpa penghalang.
+    const rooms = merge(all, !this.full);
     this.lampNear = rooms.map(src);
     this.lampFar = rooms.length > this.lampMax ? merge(rooms, true).map(src) : this.lampNear;
     this.lampSet = [];
@@ -1668,7 +1674,7 @@ export class RealKit {
   /** Gambar satu frame: lewat efek (ambient occlusion + bloom) di desktop; langsung di HP (lebih ringan). */
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, doors: ReadonlyMap<string, number> = new Map()) {
     this.pickLamps(camera.position);
-    this.shade.before(this.lampSet.map((s, i) => (s.mixed ? null : { at: s.at, drop: s.at.y - this.lamps.children[i].position.y })), doors);
+    this.shade.before(this.lampSet.map((s, i) => (s.mixed || !this.full ? null : { at: s.at, drop: s.at.y - this.lamps.children[i].position.y })), doors);
     scene.updateMatrixWorld();
     const mark = this.shadowMark(scene);
     if (mark !== this.shadowKey) {
@@ -1681,7 +1687,7 @@ export class RealKit {
     const { hemi } = this;
     const flat = k * (1 - this.day.on);
     // Dari luar rumah batas gelapnya dinaikkan: celah sambungan dinding tidak tampak sebagai garis hitam.
-    this.day.low = 0.2 - 0.188 * this.indoor;
+    this.day.low = this.full ? 0.2 - 0.188 * this.indoor : 0.09;
     const [env, power] = [scene.environmentIntensity, hemi.intensity];
     const [sky, soil] = [hemi.color.clone(), hemi.groundColor.clone()];
     scene.environmentIntensity = env * (1 - 0.6 * flat);
