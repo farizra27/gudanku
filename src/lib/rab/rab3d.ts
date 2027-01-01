@@ -10,7 +10,7 @@ import { roomTile, tileColor, tileFrame } from './rabFloorTile';
 import { hasWallTiles, wallTileItems } from './rabWallTile';
 import { clipPiece, wallShapeOf, wallSideH, type LineShape } from './rabWallShape';
 import { beamHosts, formedWallBeams, wallBeamDims, wallBeamSpans } from './rabWallBeam';
-import type { RabFurniture, RabOpeningType, RabPlumbPipe, RabRoom, RabSiteModel, RabTileKind, RabTileSurface, RoofTileProfile } from '@/types/rab';
+import type { RabFurniture, RabMcb, RabOpeningType, RabPlumbPipe, RabRoom, RabSiteModel, RabTileKind, RabTileSurface, RoofTileProfile } from '@/types/rab';
 import { drawWallT, floorKey, layoutSite, placeOpenings, roomEdges, roomPolyOf, type PlacedOpening, type Rect } from './rabPlan';
 import { distToSeg, lineKey, linePoint, pointInPoly, polyArea, relToWorld, sideFromTo, type LineO, type Pt } from './rabGeom';
 import { OPEN_BEAM, headRuns, openHeadOf } from './rabOpenHead';
@@ -73,9 +73,9 @@ import { handleH } from './rabHandle';
 import { grooveMesh, type V3 as GV3 } from './rabGroove';
 import { decorItems, decorsOf } from './rabWallDecor';
 import { fenceElev, gateElev } from './rabFence';
-import { allElec, type PlacedElec } from './rabElec';
+import { allElec, panelMcbs, type PlacedElec } from './rabElec';
 import { cablesOf } from './rabCable';
-import { cableItems, elecItems } from './rab3dElec';
+import { cableItems, elecItems, panelWires } from './rab3dElec';
 import { mezzLift, mezzOf, mezzParts } from './rabMezz';
 import { landLamps, landOf, landParts, pitsOf, type LandPart, type LandTex } from './rabLand';
 import { cutPits } from './rabLandGeom';
@@ -233,7 +233,7 @@ export interface Item3 {
   /** Rumput: helai 3D di muka atasnya (dwg3dGrass). */
   blade?: LandPart['blade'];
   mcb?: string;
-  /** Tuas MCB meteran: jarak turun (m) saat listrik dimatikan di 3D. */
+  /** Tuas MCB & meteran: jarak turun (m) saat dimatikan di 3D. */
   lever?: number;
   cable?: string;
   /** Pipa jaringan otomatis. */
@@ -2309,7 +2309,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     const cab = new Map(cablesOf(siteF).map((c) => [c.id, c.kind]));
     const dev = new Map(allElec(siteF, undefined, pos).map((p) => [p.d.id, p]));
     const gutters = items.flatMap((i) => (i.gutter && i.solid.type === 'tube' ? [{ a: i.solid.a, b: i.solid.b, r: i.solid.r }] : []));
-    return { items: mepItems(items, cab, dev), walls: [], base, height, bounds: { x0, y0, x1, y1, z1: zt }, labels: [], ground, openings: [], flow: { site, cableSite: siteF, gutters } };
+    return { items: mepItems(siteF, items, cab, dev), walls: [], base, height, bounds: { x0, y0, x1, y1, z1: zt }, labels: [], ground, openings: [], flow: { site, cableSite: siteF, gutters } };
   }
   if (sh3.besi) {
     // Hanya beton bertulang: kolom, balok, sloof, cakar ayam, dak, tangga & topian berikut besinya.
@@ -2357,18 +2357,26 @@ export const MEP_KIND: Record<MepKind, { color: string; name: string }> = {
 };
 /** Isi rumah yang bukan ruangan dan bukan instalasi: tidak ikut digambar di mode MEP. */
 const MEP_SKIP: Kind3[] = ['FURN', 'LAND', 'ROAD', 'TRUSS', 'CEIL', 'FENCE'];
-function mepItems(items: Item3[], cab: Map<string, string>, dev: Map<string, PlacedElec>): Item3[] {
+function mepItems(site: RabSiteModel, items: Item3[], cab: Map<string, string>, dev: Map<string, PlacedElec>): Item3[] {
   const seen = new Set<string>();
   return items.flatMap((i): Item3[] => {
     const as = (mep: MepKind, more: Partial<Item3> = {}): Item3[] => [{ kind: i.kind, floor: i.floor, solid: i.solid, color: MEP_KIND[mep].color, mep, ...(i.pk ? { pk: i.pk } : {}), ...(i.net ? { net: true } : {}), ...more }];
     if (i.kind === 'LAMP') return as('LAMPU', { lamp: i.lamp });
     if (i.kind === 'CABLE') {
       const k = cab.get(i.cable ?? '');
-      return as(k === 'SUMBER' || k === 'LANTAI' ? 'PANEL' : k === 'STOPKONTAK' || k === 'AC' ? 'KABEL_STOP' : 'KABEL_LAMPU');
+      return as(k === 'SUMBER' || k === 'LANTAI' ? 'PANEL' : k === 'STOPKONTAK' || k === 'AC' ? 'KABEL_STOP' : 'KABEL_LAMPU', { cable: i.cable });
     }
     if (i.kind === 'ELEC') {
       const p = dev.get(i.elec ?? '');
-      if (p?.d.kind !== 'SAKLAR' && p?.d.kind !== 'STOPKONTAK') return as('PANEL', { elec: i.elec });
+      // Rumah MCB digambar terbuka supaya arus di tiap MCB terlihat; kotaknya tetap berwarna jenisnya.
+      if (p?.d.kind === 'PANEL') {
+        if (seen.has(p.d.id)) return [];
+        seen.add(p.d.id);
+        const wire = (m: RabMcb) => (!cab.has(m.id) ? null : m.role === 'SUMBER' || m.role === 'LANTAI' ? '#94a3b8' : MEP_KIND[m.role === 'LAMPU' ? 'KABEL_LAMPU' : 'KABEL_STOP'].color);
+        const box = elecItems(site, p, true).map((x, k): Item3 => (k < 5 ? { ...x, color: MEP_KIND.PANEL.color } : x));
+        return [...box, ...panelWires(p, panelMcbs(site, p.d, p.floor), wire)].map((x) => ({ ...x, mep: 'PANEL' }));
+      }
+      if (p?.d.kind !== 'SAKLAR' && p?.d.kind !== 'STOPKONTAK') return as('PANEL', { elec: i.elec, ...(i.lever ? { lever: i.lever, color: '#f8fafc' } : {}) });
       // Saklar & stopkontak hanya 8 cm: diganti satu kotak 12 cm supaya terlihat dari luar rumah.
       if (seen.has(p.d.id)) return [];
       seen.add(p.d.id);

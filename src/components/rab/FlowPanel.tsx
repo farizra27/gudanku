@@ -103,7 +103,7 @@ function Water({ r, rain, onRain, mobile }: { r: FlowRain; rain: number; onRain:
   );
 }
 
-export function FlowPanel({ site, has, pick, onPick, run, onRun, trace, onClear, load, onLoad, rain, onRain, onSite, numbers, mobile }: {
+export function FlowPanel({ site, has, pick, onPick, run, onRun, trace, onClear, load, onLoad, rain, onRain, onSite, numbers, mobile, off, offN, onAllOn }: {
   site: RabSiteModel;
   /** Jenis aliran yang ada di denah ini. */
   has: Set<FlowKind>;
@@ -122,9 +122,14 @@ export function FlowPanel({ site, has, pick, onPick, run, onRun, trace, onClear,
   /** Hitungan beban & hujan; tidak ditampilkan di tautan klien. */
   numbers: boolean;
   mobile: boolean;
+  /** MCB yang tidak meneruskan listrik. */
+  off: ReadonlySet<string>;
+  /** Jumlah MCB & meteran yang dimatikan. */
+  offN: number;
+  onAllOn: () => void;
 }) {
   const [open, setOpen] = useState(true);
-  const power = useMemo(() => (numbers && pick === 'LISTRIK' ? flowPower(site) : null), [site, pick, numbers]);
+  const power = useMemo(() => (numbers && pick === 'LISTRIK' ? flowPower(site, off) : null), [site, pick, numbers, off]);
   const water = useMemo(() => (numbers && pick === 'HUJAN' ? flowRain(site) : null), [site, pick, numbers]);
   const picks = FLOW_PICKS.filter(([, , k]) => k.some((x) => has.has(x)));
   const calc = power || water;
@@ -154,13 +159,22 @@ export function FlowPanel({ site, has, pick, onPick, run, onRun, trace, onClear,
           <span className="line-clamp-2 min-w-0 flex-1">
             <b className="text-slate-900">{trace.title}</b>
             {trace.len != null && `, jalur ${f1.format(trace.len)} m`}
+            {trace.off && <span className="text-slate-500">{'. Listriknya sedang mati.'}</span>}
           </span>
           <button type="button" className={`inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-300 px-2.5 font-semibold hover:bg-slate-50 ${mobile ? 'min-h-[36px]' : 'min-h-[28px]'}`} onClick={onClear} data-testid="flow-clear">
             <X className="h-3.5 w-3.5" /> Lihat semua
           </button>
         </div>
       ) : (
-        !(calc && open) && <div className="text-slate-500">Garis yang berjalan menunjukkan arah aliran. {mobile ? 'Ketuk' : 'Klik'} kran, lampu, atau pipa untuk melihat jalurnya saja.</div>
+        !(calc && open) && <div className="text-slate-500">Garis yang berjalan menunjukkan arah aliran. {mobile ? 'Ketuk' : 'Klik'} kran, lampu, atau pipa untuk melihat jalurnya saja, atau Rumah MCB untuk mematikannya.</div>
+      )}
+      {offN > 0 && (
+        <div className="flex items-center gap-2" data-testid="flow-off">
+          <span className="min-w-0 flex-1 font-semibold text-slate-900">{offN} MCB dimatikan. Kabel abu-abu tidak dialiri listrik.</span>
+          <button type="button" className={`shrink-0 whitespace-nowrap rounded-full border border-slate-300 px-2.5 font-semibold hover:bg-slate-50 ${mobile ? 'min-h-[36px]' : 'min-h-[28px]'}`} onClick={onAllOn} data-testid="flow-all-on">
+            Nyalakan semua
+          </button>
+        </div>
       )}
       {power && open && !trace && <Power p={power} site={site} load={load ?? power.usual} onLoad={onLoad} onSite={onSite} mobile={mobile} />}
       {water && open && !trace && <Water r={water} rain={rain ?? water.usual} onRain={onRain} mobile={mobile} />}

@@ -3,10 +3,9 @@
  * grafis, jadi tiap gambar hanya mengganti satu angka waktu.
  */
 import * as THREE from 'three';
-import type { FlowSeg } from '@/lib/rab/rabFlow';
+import { FLOW_GAP as GAP, type FlowSeg } from '@/lib/rab/rabFlow';
 
-/** Jarak antar-potongan & kecepatannya (m, m per detik). */
-const GAP = 0.8;
+/** Kecepatan garis (m per detik). */
 const SPEED = 1.1;
 const SIDES = 6;
 
@@ -32,7 +31,8 @@ export class FlowLayer {
           at.set([p[0], p[2], p[1]], v * 3);
           nrm.set([u.x * c + w.x * k, u.y * c + w.y * k, u.z * c + w.z * k], v * 3);
           s[v] = q;
-          rad[v] = Math.max(g.r * 1.12, g.r + 0.006);
+          // Di dalam kotak MCB (jari-jari di bawah 5 mm) garisnya tetap tipis.
+          rad[v] = g.r < 0.005 ? g.r * 1.5 : Math.max(g.r * 1.12, g.r + 0.006);
           v++;
         }
         const [a, b] = [v0 + i * 2, v0 + ((i + 1) % SIDES) * 2];

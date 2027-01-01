@@ -27,8 +27,9 @@ export interface FlowPower {
   drop: number | null;
 }
 const powers = new WeakMap<RabSiteModel, FlowPower | null>();
-export function flowPower(site: RabSiteModel): FlowPower | null {
-  const hit = powers.get(site);
+/** `off` = MCB yang mati: beban di jalurnya tidak dihitung. */
+export function flowPower(site: RabSiteModel, off?: ReadonlySet<string>): FlowPower | null {
+  const hit = off?.size ? undefined : powers.get(site);
   if (hit !== undefined) return hit;
   const ws = site.work_sheet || {};
   const p = powerSum(site, ws);
@@ -36,7 +37,9 @@ export function flowPower(site: RabSiteModel): FlowPower | null {
   let out: FlowPower | null = null;
   if (all > 0 && cablesOf(site).length) {
     const panels = panelLoads(site, ws);
-    const branch = (q: (typeof panels)[number]) => q.rows.filter((r) => r.m.role !== 'SUMBER' && r.m.role !== 'LANTAI');
+    const every = (q: (typeof panels)[number]) => q.rows.filter((r) => r.m.role !== 'SUMBER' && r.m.role !== 'LANTAI');
+    const branch = (q: (typeof panels)[number]) => every(q).filter((r) => !off?.has(r.m.id));
+    const cut = panels.flatMap(every).reduce((s, r) => s + (off?.has(r.m.id) ? r.va : 0), 0);
     const raw = (q: (typeof panels)[number]) => branch(q).reduce((s, r) => s + r.va, 0);
     const far = (q: (typeof panels)[number]) => Math.max(0, ...branch(q).map((r) => r.drop));
     // Tegangan turun sebanding dengan bebannya: hitungan panel diskalakan ke semua alat menyala.
@@ -48,14 +51,14 @@ export function flowPower(site: RabSiteModel): FlowPower | null {
       const ups = panels.filter((u) => u !== q && unitOf(u.room) === unitOf(q.room));
       const va = raw(q) + ups.reduce((s, u) => s + raw(u), 0);
       const src = q.rows.find((r) => r.m.role === 'SUMBER');
-      if (!src || !(va > 0)) continue;
+      if (!src || ![q, ...ups].some((u) => every(u).some((r) => r.va > 0))) continue;
       if (!main || va > main.va) main = { va, limit: Math.min(src.amp, CABLE_AMP[src.mm2] ?? src.amp) };
       const lose = scale(src, va) + Math.max(far(q), ...ups.map((u) => scale(q.rows.find((r) => r.m.role === 'LANTAI' && (r.m.floor ?? 2) === u.floor), raw(u)) + far(u)));
       drop = Math.max(drop ?? 0, lose);
     }
-    out = { all, usual: Math.max(1, Math.min(100, Math.round((p.use / all) * 100))), advice: p.pln, main, drop };
+    out = { all: Math.max(0, all - cut), usual: Math.max(1, Math.min(100, Math.round((p.use / all) * 100))), advice: p.pln, main, drop };
   }
-  powers.set(site, out);
+  if (!off?.size) powers.set(site, out);
   return out;
 }
 export interface PowerNow { va: number; amp: number | null; mainVa: number; volt: number | null; drop: number | null }

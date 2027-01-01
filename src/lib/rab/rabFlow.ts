@@ -8,7 +8,8 @@
 import type { RabPlumbPipe, RabSiteModel } from '@/types/rab';
 import { cablesOf, type Cable } from './rabCable';
 import { cablePaths, cableSel, pathLines3 } from './rabCablePath';
-import { allElec, lampsOfKey, twoWayOf } from './rabElec';
+import { mcbLead } from './rab3dElec';
+import { allElec, lampsOfKey, panelMcbs, twoWayOf } from './rabElec';
 import { floorBases } from './rabElevation';
 import { allLamps } from './rabLamp';
 import { ledLamps } from './rabLed';
@@ -47,6 +48,8 @@ interface Route {
   end?: boolean;
   start?: number;
   r?: number;
+  /** Kabel yang dilewati jalur ini. */
+  cable?: string;
 }
 export interface Tube3 {
   a: P3;
@@ -118,11 +121,11 @@ const kindOf = (c: Cable): FlowKind => (c.kind === 'SUMBER' || c.kind === 'LANTA
 type CPath = ReturnType<typeof cablePaths>[number];
 function cableRoute(c: Cable, p: CPath): Route {
   const l = pathLines3(c, p);
-  return { kind: kindOf(c), pts: l.length ? [l[0][0], ...l.map((q) => q[1])] : [], r: CABLE_R };
+  return { kind: kindOf(c), pts: l.length ? [l[0][0], ...l.map((q) => q[1])] : [], r: CABLE_R, cable: c.id };
 }
 
 /** Kabel yang memasok ujung kabel ini, berurutan sampai meteran. */
-function feedOf(site: RabSiteModel, c: Cable): { c: Cable; to: string }[] {
+export function feedOf(site: RabSiteModel, c: Cable): { c: Cable; to: string }[] {
   const all = cablesOf(site);
   const out: { c: Cable; to: string }[] = [];
   const seen = new Set<string>([c.id]);
@@ -240,20 +243,57 @@ function pipeR(site: RabSiteModel, g: FlowSeg): number {
 }
 const sized = (site: RabSiteModel, l: FlowSeg[]) => l.map((g) => (g.r ? g : { ...g, r: pipeR(site, g) }));
 
-const cache = new WeakMap<FlowSource, FlowSeg[]>();
-/** Semua aliran di rumah ini. */
-export function flowsOf(src: FlowSource): FlowSeg[] {
-  const hit = cache.get(src);
-  if (hit) return hit;
+/** Garis di dalam kotak MCB lebih tipis & potongannya lebih rapat, karena jalurnya hanya beberapa sentimeter. */
+const BOX_R = 0.0016;
+const BOX_K = 4;
+/** Panjang satu potongan garis (m); jalur di dalam kotak berakhir tepat di kelipatannya supaya menyambung ke kabelnya. */
+export const FLOW_GAP = 0.8;
+/** Arus di dalam tiap Rumah MCB: kabel sumber → MCB sumber → sisir penghubung → MCB pembagi → kabelnya. */
+function panelSegs(site: RabSiteModel, still: ReadonlySet<string>): FlowSeg[] {
+  const kinds = new Map(cablesOf(site).map((c) => [c.id, kindOf(c)]));
+  return allElec(site).filter((p) => p.d.kind === 'PANEL').flatMap((p) => {
+    const mcbs = panelMcbs(site, p.d, p.floor);
+    const src = mcbs.findIndex((m) => m.role === 'SUMBER');
+    const on = mcbs.map((m, i) => ({ m, i, kind: kinds.get(m.id) })).filter((x) => x.m.role !== 'SUMBER' && x.kind && !still.has(x.m.id));
+    if (src < 0 || !on.length || still.has(mcbs[src].id)) return [];
+    const out: FlowSeg[] = [];
+    /** Satu jalur; `end` = jarak di ujungnya dibulatkan ke kelipatan potongan. */
+    const run = (kind: FlowKind, pts: P3[], s0: number, end = false) => {
+      const L = pts.reduce((t, q, i) => t + (i ? dist(q, pts[i - 1]) : 0), 0);
+      const k = end ? (Math.ceil((s0 + L * BOX_K) / FLOW_GAP) * FLOW_GAP - s0) / L : BOX_K;
+      let s = s0;
+      pts.slice(1).forEach((b, i) => {
+        const d = dist(pts[i], b) * k;
+        out.push({ kind, a: pts[i], b, s0: s, s1: s + d, r: BOX_R });
+        s += d;
+      });
+      return s;
+    };
+    const lead = (i: number) => mcbLead(p, i, mcbs.length);
+    const s0 = run('UTAMA', lead(src), 0);
+    const root = lead(src).at(-1)!;
+    for (const way of [on.filter((x) => x.i < src).reverse(), on.filter((x) => x.i > src)]) {
+      let [at, s] = [root, s0];
+      for (const x of way) {
+        const up = lead(x.i).reverse();
+        s = run('UTAMA', [at, up[0]], s);
+        at = up[0];
+        run(x.kind!, up, s, true);
+      }
+    }
+    return out;
+  });
+}
+
+const NONE: ReadonlySet<string> = new Set();
+const pipes = new WeakMap<FlowSource, FlowSeg[]>();
+/** Semua aliran di rumah ini; `still` = kabel yang tidak dialiri arus karena MCB atau meterannya dimatikan. */
+export function flowsOf(src: FlowSource, still: ReadonlySet<string> = NONE): FlowSeg[] {
   const { site, cableSite } = src;
-  const routes = [
-    ...cablesOf(cableSite).flatMap((c) => cablePaths(cableSite, c).map((p) => cableRoute(c, p))),
-    ...pipeNetOf(site).paths.map(pipeRoute),
-    ...manualRoutes(site),
-  ];
-  const out = [...sized(site, segsOf(routes)), ...segsOf(gutterRoutes(src.gutters))];
-  cache.set(src, out);
-  return out;
+  const wires = segsOf(cablesOf(cableSite).filter((c) => !still.has(c.id)).flatMap((c) => cablePaths(cableSite, c).map((p) => cableRoute(c, p))));
+  let wet = pipes.get(src);
+  if (!wet) pipes.set(src, (wet = [...sized(site, segsOf([...pipeNetOf(site).paths.map(pipeRoute), ...manualRoutes(site)])), ...segsOf(gutterRoutes(src.gutters))]));
+  return [...wires, ...panelSegs(cableSite, still), ...wet];
 }
 
 export interface FlowTrace {
@@ -261,9 +301,11 @@ export interface FlowTrace {
   /** Panjang jalur dari awal ke ujungnya (m); null bila lebih dari satu tujuan. */
   len: number | null;
   segs: FlowSeg[];
+  /** Listrik di jalur ini sedang mati. */
+  off?: boolean;
 }
 /** Jalur satu benda yang diklik di 3D, dari sumbernya sampai benda itu atau sampai pembuangannya. */
-export function traceFlow(src: FlowSource, key: string): FlowTrace | null {
+export function traceFlow(src: FlowSource, key: string, still: ReadonlySet<string> = NONE): FlowTrace | null {
   const { site, cableSite } = src;
   const [, type, id] = /^(\w+):(.*)$/.exec(key) ?? [];
   if (type === 'lamp' || type === 'elec' || type === 'cab') {
@@ -285,7 +327,11 @@ export function traceFlow(src: FlowSource, key: string): FlowTrace | null {
     const one = hits.length === 1;
     const dev = type === 'elec' ? allElec(cableSite).find((p) => p.d.id === id) : undefined;
     const name = dev ? `${{ PANEL: 'Rumah MCB', METER: 'Meteran listrik', SAKLAR: 'Saklar', STOPKONTAK: 'Stopkontak' }[dev.d.kind] ?? 'Alat listrik'} · ${dev.room.name}` : one || type === 'lamp' ? hits[0].p.to : hits[0].c.label;
-    return { title: name, len: one ? [...own, ...up].reduce((s, q) => s + lenOf(q), 0) : null, segs: segsOf([...own, ...up]) };
+    const runs = hits.filter((h) => !still.has(h.c.id));
+    const live = (l: Route[]) => l.filter((q) => !still.has(q.cable!));
+    // Alat yang mati tidak dialiri, jadi pemasoknya juga tidak ditunjukkan berjalan ke sana.
+    const feeds = runs.length === hits.length ? up : [...new Set(runs.map((h) => h.c))].flatMap((c) => feedRoutes(cableSite, c));
+    return { title: name, len: one ? [...own, ...up].reduce((s, q) => s + lenOf(q), 0) : null, segs: segsOf([...live(own), ...live(feeds)]), ...(runs.length ? {} : { off: true }) };
   }
   if (type === 'net' || type === 'fix' || type === 'tank') {
     const net = pipeNetOf(site);
