@@ -4,17 +4,21 @@ import React, { useState } from 'react';
 import { ShieldQuestion } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { saveSecurityQuestions, userNeedsSecurityQuestions } from '@/lib/inventoryEngine';
+import { ApiError } from '@/lib/onlineAuth';
 import { SecurityQuestionFields, type SecurityQuestionValue } from '@/components/SecurityQuestionFields';
 
 /**
  * Notulen 5: bila toggle Security Question dari OWNER = ON, user yang belum mengisi
- * 2 pertanyaan keamanan wajib mengisinya terlebih dahulu (modal tidak bisa ditutup).
+ * 2 pertanyaan keamanan wajib mengisinya terlebih dahulu (modal tidak bisa ditutup, kecuali
+ * server sedang tidak bisa menyimpan: aplikasi harus tetap bisa dipakai di lapangan).
  */
 export function SecurityQuestionGate() {
-  const { snapshot, activeUser, reload, notify } = useAppData();
+  const { snapshot, activeUser, reload, notify, onlineMode } = useAppData();
   const [value, setValue] = useState<SecurityQuestionValue>({ q1: '', a1: '', q2: '', a2: '' });
   const [busy, setBusy] = useState(false);
-  if (!snapshot || !activeUser || !userNeedsSecurityQuestions(snapshot, activeUser)) return null;
+  const [serverDown, setServerDown] = useState(false);
+  const [postponed, setPostponed] = useState(false);
+  if (postponed || !snapshot || !activeUser || !userNeedsSecurityQuestions(snapshot, activeUser)) return null;
 
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/70 p-4">
@@ -30,6 +34,7 @@ export function SecurityQuestionGate() {
             notify('Pertanyaan keamanan tersimpan.', 'success');
             await reload();
           } catch (err) {
+            if (err instanceof ApiError && (err.status === 0 || err.status >= 500)) setServerDown(true);
             notify(err instanceof Error ? err.message : 'Gagal menyimpan', 'error');
           } finally {
             setBusy(false);
@@ -45,8 +50,14 @@ export function SecurityQuestionGate() {
             <h2 className="text-base font-bold text-slate-900">Atur Pertanyaan Keamanan</h2>
             <p className="text-xs text-slate-600">
               Halo {activeUser.full_name}, sebelum memakai aplikasi isi 2 pertanyaan keamanan. Jawaban dipakai saat
-              melihat atau mengubah password.
+              {onlineMode ? ' mengubah password.' : ' melihat atau mengubah password.'}
             </p>
+            {onlineMode && (
+              <p className="mt-1 text-xs text-slate-600">
+                Jawaban disimpan teracak di server dan tidak bisa dibaca siapa pun, termasuk Admin. Bila dulu pernah
+                mengisi, pakai jawaban baru.
+              </p>
+            )}
           </div>
         </div>
         <SecurityQuestionFields value={value} onChange={setValue} />
@@ -57,6 +68,15 @@ export function SecurityQuestionGate() {
         >
           Simpan Pertanyaan Keamanan
         </button>
+        {serverDown && (
+          <button
+            type="button"
+            onClick={() => setPostponed(true)}
+            className="min-h-[42px] rounded-control border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700"
+          >
+            Isi nanti
+          </button>
+        )}
       </form>
     </div>
   );

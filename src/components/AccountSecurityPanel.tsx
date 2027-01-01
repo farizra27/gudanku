@@ -16,6 +16,7 @@ import {
 /**
  * Notulen 5 — Pengaturan Akun: password tersamar (ikon mata), lihat/ubah password
  * wajib menjawab salah satu Security Question, toggle global Security Question (OWNER).
+ * Mode online: mengubah password / pertanyaan juga meminta password lama; semuanya diperiksa server.
  */
 export function AccountSecurityPanel() {
   const { snapshot, activeUser, reload, notify, onlineMode } = useAppData();
@@ -26,6 +27,8 @@ export function AccountSecurityPanel() {
   const [verifiedAnswer, setVerifiedAnswer] = useState('');
   const [changing, setChanging] = useState(false);
   const [newPassword, setNewPassword] = useState('');
+  const [oldPassword, setOldPassword] = useState('');
+  const [busy, setBusy] = useState(false);
   const [editQuestions, setEditQuestions] = useState(false);
   const [sq, setSq] = useState<SecurityQuestionValue>({ q1: '', a1: '', q2: '', a2: '' });
   // Pertanyaan yang diajukan dipilih acak (1 atau 2) setiap kali dialog verifikasi dibuka.
@@ -44,7 +47,53 @@ export function AccountSecurityPanel() {
   if (!snapshot || !activeUser) return null;
   const isOwner = isOwnerLike(activeUser.role);
 
+  /** Mode online: siapkan isian kata sandi lama + satu pertanyaan acak. */
+  const startProof = () => {
+    setAskNo(Math.random() < 0.5 ? 1 : 2);
+    setAnswer('');
+    setOldPassword('');
+  };
+  const proof = { old_password: oldPassword, ...(needsVerification ? { question_no: askNo, answer } : {}) };
+  const proofFields = (
+    <>
+      <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
+        Kata Sandi Lama *
+        <input
+          type="password"
+          autoComplete="current-password"
+          required
+          value={oldPassword}
+          onChange={(e) => setOldPassword(e.target.value)}
+          className="min-h-[42px] rounded-control border border-slate-300 bg-white px-3 text-sm font-medium"
+        />
+      </label>
+      {needsVerification && (
+        <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
+          {askedQuestion} *
+          <input
+            type="text"
+            autoComplete="off"
+            required
+            value={answer}
+            onChange={(e) => setAnswer(e.target.value)}
+            className="min-h-[42px] rounded-control border border-slate-300 bg-white px-3 text-sm font-medium"
+          />
+        </label>
+      )}
+      <p className="text-[0.6875rem] text-slate-500">
+        Maksimal 5 percobaan per 15 menit. Lupa? Minta Admin mengatur ulang di Settings › Daftar Pengguna.
+      </p>
+    </>
+  );
+
   const startVerify = (purpose: 'reveal' | 'change') => {
+    if (onlineMode) {
+      startProof();
+      setNewPassword('');
+      setEditQuestions(false);
+      setChanging(true);
+      return;
+    }
     if (!needsVerification) {
       if (purpose === 'reveal') setRevealed(true);
       else setChanging(true);
@@ -120,22 +169,27 @@ export function AccountSecurityPanel() {
         <form
           onSubmit={async (e) => {
             e.preventDefault();
+            setBusy(true);
             try {
               await changeOwnPassword(snapshot, {
                 new_password: newPassword,
-                question_no: verifiedQuestion || undefined,
-                answer: verifiedAnswer,
+                ...(onlineMode ? proof : { question_no: verifiedQuestion || undefined, answer: verifiedAnswer }),
               });
               setNewPassword('');
+              setOldPassword('');
+              setAnswer('');
               setChanging(false);
               notify('Kata sandi berhasil diperbarui.', 'success');
               await reload();
             } catch (err) {
               notify((err as Error).message, 'error');
+            } finally {
+              setBusy(false);
             }
           }}
           className="flex flex-col gap-2 rounded-control border border-amber-200 bg-amber-50 p-3"
         >
+          {onlineMode && proofFields}
           <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
             Kata Sandi Baru *
             <input
@@ -149,7 +203,11 @@ export function AccountSecurityPanel() {
             />
           </label>
           <div className="flex gap-2">
-            <button type="submit" className="min-h-[40px] flex-1 rounded-control bg-primary text-sm font-semibold text-primary-fg">
+            <button
+              type="submit"
+              disabled={busy}
+              className="min-h-[40px] flex-1 rounded-control bg-primary text-sm font-semibold text-primary-fg disabled:opacity-60"
+            >
               Simpan Kata Sandi
             </button>
             <button
@@ -191,6 +249,10 @@ export function AccountSecurityPanel() {
                 q2: activeUser.security_question_2 || '',
                 a2: '',
               });
+              if (onlineMode) {
+                startProof();
+                setChanging(false);
+              }
               setEditQuestions(true);
             }}
             className="min-h-[40px] rounded-control border border-slate-300 bg-white text-xs font-bold text-slate-800"
@@ -201,21 +263,31 @@ export function AccountSecurityPanel() {
           <form
             onSubmit={async (e) => {
               e.preventDefault();
+              setBusy(true);
               try {
-                await saveSecurityQuestions(snapshot, sq);
+                await saveSecurityQuestions(snapshot, onlineMode && activeUser.has_set_security_questions ? { ...sq, ...proof } : sq);
                 setEditQuestions(false);
+                setOldPassword('');
+                setAnswer('');
                 setVerifiedQuestion(null);
                 notify('Pertanyaan keamanan disimpan.', 'success');
                 await reload();
               } catch (err) {
                 notify((err as Error).message, 'error');
+              } finally {
+                setBusy(false);
               }
             }}
             className="flex flex-col gap-2"
           >
+            {onlineMode && activeUser.has_set_security_questions && proofFields}
             <SecurityQuestionFields value={sq} onChange={setSq} />
             <div className="flex gap-2">
-              <button type="submit" className="min-h-[40px] flex-1 rounded-control bg-primary text-sm font-semibold text-primary-fg">
+              <button
+                type="submit"
+                disabled={busy}
+                className="min-h-[40px] flex-1 rounded-control bg-primary text-sm font-semibold text-primary-fg disabled:opacity-60"
+              >
                 Simpan Pertanyaan
               </button>
               <button
@@ -239,7 +311,7 @@ export function AccountSecurityPanel() {
             </div>
             <p className="text-[0.6875rem] text-slate-500">
               Bila ON, setiap pengguna wajib mengisi 2 pertanyaan keamanan saat login pertama, dan {onlineMode ? 'mengubah' : 'melihat/mengubah'} kata sandi
-              butuh jawaban yang benar.
+              butuh {onlineMode ? 'kata sandi lama dan ' : ''}jawaban yang benar.
             </p>
           </div>
           <button

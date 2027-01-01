@@ -115,13 +115,10 @@ export async function ensureOwnUserRecord(acc: OnlineAccount, extra: Partial<Use
   return true;
 }
 
-export async function changeMyPassword(newPassword: string) {
-  if (newPassword.length < 6) throw new Error('Password minimal 6 karakter.');
-  if (typeof navigator !== 'undefined' && !navigator.onLine) throw new Error('Ganti password butuh koneksi internet.');
-  const { error } = await client().auth.updateUser({ password: newPassword });
-  if (error) {
-    if (/different from the old/i.test(error.message)) throw new Error('Password baru harus berbeda dari yang lama.');
-    throw new Error(error.message);
+/** Kesalahan dari API route. status 0 = tidak terhubung ke server. */
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
   }
 }
 
@@ -132,10 +129,10 @@ async function api<T>(path: string, init: RequestInit & { auth?: boolean } = {})
   try {
     res = await fetch(path, { ...init, headers: { ...headers, ...(init.headers as Record<string, string>) } });
   } catch {
-    throw new Error('Tidak bisa terhubung ke server. Periksa koneksi internet.');
+    throw new ApiError(0, 'Tidak bisa terhubung ke server. Periksa koneksi internet.');
   }
   const body = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new Error(body.error || `Server error ${res.status}`);
+  if (!res.ok) throw new ApiError(res.status, body.error || `Server error ${res.status}`);
   return body;
 }
 
@@ -159,6 +156,29 @@ export function listLoginAccounts() {
 
 export function manageLoginAccount(payload: Record<string, unknown> & { action: string; app_user_id: string }) {
   return api<{ ok: boolean }>('/api/auth/users', { method: 'POST', body: JSON.stringify(payload) });
+}
+
+/** Bukti pemilik akun: password lama + jawaban salah satu pertanyaan keamanan (bila sudah diatur). */
+export interface OwnerProof {
+  old_password: string;
+  question_no?: 1 | 2;
+  answer?: string;
+}
+
+function accountSecurity(payload: Record<string, unknown> & { action: string }) {
+  return api<{ ok: boolean }>('/api/auth/security', { method: 'POST', body: JSON.stringify(payload) });
+}
+
+export function changeMyPassword(payload: OwnerProof & { new_password: string }) {
+  return accountSecurity({ action: 'change_password', ...payload });
+}
+
+export function saveMySecurityQuestions(payload: { q1: string; a1: string; q2: string; a2: string } & Partial<OwnerProof>) {
+  return accountSecurity({ action: 'save_questions', ...payload });
+}
+
+export function resetSecurityQuestionsOnline(appUserId: string) {
+  return accountSecurity({ action: 'reset_questions', app_user_id: appUserId });
 }
 
 export async function verifyOwnerPasswordOnline(password: string): Promise<boolean> {

@@ -70,7 +70,7 @@ BEGIN
   NEW.updated_at := clock_timestamp();
   NEW.updated_by := auth.uid();
   IF NEW.table_name = 'users' THEN
-    NEW.data := NEW.data - 'password' - 'password_display';
+    NEW.data := NEW.data - 'password' - 'password_display' - 'security_answer_1' - 'security_answer_2';
   END IF;
   RETURN NEW;
 END;

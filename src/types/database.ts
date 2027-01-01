@@ -10,6 +10,7 @@ export interface UserRecord {
   is_active: boolean;
   created_at: string;
   // Notulen 5: Security Question & password yang bisa ditampilkan (permintaan user)
+  // Mode online: jawaban hanya ada di server (tabel gk_pertanyaan_keamanan). security_answer_* hanya dipakai mode lokal.
   security_question_1?: string | null;
   security_answer_1?: string | null;
   security_question_2?: string | null;
