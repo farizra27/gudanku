@@ -98,6 +98,7 @@ const FEATURES: SearchHit[] = [
   F('Tanah: kelandaian & arah turun', 'Tanah & Jalan', { tab: 'ground', find: 'Tanah' }, 'ground miring kontur'),
   F('Jalan: sisi, lebar, jarak, elevasi', 'Tanah & Jalan', { tab: 'ground', find: 'Jalan' }, 'road aspal'),
   F('Alat Pemipaan', 'Pemipaan', { tab: 'pipe' }, 'pipa air septictank resapan bak kontrol sumur bor pompa meteran pdam floor drain roof drain got selokan ground tank'),
+  F('Panjang pipa turun roof drain', 'Pemipaan', { tab: 'pipe', find: 'Roof drain' }, 'pipa hulu air hujan talang atas plafon elevasi knee'),
   F('Ringkasan pipa & aksesoris', 'Pemipaan', { tab: 'pipe', find: 'Ringkasan' }, 'panjang pipa knee tee valve batang'),
   F('Tipe Unit', 'Sidebar', { tab: 'units' }, 'duplikat kos kontrakan multi unit'),
   F('Unduh PDF denah', 'Top bar', { do: 'pdf' }, 'cetak print export download'),

@@ -1488,6 +1488,8 @@ export interface RabPlumbPoint {
   look?: 1 | 2;
   /** Elevasi sumber air dari muka tanah / lantai (m; minus = tertanam), atau tinggi ujung PIPA_ANGIN. Kosong = bawaan. */
   elev?: number;
+  /** ROOF_DRAIN: panjang pipa turun dari atas dak sampai as pipa mendatarnya (m). Kosong = otomatis. */
+  drop?: number;
   /** PIPA_ANGIN: id septictank asalnya. Kosong = septictank terdekat. */
   of?: string;
   /** Update 10 Des: milik unit berbeda ke-k. Kosong = unit asli. */

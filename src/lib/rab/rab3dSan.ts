@@ -2,7 +2,7 @@
 import type { FurnitureKind, RabFurniture, RabPlumbPoint } from '@/types/rab';
 import type { DoorAnim, Item3, P3, Solid3 } from './rab3d';
 import { furnSize } from './rabFurniture';
-import { inPit, lidSpot, outletLook, PIPE_COLOR, pipeShade, pointElev, pointInch, sanBox, SAN_LID, SPOUT_Z, tankShape, wallOd } from './rabPlumbing';
+import { DRAIN_STUB, inPit, lidSpot, outletLook, PIPE_COLOR, pipeShade, pointElev, pointInch, sanBox, SAN_LID, SPOUT_Z, tankShape, wallOd } from './rabPlumbing';
 
 export type SanPart = { solid: Solid3; color: string; mat?: Item3['mat']; /** Bagian yang tertanam di bawah lantai (tab Ground). */ deep?: boolean; /** Tuas kran: gerak dari tertutup ke terbuka. */ turn?: DoorAnim };
 
@@ -178,7 +178,7 @@ export const TANK_WATER = '#7cc4ec';
 /** Warna dinding bata ground tank. */
 export const TANK_BRICK = '#b9785a';
 /** Titik pemipaan. `surf` = muka lantai/tanah di titik itu, `pipeZ` = elevasi pipa yang datang ke pembuangan, `vented` = septictank sudah punya pipa angin sendiri. */
-export function pointParts(q: RabPlumbPoint, surf: number, pipeZ?: number | null, vented = false): SanPart[] {
+export function pointParts(q: RabPlumbPoint, surf: number, pipeZ?: number | null, vented = false, piped = false): SanPart[] {
   const out: SanPart[] = [];
   const el = pointElev(q);
   const z0 = surf + el;
@@ -273,7 +273,7 @@ export function pointParts(q: RabPlumbPoint, surf: number, pipeZ?: number | null
     }
     case 'ROOF_DRAIN': {
       // Pipa sesuai ukuran inci menembus dak, kerah & saringan kubah di atasnya.
-      g.rod([[0, 0, -0.38], [0, 0, 0.035]], r, PIPE_COLOR.HUJAN);
+      g.rod([[0, 0, piped ? -DRAIN_STUB : -0.38], [0, 0, 0.035]], r, PIPE_COLOR.HUJAN);
       g.cyl(0, 0, r * 2.1, 0, 0.012, '#9ca3af', 'LOGAM');
       const n = 10;
       for (let i = 0; i < n; i++) {

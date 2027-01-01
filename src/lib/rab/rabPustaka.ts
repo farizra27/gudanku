@@ -661,7 +661,9 @@ export const PUSTAKA: Pustaka[] = [
       num: [['Utama dari tower', '1"'], ['Pipa utama air bersih', '¾"'], ['Cabang air bersih', '½"'], ['WC', '4"'], ['Floor drain', '3"'], ['Wastafel', '2"']], go: { tab: 'finish', fin: 'pipe' }, kw: 'diameter inci pvc', rel: ['pipa-otomatis', 'universal'],
     }],
     ['kemiringan-pipa', 'Kemiringan pipa buangan', 'Pipa kotor, buangan, dan air hujan dibuat miring supaya air mengalir.', {
-      calc: ['Turun = panjang mendatar × kemiringan', 'Contoh 6 m pada 2%: turun 12 cm'], logic: ['Panjang di RAB mengikuti garis miringnya.', 'Geseran yang membuat air mengalir naik ditolak.'], num: [['Kemiringan', '2% (paling besar 10%)']], go: { tab: 'finish', fin: 'pipe' }, kw: 'slope miring', rel: ['pipa-otomatis'],
+      calc: ['Turun = panjang mendatar × kemiringan', 'Contoh 6 m pada 2%: turun 12 cm'], how: ['Klik roof drain di denah atau 3D, lalu isi *Panjang pipa turun (cm)* untuk menaikkan atau menurunkan pipa air hujannya.'],
+      logic: ['Panjang di RAB mengikuti garis miringnya.', 'Geseran yang membuat air mengalir naik ditolak.', 'Pipa roof drain dihitung dari knee terakhir sebelum pipa turun ke pembuangan, lalu naik sesuai kemiringan ke tiap roof drain.', 'Roof drain yang pipanya bergabung ikut naik atau turun bersama.', 'Panjang otomatis tidak menembus balok. Panjang yang Anda isi sendiri dipakai walaupun menembus balok, dan Anda diberi tahu jumlahnya.'],
+      num: [['Kemiringan', '2% (paling besar 10%)']], go: { tab: 'finish', fin: 'pipe' }, kw: 'slope miring roof drain pipa hulu turun plafon knee', rel: ['pipa-otomatis', 'plafon'],
     }],
     ['edit-pipa', 'Mengubah jalur pipa', 'Menggeser, menghapus, atau menambah pipa di jaringan otomatis.', {
       how: ['Klik pipa untuk melihat ukuran, panjang, dan tujuannya.', 'Seret sisi, knee, atau T untuk memindahkannya.', 'Tahan X lalu klik pipa untuk menghapus satu sisi. Jalurnya disambung lagi lewat jalan lain.', 'Tambah cabang sendiri dari kartu pipa.'],
