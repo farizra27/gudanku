@@ -114,10 +114,12 @@ export function addDevice(site: RabSiteModel, roomId: string, kind: RabElecKind,
       d.off = R >= L ? door.b + 0.2 : door.a - 0.2;
       break;
     }
+  }
+  if (kind === 'SAKLAR' && !opt.btn) {
     // Tombol pertama langsung ke lampu ruangan ini yang belum bersaklar.
     const used = new Set(site.rooms.flatMap((x) => (x.elec || []).flatMap((e) => (e.btn || []).flat())));
     const g = (r.lamps || []).find((x) => ![...used].some((k) => k.startsWith(`${r.id}|${x.id}`)));
-    if (g && !opt.btn) d.btn = [[`${r.id}|${g.id}`]];
+    if (g) d.btn = [[`${r.id}|${g.id}`]];
   }
   if (kind === 'METER' && opt.side == null) {
     const luar = sides.filter((s) => r.sides[s.i] === 'LUAR').sort((a, b) => b.f!.A[1] + b.f!.B[1] - (a.f!.A[1] + a.f!.B[1]))[0];

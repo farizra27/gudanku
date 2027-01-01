@@ -2,20 +2,19 @@
 
 /** Panel Lihat aliran (Mode MEP 3D): pilih jaringan, jeda, jalur yang disorot, serta penggeser beban listrik & hujan. */
 import { useMemo, useState } from 'react';
-import { ChevronDown, ChevronUp, Pause, Play, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, Pause, Play, Settings2, X } from 'lucide-react';
 import type { RabSiteModel } from '@/types/rab';
-import { FLOW_PICKS, type FlowKind, type FlowPick, type FlowTrace } from '@/lib/rab/rabFlow';
+import { FLOW_PICKS, FLOW_TONE, type FlowKind, type FlowPick, type FlowTrace } from '@/lib/rab/rabFlow';
 import { DROP_MAX, flowPower, flowRain, inchName, powerAt, rainFlow, VOLT, type FlowPower, type FlowRain } from '@/lib/rab/rabFlowCalc';
 import { PLN } from '@/lib/rab/rabElecCalc';
-import { MEP_KIND } from '@/lib/rab/rab3d';
 
-const DOT: Record<FlowPick, string[]> = {
-  ALL: [],
-  LISTRIK: [MEP_KIND.PANEL.color, MEP_KIND.KABEL_LAMPU.color, MEP_KIND.KABEL_STOP.color],
-  LAMPU: [MEP_KIND.KABEL_LAMPU.color],
-  BERSIH: [MEP_KIND.BERSIH.color],
-  KOTOR: [MEP_KIND.KOTOR.color],
-  HUJAN: [MEP_KIND.HUJAN.color],
+const DOT: Record<FlowPick, string | null> = {
+  ALL: null,
+  LISTRIK: FLOW_TONE.LISTRIK.core,
+  LAMPU: FLOW_TONE.LISTRIK.core,
+  BERSIH: FLOW_TONE.BERSIH.core,
+  KOTOR: FLOW_TONE.KOTOR.core,
+  HUJAN: FLOW_TONE.HUJAN.core,
 };
 const f0 = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
 const f1 = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 });
@@ -103,7 +102,7 @@ function Water({ r, rain, onRain, mobile }: { r: FlowRain; rain: number; onRain:
   );
 }
 
-export function FlowPanel({ site, has, pick, onPick, run, onRun, trace, onClear, load, onLoad, rain, onRain, onSite, numbers, mobile, off, offN, onAllOn }: {
+export function FlowPanel({ site, has, pick, onPick, run, onRun, trace, onClear, onEdit, load, onLoad, rain, onRain, onSite, numbers, mobile, off, offN, onAllOn }: {
   site: RabSiteModel;
   /** Jenis aliran yang ada di denah ini. */
   has: Set<FlowKind>;
@@ -113,6 +112,8 @@ export function FlowPanel({ site, has, pick, onPick, run, onRun, trace, onClear,
   onRun: (v: boolean) => void;
   trace: FlowTrace | null;
   onClear: () => void;
+  /** Buka isian benda yang jalurnya disorot. */
+  onEdit?: () => void;
   /** null = angka bawaan. */
   load: number | null;
   onLoad: (v: number) => void;
@@ -134,7 +135,7 @@ export function FlowPanel({ site, has, pick, onPick, run, onRun, trace, onClear,
   const picks = FLOW_PICKS.filter(([, , k]) => k.some((x) => has.has(x)));
   const calc = power || water;
   return (
-    <div className={`absolute left-1/2 z-10 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-col gap-2 rounded-card border border-slate-200 bg-white/95 px-3 py-2 text-xs text-slate-700 shadow-md ${mobile ? 'bottom-[9.5rem] w-[calc(100%-1.5rem)]' : 'bottom-3 w-max min-w-[34rem]'}`} data-testid="flow-panel">
+    <div className={`absolute left-1/2 z-[11] flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-col gap-2 rounded-card border border-slate-200 bg-white/95 px-3 py-2 text-xs text-slate-700 shadow-md ${mobile ? 'bottom-[9.5rem] w-[calc(100%-1.5rem)]' : 'bottom-3 w-max min-w-[34rem]'}`} data-testid="flow-panel">
       <div className="flex items-center gap-2">
         <button type="button" className={`inline-flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-3 font-bold text-slate-900 hover:brightness-95 ${mobile ? 'min-h-[36px]' : 'min-h-[30px]'}`} onClick={() => onRun(!run)} aria-pressed={!run} data-testid="flow-run">
           {run ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
@@ -143,7 +144,7 @@ export function FlowPanel({ site, has, pick, onPick, run, onRun, trace, onClear,
         <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto" role="group" aria-label="Jaringan yang bergerak">
           {picks.map(([k, name]) => (
             <button key={k} type="button" className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 font-semibold ${mobile ? 'min-h-[36px]' : 'min-h-[30px]'} ${pick === k && !trace ? 'bg-primary/20 text-slate-900 ring-1 ring-inset ring-primary' : 'text-slate-600 hover:bg-slate-100'}`} aria-pressed={pick === k && !trace} onClick={() => onPick(k)} data-testid={`flow-pick-${k}`}>
-              {DOT[k].length > 0 && <span className="flex gap-0.5">{DOT[k].map((c) => <span key={c} className="h-2.5 w-2.5 rounded-sm" style={{ background: c }} />)}</span>}
+              {DOT[k] && <span className="h-2.5 w-2.5 rounded-sm ring-1 ring-inset ring-black/20" style={{ background: DOT[k]! }} />}
               {name}
             </button>
           ))}
@@ -161,12 +162,17 @@ export function FlowPanel({ site, has, pick, onPick, run, onRun, trace, onClear,
             {trace.len != null && `, jalur ${f1.format(trace.len)} m`}
             {trace.off && <span className="text-slate-500">{'. Listriknya sedang mati.'}</span>}
           </span>
+          {onEdit && (
+            <button type="button" className={`inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-300 px-2.5 font-semibold hover:bg-slate-50 ${mobile ? 'min-h-[36px]' : 'min-h-[28px]'}`} onClick={onEdit} data-testid="flow-edit">
+              <Settings2 className="h-3.5 w-3.5" /> Atur
+            </button>
+          )}
           <button type="button" className={`inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-300 px-2.5 font-semibold hover:bg-slate-50 ${mobile ? 'min-h-[36px]' : 'min-h-[28px]'}`} onClick={onClear} data-testid="flow-clear">
             <X className="h-3.5 w-3.5" /> Lihat semua
           </button>
         </div>
       ) : (
-        !(calc && open) && <div className="text-slate-500">Garis yang berjalan menunjukkan arah aliran. {mobile ? 'Ketuk' : 'Klik'} kran, lampu, atau pipa untuk melihat jalurnya saja, atau Rumah MCB untuk mematikannya.</div>
+        !(calc && open) && <div className="text-slate-500">Garis yang berjalan menunjukkan arah aliran. {mobile ? 'Ketuk' : 'Klik'} kran, lampu, atau pipa untuk melihat jalurnya dan mengaturnya, atau Rumah MCB untuk mematikannya.</div>
       )}
       {offN > 0 && (
         <div className="flex items-center gap-2" data-testid="flow-off">

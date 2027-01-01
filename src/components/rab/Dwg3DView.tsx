@@ -347,6 +347,8 @@ export function Dwg3DView({
   camRef,
   wallHitRef,
   dropSpot = null,
+  onMep,
+  onFlow,
   placing,
   liveCam,
   tplPlace,
@@ -380,9 +382,13 @@ export function Dwg3DView({
   /** Diisi di sini: titik dinding / lantai yang terlihat di bawah kursor, untuk Bukaan & Pagar yang diseret dari panel. */
   wallHitRef?: React.MutableRefObject<((cx: number, cy: number) => { x: number; y: number; floor?: number } | null) | null>;
   /** Pratinjau letak bukaan yang sedang diseret. */
-  dropSpot?: OpeningSpot | null;
+  dropSpot?: (Pick<OpeningSpot, 'A' | 'B' | 'z' | 'floor' | 'error'> & { poly?: [number, number][]; at?: [number, number] }) | null;
+  /** Mode MEP dibuka / ditutup: semua instalasi bisa diklik walau filternya mati. */
+  onMep?: (on: boolean) => void;
+  /** Lihat aliran dibuka / diklik: isian yang masih terbuka ditutup supaya panel alirannya terlihat. */
+  onFlow?: () => void;
   /** Kartu bukaan yang menunggu klik dinding. */
-  placing?: { onAim: (p: { x: number; y: number; floor?: number } | null) => void; onPlace: (p: { x: number; y: number; floor?: number }) => void };
+  placing?: { /** Titik sasaran selain dinding yang terlihat (lampu). */ at?: (x: number, y: number) => { x: number; y: number; floor?: number } | null; onAim: (p: { x: number; y: number; floor?: number } | null) => void; onPlace: (p: { x: number; y: number; floor?: number }) => void };
   /** Kamera terakhir, supaya panel bisa menjatuhkan benda ke lantai di 3D. */
   camRef?: React.MutableRefObject<WallCam | null>;
   /** Live: baca & atur posisi kamera (mode ikuti). */
@@ -497,13 +503,26 @@ export function Dwg3DView({
   clearRef.current = clear;
   const frame = frameSet === 'ON' && !showSet?.besi;
   const mep = frameSet === 'MEP' && !showSet?.besi;
+  const onMepRef = useRef(onMep);
+  onMepRef.current = onMep;
+  useEffect(() => {
+    onMepRef.current?.(mep);
+    return () => onMepRef.current?.(false);
+  }, [mep]);
   /** Lihat aliran: selalu mati saat 3D dibuka supaya ringan di HP. */
   const [flowSet, setFlow] = useState(false);
   const flow = mep && flowSet;
+  const onFlowRef = useRef(onFlow);
+  onFlowRef.current = onFlow;
+  useEffect(() => {
+    if (flow) onFlowRef.current?.();
+  }, [flow]);
   const [flowRun, setFlowRun] = useState(true);
   const [flowPick, setFlowPick] = useState<FlowPick>('ALL');
   /** Benda yang jalurnya disorot (kunci klik 3D). */
   const [flowKey, setFlowKey] = useState<string | null>(null);
+  /** Lantai & titik klik benda itu, untuk membuka isiannya. */
+  const flowHit = useRef<{ floor: number; at?: [number, number, number] } | null>(null);
   const [flowLoad, setFlowLoad] = useState<number | null>(null);
   const [flowRain, setFlowRain] = useState<number | null>(null);
   /** Tanah berdinding tanpa struktur: di Mode Struktur ditawarkan untuk ditambahkan. */
@@ -717,7 +736,8 @@ export function Dwg3DView({
   const flowHas = useMemo(() => new Set<FlowKind>((flow && model.flow ? flowsOf(model.flow) : []).map((g) => g.kind)), [flow, model]);
   const flowTrace = useMemo(() => (flow && flowKey && model.flow ? traceFlow(model.flow, flowKey, power.still) : null), [flow, flowKey, model, power]);
   /** Klik saat Lihat aliran: sorot jalur benda itu; klik tempat kosong = semua bergerak lagi. */
-  const pickFlow = (key: string | null) => {
+  const pickFlow = (key: string | null, at: { floor: number; at?: [number, number, number] } | null = null) => {
+    flowHit.current = at;
     const ok = !!key && !!model.flow && !!traceFlow(model.flow, key);
     if (key && !ok) flash('Benda ini belum tersambung ke jaringan');
     setFlowKey(ok ? key : null);
@@ -929,7 +949,7 @@ export function Dwg3DView({
     let look: { id: number; x: number; y: number } | null = null;
     let down: { x: number; y: number; t: number } | null = null;
     let drag: { x: number; y: number } | null = null;
-    // Revisi 22 Des #2: HP — tekan & tahan membuka menu edit; ketukan singkat tidak melakukan apa-apa (kecuali saklar).
+    // Revisi 22 Des #2: HP — tekan & tahan membuka menu edit; ketukan singkat hanya untuk saklar, memasang dari kartu, dan instalasi di Mode MEP.
     let holdT = 0;
     let held = false;
     const stopHold = () => {
@@ -1065,7 +1085,7 @@ export function Dwg3DView({
         }
         if (down && touches.size === 0 && e.type === 'pointerup') {
           if (c.walk) walkTap(e.clientX, e.clientY, true);
-          else tapSwitch(e.clientX, e.clientY, true);
+          else if (!tapSwitch(e.clientX, e.clientY, true) && tapPicks(e.clientX, e.clientY)) pick(e.clientX, e.clientY, true);
         }
         if (touches.size === 0) down = null;
         return;
@@ -1230,7 +1250,8 @@ export function Dwg3DView({
       if (String(hit?.object.userData.pk ?? '').startsWith('net:B|')) hit = all.find((q) => q.distance < hit.distance + 0.8 && /^net:[RMVCK]\|/.test(String(q.object.userData.pk ?? ''))) ?? hit;
       // Pipa & tuas kecil: dicoba juga beberapa piksel di sekitarnya.
       if (!hit?.object.userData.op) {
-        const small = meshes.filter((m) => m.userData.pk);
+        // Di Mode MEP lampu & saklar juga: dari luar rumah gambarnya hanya beberapa piksel.
+        const small = meshes.filter((m) => m.userData.pk || (live.current.show?.mep && /^(lamp|elec):/.test(String(m.userData.op ?? ''))));
         const R = furn ? 14 : 6;
         for (let i = 0; small.length && i < 8; i++) {
           const t = (i * Math.PI) / 4;
@@ -1451,11 +1472,16 @@ export function Dwg3DView({
     }
     /** Ketuk saklar → tombol-tombolnya muncul melayang. Ketuk tempat lain → tombol saklar ditutup. */
     function tapSwitch(x: number, y: number, touch: boolean): boolean {
+      // Sedang memasang dari kartu: klik selalu berarti pasang.
+      if (live.current.placing && !live.current.locked) return false;
       if (live.current.flow) {
         // Rumah MCB & meteran membuka tuasnya; benda lain disorot jalurnya.
         const box = boxAt(x, y, touch);
         live.current.setSwPop(box);
-        live.current.pickFlow(box ? null : hitAt(x, y, touch)?.op ?? null);
+        const h = box ? null : hitAt(x, y, touch);
+        // Isian benda sebelumnya ditutup, supaya tombol Atur di panel aliran tidak tertutup.
+        onFlowRef.current?.();
+        live.current.pickFlow(h?.op ?? null, h?.floor != null ? { floor: h.floor, at: h.at } : null);
         c.dirty = true;
         return true;
       }
@@ -1477,11 +1503,16 @@ export function Dwg3DView({
       c.dirty = true;
       return !!s;
     }
+    /** HP: ketukan singkat cukup (tanpa menahan) untuk memasang dari kartu dan untuk memilih instalasi di Mode MEP. */
+    function tapPicks(x: number, y: number): boolean {
+      if (live.current.locked) return false;
+      return !!live.current.placing || (!!live.current.show?.mep && /^(net|fix|cab|tank|lamp|elec):/.test(hitAt(x, y, true)?.op ?? ''));
+    }
     function pick(x: number, y: number, touch = false, multi = false) {
       if (tipRef.current) tipRef.current.style.display = 'none';
       if (live.current.locked) return;
       if (live.current.placing) {
-        const w = wallHit(x, y);
+        const w = (live.current.placing.at ?? wallHit)(x, y);
         if (w) live.current.placing.onPlace(w);
         return;
       }
@@ -1537,7 +1568,7 @@ export function Dwg3DView({
         if (live.current.placing && !live.current.locked) {
           tip.style.display = 'none';
           el.style.cursor = 'copy';
-          live.current.placing.onAim(wallHit(x, y));
+          live.current.placing.onAim((live.current.placing.at ?? wallHit)(x, y));
           return;
         }
         if (c.walk) {
@@ -2329,18 +2360,27 @@ export function Dwg3DView({
 
   // Bukaan yang sedang diseret: kotak hijau (bisa) atau merah (tidak bisa) di dinding yang dituju.
   const spotBase = dropSpot ? (model.base.get(dropSpot.floor) ?? 0) : 0;
-  const spotKey = dropSpot ? JSON.stringify([dropSpot.A, dropSpot.B, dropSpot.z, !!dropSpot.error, spotBase, drawWallT(site)]) : '';
+  const spotKey = dropSpot ? JSON.stringify([dropSpot.A, dropSpot.B, dropSpot.z, !!dropSpot.error, spotBase, drawWallT(site), dropSpot.poly ?? null, dropSpot.at ?? null]) : '';
   useEffect(() => {
     const c = ctx.current;
     if (!c || !spotKey) return;
-    const [A, B, z, bad, base, t] = JSON.parse(spotKey) as [[number, number], [number, number], [number, number], boolean, number, number];
+    const [A, B, z, bad, base, t, poly, at] = JSON.parse(spotKey) as [[number, number], [number, number], [number, number], boolean, number, number, [number, number][] | null, [number, number] | null];
     const color = bad ? 0xdc2626 : 0x16a34a;
     const fill = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.4, depthTest: false, depthWrite: false });
     const line = new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true });
     const geo = new THREE.BoxGeometry(Math.hypot(B[0] - A[0], B[1] - A[1]), z[1] - z[0], t + 0.04);
     const edge = new THREE.EdgesGeometry(geo);
     const g = new THREE.Group();
-    for (const o of [new THREE.Mesh(geo, fill), new THREE.LineSegments(edge, line)]) {
+    // Lampu & alat listrik: batas ruangan yang dituju, dan garis tegak dari lampu ke lantainya.
+    const ring = poly && new THREE.BufferGeometry().setFromPoints([...poly, poly[0]].map((p) => new THREE.Vector3(p[0], base + 0.04, p[1])));
+    const drop = at && z[1] > 0 && new THREE.BufferGeometry().setFromPoints([0.04, z[0]].map((h) => new THREE.Vector3(at[0], base + h, at[1])));
+    for (const q of [ring, drop]) {
+      if (!q) continue;
+      const l = new THREE.Line(q, line);
+      l.renderOrder = 32;
+      g.add(l);
+    }
+    for (const o of z[1] > z[0] ? [new THREE.Mesh(geo, fill), new THREE.LineSegments(edge, line)] : []) {
       o.position.set((A[0] + B[0]) / 2, base + (z[0] + z[1]) / 2, (A[1] + B[1]) / 2);
       o.rotation.y = -Math.atan2(B[1] - A[1], B[0] - A[0]);
       o.renderOrder = 32;
@@ -2350,7 +2390,7 @@ export function Dwg3DView({
     c.dirty = true;
     return () => {
       c.scene.remove(g);
-      for (const o of [geo, edge, fill, line]) o.dispose();
+      for (const o of [geo, edge, fill, line, ring, drop]) if (o) o.dispose();
       c.dirty = true;
     };
   }, [spotKey]);
@@ -2617,7 +2657,7 @@ export function Dwg3DView({
           cut={mcbCut}
           onToggle={toggleMcb}
           onEdit={
-            locked || !onPickOpening || flow
+            locked || !onPickOpening
               ? undefined
               : () => {
                   setSwPop(null);
@@ -2643,7 +2683,7 @@ export function Dwg3DView({
             })
           }
           onEdit={
-            locked || !onPickOpening || flow
+            locked || !onPickOpening
               ? undefined
               : () => {
                   setSwPop(null);
@@ -2717,6 +2757,14 @@ export function Dwg3DView({
               onRun={setFlowRun}
               trace={flowTrace}
               onClear={() => setFlowKey(null)}
+              onEdit={
+                locked || !onPickOpening || !flowKey
+                  ? undefined
+                  : () => {
+                      const h = flowHit.current;
+                      if (h) onPickOpening(flowKey, h.floor, false, h.at);
+                    }
+              }
               load={flowLoad}
               onLoad={setFlowLoad}
               rain={flowRain}

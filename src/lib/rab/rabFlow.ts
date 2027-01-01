@@ -31,6 +31,16 @@ export const FLOW_PICKS: [FlowPick, string, FlowKind[]][] = [
   ['HUJAN', 'Air hujan', ['HUJAN']],
 ];
 
+/** Warna garis yang berjalan: listrik kuning, air bersih biru muda, WC & air kotor coklat, air hujan hijau. `core` = tengah garis, `edge` = tepinya. */
+export type FlowTone = 'LISTRIK' | 'BERSIH' | 'KOTOR' | 'HUJAN';
+export const FLOW_TONE: Record<FlowTone, { core: string; edge: string }> = {
+  LISTRIK: { core: '#ffde1f', edge: '#b85c00' },
+  BERSIH: { core: '#7ddcff', edge: '#0284c7' },
+  KOTOR: { core: '#b5713a', edge: '#4a2208' },
+  HUJAN: { core: '#4ade80', edge: '#166534' },
+};
+export const toneOf = (k: FlowKind): FlowTone => (k === 'BERSIH' || k === 'KOTOR' || k === 'HUJAN' ? k : 'LISTRIK');
+
 export interface FlowSeg {
   kind: FlowKind;
   /** Mengalir dari a ke b. */

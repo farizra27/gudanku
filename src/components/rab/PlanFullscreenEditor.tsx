@@ -120,7 +120,7 @@ import type { CheckIssue } from '@/lib/rab/rabCheck';
 import { hiddenGroups, primHidden } from '@/lib/rab/rabHide';
 import { TOPIAN_SIDE, TOPIAN_T } from '@/lib/rab/rabTopian';
 import { MultiElevBar } from './MultiElevBar';
-import { elev0, floorBases, setRoomsElevCm } from '@/lib/rab/rabElevation';
+import { floorWallH, elev0, floorBases, setRoomsElevCm } from '@/lib/rab/rabElevation';
 import type { RoofLineKind } from '@/types/rab';
 import {
   areaHasDak,
@@ -215,6 +215,8 @@ import { ArchCanvas, ArchPalette, ArchPanel, dropArch } from './ArchTools';
 import { archItems, type ArchPreset } from '@/lib/rab/rabArch';
 import { presetBox, withBox, type CantPreset } from '@/lib/rab/rabCantilever';
 import { OpeningDropLayer, OpeningDropNote } from './OpeningDrop';
+import { ElecDropLayer, ElecDropNote, ElecPlaceArea } from './ElecPalette';
+import { dropDone, elecSpot, onWall, type ElecAsset } from '@/lib/rab/rabElecDrop';
 import type { PlanPoint } from './PaletteDrag';
 import { dropOpening, openingSpot } from '@/lib/rab/rabOpeningDrop';
 import { dropRoster, RosterCanvas, RosterPalette, RosterPanel } from './RosterTools';
@@ -1002,6 +1004,9 @@ export function PlanFullscreenEditor({
   const [cgPick, setCgPick] = useState<CornerPreset | null>(null);
   /** Kartu pintu/jendela/pagar yang menunggu klik dinding, dan titik yang sedang dituju (seret atau arahkan). */
   const [opnPick, setOpnPick] = useState<string | null>(null);
+  /** Lampu / alat listrik dari tab Finishing yang sedang dipasang berkali-kali, dan titik sasarannya. */
+  const [elPick, setElPick] = useState<ElecAsset | null>(null);
+  const [elAim, setElAim] = useState<{ a: ElecAsset; p: PlanPoint | null } | null>(null);
   const [opnAim, setOpnAim] = useState<{ id: string; p: PlanPoint | null } | null>(null);
   const [cgAim, setCgAim] = useState<{ x: number; y: number } | null>(null);
   const [cgNote, setCgNote] = useState('');
@@ -1330,10 +1335,12 @@ export function PlanFullscreenEditor({
     return Array.from(a);
   }, [editLock, dimOthers, extraShow, sidebarTab, pipeFilter]);
   const lockOn = lockAllow != null;
+  /** Mode MEP 3D sedang terbuka: kabel, pipa, lampu & alatnya bisa diklik tanpa menyalakan filter. */
+  const [mep3d, setMep3d] = useState(false);
   /** Kabel yang diklik: kunci ruasnya & kabel lain di titik yang sama. */
   const [cabPick, setCabPick] = useState<{ keys: string[]; sel: string } | null>(null);
   const [cabTo, setCabTo] = useState<string | null>(null);
-  const cabOn = extraShow.includes('LISTRIK') && !editLock ? cabPick : null;
+  const cabOn = (extraShow.includes('LISTRIK') || mep3d) && !editLock ? cabPick : null;
   const cabPaths = useMemo(() => {
     const q = cableSel(site, cabOn?.sel ?? null);
     return q ? cablePaths(site, q.c, q.seg) : [];
@@ -1850,6 +1857,7 @@ export function PlanFullscreenEditor({
       else if (cantPick) setCantPick(null);
       else if (cgPick) setCgPick(null);
       else if (opnPick) pickOpn(null);
+      else if (elPick) pickEl(null);
       else if (archPick) setArchPick(null);
       else if (bathPick) setBathPick(null);
       else if (mezzPick) setMezzPick(null);
@@ -1867,7 +1875,7 @@ export function PlanFullscreenEditor({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [exp3dOpen, pdfOpen, workOpen, linkOpen, editingNote, placingNote, stairPick, railPick, pipeAdd, structTool, opPick, attachMenu, rosterPick, cantPick, cgPick, opnPick, archPick, bathPick, mezzPick, landPick, tplPlace, cut, landEdit, groupSel, groupIn, groupPick, multiRoomIds, dotRefs, dotTool, calcOpen, calcPick, ruler.open, ruler.first, onClose]);
+  }, [exp3dOpen, pdfOpen, workOpen, linkOpen, editingNote, placingNote, stairPick, railPick, pipeAdd, structTool, opPick, attachMenu, rosterPick, cantPick, cgPick, opnPick, elPick, archPick, bathPick, mezzPick, landPick, tplPlace, cut, landEdit, groupSel, groupIn, groupPick, multiRoomIds, dotRefs, dotTool, calcOpen, calcPick, ruler.open, ruler.first, onClose]);
 
   // K = buka / tutup Kalkulator.
   useEffect(() => {
@@ -2081,6 +2089,39 @@ export function PlanFullscreenEditor({
   };
   const opnType = opnAim || opnPick ? openingTypes(site).find((t) => t.id === (opnAim?.id ?? opnPick)) : undefined;
   const opnSpot = opnType && opnAim?.p ? openingSpot(site, opnAim.p.floor ?? floor, opnAim.p, opnType, { hidden: hiddenRoomIds }) : null;
+  /** Lampu & alat listrik: di 3D lampu mengikuti lantai (atau plafon bila melihat ke atas), alat mengikuti dinding yang terlihat. */
+  const elOff = readOnly || editLock || canvasView === 'TAMPAK' || (canvasView === '2D' && ground2d);
+  const toLamp = (cx: number, cy: number) => {
+    if (canvasView !== '3D') return toPlan(cx, cy);
+    const p = toPlanAny(cx, cy);
+    const box = canvasBoxRef.current?.getBoundingClientRect();
+    const cam = cam3dRef.current;
+    if (p || !cam || !box || cx < box.left || cx > box.right || cy < box.top || cy > box.bottom) return p;
+    const q = rayFloor(cam, cx, cy, (floorBases(site).get(floor) ?? 0) + floorWallH(site, floor));
+    return q ? { x: q[0], y: q[1], ppm: 0 } : null;
+  };
+  const toEl = (a: ElecAsset) => (onWall(a) ? toWallAny : toLamp);
+  const elOn = elAim?.a ?? elPick;
+  const elAt = elOn && !elOff ? (elAim?.p ?? null) : null;
+  const elSpot = useMemo(() => (elOn && elAt ? elecSpot(site, elAt.floor ?? floor, elAt, elOn, hiddenRoomIds) : null), [site, floor, elOn, elAt, hiddenRoomIds]);
+  const pickEl = (a: ElecAsset | null) => {
+    setElAim(null);
+    if (a) dropTools();
+    setElPick(a);
+  };
+  // Pindah ke tab lain = selesai memasang.
+  useEffect(() => {
+    if (sidebarTab !== 'finish') setElPick(null);
+  }, [sidebarTab]);
+  const placeEl = (a: ElecAsset, p: PlanPoint) => {
+    setElAim(null);
+    const s = elecSpot(siteRef.current, p.floor ?? floor, p, a, hiddenRoomIds);
+    if (!s) return setWallCycleMsg(onWall(a) ? 'Arahkan ke dinding di lantai yang sedang dibuka' : 'Arahkan ke dalam ruangan di lantai yang sedang dibuka');
+    if (!s.site) return setWallCycleMsg(s.error);
+    onChange(s.site);
+    if (s.floor !== floor) onFloorChange(s.floor);
+    setWallCycleMsg(`${dropDone(a, s)}${hideGrp.elec ? '. Lampu dan listrik sedang disembunyikan di Mode & Layer' : ''}`);
+  };
   const pickOpn = (id: string | null) => {
     setOpnPick(id);
     setOpnAim(null);
@@ -2216,7 +2257,7 @@ export function PlanFullscreenEditor({
   };
   /** Tahap 5: mode yang memakai klik kanvas (klik ruangan/tangga/bukaan diteruskan ke kanvas). */
   const canvasMode =
-    calcPick != null || rulerOn || placingNote || (!readOnly && (opnPick != null || rosterPick != null || cantPick != null || cgPick != null || archPick != null || bathPick != null || mezzPick != null || landPick != null)) || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && (plumbTool != null || pipeAdd != null)) || (!readOnly && (structTool === 'addRoom' || structTool === 'cut' || structTool === 'landEdit' || structTool === 'lisplang' || structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint' || structTool === 'addWallAnak' || structTool === 'addWallGantung')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
+    calcPick != null || rulerOn || placingNote || (!readOnly && (opnPick != null || elPick != null || rosterPick != null || cantPick != null || cgPick != null || archPick != null || bathPick != null || mezzPick != null || landPick != null)) || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && (plumbTool != null || pipeAdd != null)) || (!readOnly && (structTool === 'addRoom' || structTool === 'cut' || structTool === 'landEdit' || structTool === 'lisplang' || structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint' || structTool === 'addWallAnak' || structTool === 'addWallGantung')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
   const dotsOk = !readOnly && !canvasMode && (!lockOn || (dakFilter && !editLock)) && !structTool && !placingNote && canvasView === '2D' && !ground2d;
   const dotsOn = dotsOk && (dotTool || dotRefs.length > 0);
   const dotKindOn = (o: { kind: string }) => (o.kind === 'SLAB' ? dakEdit : !dakFilter);
@@ -2417,6 +2458,8 @@ export function PlanFullscreenEditor({
   /** Lepas semua pilihan & alat yang sedang aktif (Lock Edit, Mode Screenshot). */
   const dropTools = () => {
     clearSelection();
+    setElPick(null);
+    setOpnPick(null);
     setMultiRoomIds([]);
     setStructTool(null);
     setSloofDraft(null);
@@ -3735,7 +3778,7 @@ export function PlanFullscreenEditor({
       return;
     }
     if (key.startsWith('net:') || key.startsWith('fix:')) {
-      if (lockOn && !extraShow.includes('PIPA')) return;
+      if (lockOn && !mep3d && !extraShow.includes('PIPA')) return;
       if (key.startsWith('net:')) {
         if (xHeldRef.current && /^net:[RM]\|/.test(key)) removePipe(key.slice(4), at ?? null);
         else pickPipe(key.slice(4), multi, at ?? null);
@@ -3770,7 +3813,7 @@ export function PlanFullscreenEditor({
     }
     if (key.startsWith('tank:')) {
       const q = tankById(site, key.slice(5));
-      if (!q || lockOn) return;
+      if (!q || (lockOn && !mep3d)) return;
       if (q.floor !== floor) {
         pickLater.current = [key, q.floor];
         onFloorChange(q.floor);
@@ -3832,7 +3875,7 @@ export function PlanFullscreenEditor({
     }
     const el = /^(lamp|elec):(.+)$/.exec(key);
     if (el) {
-      if (lockOn && !extraShow.includes('LISTRIK')) return;
+      if (lockOn && !mep3d && !extraShow.includes('LISTRIK')) return;
       if (f !== floor) onFloorChange(f);
       clearSelection();
       if (el[1] === 'lamp') setLampSel(el[2]);
@@ -4663,7 +4706,7 @@ export function PlanFullscreenEditor({
               ) : sidebarTab === 'struct' ? (
                 <StructTabs site={site} readOnly={readOnly} onChange={(p) => onChange({ ...site, ...(p.structure ? { structure: p.structure } : {}), ...(p.wall_t != null ? { wall_t: p.wall_t } : {}), ...(p.wall_mat ? { wall_mat: p.wall_mat } : {}) })} />
               ) : sidebarTab === 'finish' ? (
-                <FinishingSection site={site} floor={floor} readOnly={readOnly} onSave={onChange} selKey={finishSel} onSel={setFinishSel} assets={finishAssets.rows.filter((a) => !a.target)} toPlan={toPlan} toFurn={toPlanAny} onAimEdge={setAimEdge} anchor={{ x: (d.bounds.x0 + d.bounds.x1) / 2, y: (d.bounds.y0 + d.bounds.y1) / 2 }} />
+                <FinishingSection site={site} floor={floor} readOnly={readOnly} onSave={onChange} selKey={finishSel} onSel={setFinishSel} assets={finishAssets.rows.filter((a) => !a.target)} toPlan={toPlan} toFurn={toPlanAny} elec={{ at: toEl, disabled: elOff, pick: elPick, onPick: pickEl, onAim: (a, p) => setElAim(p && { a, p }), onDrop: placeEl }} onAimEdge={setAimEdge} anchor={{ x: (d.bounds.x0 + d.bounds.x1) / 2, y: (d.bounds.y0 + d.bounds.y1) / 2 }} />
               ) : sidebarTab === 'units' ? (
                 <UnitLayoutSection site={site} readOnly={readOnly} onSave={onChange} />
               ) : (
@@ -4812,8 +4855,10 @@ export function PlanFullscreenEditor({
               camRef={cam3dRef}
               liveCam={liveCamRef}
               wallHitRef={wallHitRef}
-              dropSpot={opnSpot}
-              placing={opnPick && !readOnly && !editLock ? { onAim: (p) => setOpnAim({ id: opnPick, p }), onPlace: (p) => placeOpn(opnPick, p) } : undefined}
+              dropSpot={elSpot ?? opnSpot}
+              onMep={setMep3d}
+              onFlow={clearSelection}
+              placing={elPick && !elOff ? { at: toEl(elPick), onAim: (p) => setElAim({ a: elPick, p }), onPlace: (p) => placeEl(elPick, p) } : opnPick && !readOnly && !editLock ? { onAim: (p) => setOpnAim({ id: opnPick, p }), onPlace: (p) => placeOpn(opnPick, p) } : undefined}
               tplPlace={tplPlace}
               onTplPose={(p) => tplPlace && putTemplate(tplPlace.t, tplPlace.base, tplPlace.floor, p)}
               lispKey={lispRun?.on ? lispSel : null}
@@ -4860,7 +4905,7 @@ export function PlanFullscreenEditor({
             </button>
           )}
           {/* Update 22 Des: filter Tampilan aktif mengunci klik ke objek yang cocok saja. */}
-          {lockOn && !structTool && !canvasMode && !readOnly && (
+          {lockOn && !mep3d && !structTool && !canvasMode && !readOnly && (
             <div className={`absolute left-1/2 top-3 z-[36] flex -translate-x-1/2 items-center gap-2 rounded-card border border-yellow-400 bg-white text-xs text-slate-800 shadow-md ${mobile ? 'w-max max-w-[55%] px-2 py-1' : 'w-max max-w-[min(26rem,45%)] px-3 py-1.5'}`} data-testid="filter-lock-notif">
               <span>
                 Filter aktif: hanya <b>{lockNames}</b> yang bisa diklik &amp; diedit.
@@ -5096,6 +5141,7 @@ export function PlanFullscreenEditor({
 
           {tplPlace && !readOnly && canvasView !== 'TAMPAK' && <TemplateBar place={tplPlace} mobile={mobile} onPose={(p) => putTemplate(tplPlace.t, tplPlace.base, tplPlace.floor, p)} onCancel={cancelTemplate} onDone={doneTemplate} />}
           {opnType && (opnAim || opnPick) && canvasView !== 'TAMPAK' && <OpeningDropNote t={opnType} spot={opnSpot} />}
+          {elOn && !elOff && <ElecDropNote a={elOn} spot={elSpot} onDone={elPick ? () => pickEl(null) : undefined} />}
           {wallCycleMsg && !(opnType && (opnAim || opnPick)) && (
             <div className="pointer-events-none absolute left-1/2 top-14 z-20 -translate-x-1/2 rounded-full bg-slate-900/85 px-3 py-1.5 text-xs font-semibold text-white shadow" data-testid="wall-cycle-msg">
               {wallCycleMsg}
@@ -7579,6 +7625,9 @@ export function PlanFullscreenEditor({
               {calcPick && !view3d && <CalcLayer site={site} floor={floor} mode={calcPick} hidden={hiddenRoomIds} toWorld={toWorld} k={fontDot / 100} angle={angle} />}
               {!view3d && (rulerOn || (ruler.shown && ruler.rows.length > 0)) && <MeasureLayer tool={ruler} site={site} floor={floor} toWorld={toWorld} k={fontDot / 100} angle={angle} />}
               {tplPlace && !readOnly && <TemplateFrame2D place={tplPlace} floor={floor} onPose={(p) => putTemplate(tplPlace.t, tplPlace.base, tplPlace.floor, p)} toWorld={toWorld} renderPrim={renderPrim} />}
+              {/* Lampu & alat listrik dari tab Finishing: pratinjau, lalu klik ruangan satu per satu. Paling atas supaya mezzanine, tangga, dan pintu tidak ikut tertekan */}
+              {elSpot && canvasView === '2D' && <ElecDropLayer spot={elSpot} k={fontDot / 100} />}
+              {elPick && !elOff && canvasView === '2D' && <ElecPlaceArea cx={vb.cx + pan.x} cy={vb.cy + pan.y} toWorld={toWorld} onAim={(p) => setElAim({ a: elPick, p })} onPlace={(p) => placeEl(elPick, p)} />}
               {checkMark?.floor === floor && (
                 <g key={checkMark.id} className="pointer-events-none" data-testid="check-mark">
                   <circle cx={checkMark.at[0]} cy={checkMark.at[1]} r={0.55} fill="rgb(251 191 36 / 0.18)" stroke="#d97706" strokeWidth={0.05} />
