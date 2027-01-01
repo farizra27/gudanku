@@ -17,6 +17,8 @@ import { floorKey } from '@/lib/rab/rabPlan';
 import type { EdgeFinishKind, ParapetMat, FurnitureKind, MasterFinishingAsset, RabEdgeFinish, RabFurniture, RabRailingType, RabSiteModel } from '@/types/rab';
 import { DraftNumber } from './RabUi';
 import { PaletteItem, type ToPlan } from './PaletteDrag';
+import { ElecPalette, type ElecDrag } from './ElecPalette';
+import { ELEC_ASSETS, LAMP_ASSETS } from '@/lib/rab/rabElecDrop';
 import { FIN_TABS, finTabNow, onFinTab, openFinTab, type FinTab } from './finTab';
 import { HandleSection } from './HandleTools';
 import { TileSection } from './TileUniversal';
@@ -336,6 +338,8 @@ interface FinishingProps {
   /** Seperti toPlan, tetapi juga berlaku di 3D (furniture). */
   toFurn?: ToPlan;
   onAimEdge?: (e: FinishEdge | null) => void;
+  /** Lampu & alat listrik yang bisa diseret ke denah / 3D. */
+  elec?: ElecDrag;
 }
 
 function FurnitureSection({ group, site, floor, readOnly, onSave, selKey, onSel, anchor, assets = [], toPlan, toFurn = toPlan }: FinishingProps & { group: 'FURNITURE' | 'BETON' }) {
@@ -508,8 +512,8 @@ export function FinishingSection(props: FinishingProps) {
           </button>
         ))}
       </div>
-      {tab === 'light' && <LightingSection site={site} readOnly={readOnly} onSave={onSave} />}
-      {tab === 'elec' && <ElecSection site={site} readOnly={readOnly} onSave={onSave} />}
+      {tab === 'light' && <LightingSection site={site} readOnly={readOnly} onSave={onSave} palette={!readOnly && props.elec && <ElecPalette title="Pasang lampu" list={LAMP_ASSETS} drag={props.elec} />} />}
+      {tab === 'elec' && <ElecSection site={site} readOnly={readOnly} onSave={onSave} palette={!readOnly && props.elec && <ElecPalette title="Pasang alat listrik" list={ELEC_ASSETS} drag={props.elec} />} />}
       {tab === 'pipe' && <PipeSettingsSection site={site} readOnly={readOnly} onSave={onSave} />}
       {tab === 'ceiling' && <CeilingSection site={site} readOnly={readOnly} onSave={onSave} />}
       {tab === 'tile' && <TileSection site={site} readOnly={readOnly} onSave={onSave} />}

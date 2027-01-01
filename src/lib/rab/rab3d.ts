@@ -2352,7 +2352,7 @@ export const MEP_KIND: Record<MepKind, { color: string; name: string }> = {
   PANEL: { color: '#1f2937', name: 'MCB & kabel utama' },
   BERSIH: { color: '#0ea5e9', name: 'Air bersih' },
   KOTOR: { color: '#92400e', name: 'Air kotor' },
-  HUJAN: { color: '#0f766e', name: 'Air hujan & talang' },
+  HUJAN: { color: '#15803d', name: 'Air hujan & talang' },
   SAN: { color: '#8b7fb8', name: 'Sanitair & tangki' },
 };
 /** Isi rumah yang bukan ruangan dan bukan instalasi: tidak ikut digambar di mode MEP. */

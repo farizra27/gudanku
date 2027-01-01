@@ -120,7 +120,7 @@ const byFloor = (site: RabSiteModel, r: RabRoom) => `${r.name} · ${floorName(si
 const keyOf = (r: LampRow): WattKey => (r.led ? 'LED' : r.type);
 const rowWatt = (site: Pick<RabSiteModel, 'universal'>, r: LampRow) => parentWatt(site, r.g, keyOf(r)) ?? (r.led ? r.g.watt! : lampWatt(r.g, r.type, {}));
 
-export function LightingSection({ site, readOnly, onSave }: { site: RabSiteModel; readOnly: boolean; onSave: (s: RabSiteModel) => void }) {
+export function LightingSection({ site, readOnly, onSave, palette }: { site: RabSiteModel; readOnly: boolean; onSave: (s: RabSiteModel) => void; palette?: React.ReactNode }) {
   const all = lampRows(site);
   // Warna LED RGB tidak memakai Kelvin, tetapi dayanya tetap bisa ikut universal.
   const white = all.filter((r) => !r.led?.rgb);
@@ -136,6 +136,7 @@ export function LightingSection({ site, readOnly, onSave }: { site: RabSiteModel
   const kinds = WATT_KEYS.filter((k) => used.has(k) || more || !used.size);
   return (
     <div className="flex flex-col gap-3" data-testid="lighting-section">
+      {palette}
       <Master
         title="Lighting universal"
         desc={on ? 'Semua lampu memakai temperatur warna ini, kecuali yang diputus.' : 'Nyalakan untuk mengatur temperatur warna semua lampu sekaligus.'}
@@ -171,7 +172,7 @@ export function LightingSection({ site, readOnly, onSave }: { site: RabSiteModel
       </Master>
       <div className="flex flex-col gap-1.5" data-testid="uni-light-list">
         <ListHead title="Lampu" free={free.length} total={rows.length} on={on || wOn} readOnly={readOnly} onAll={() => onSave(free.reduce((s, r) => r.put(s, { ...(on ? { kelvin_free: undefined } : {}), ...(wOn ? { watt_free: undefined } : {}) }), site))} />
-        {!rows.length && <p className="text-xs text-slate-500">Belum ada lampu. Tambahkan di Edit Ruangan, tab Kelistrikan.</p>}
+        {!rows.length && <p className="text-xs text-slate-500">Belum ada lampu. {palette ? 'Seret dari kartu di atas, atau tambahkan' : 'Tambahkan'} di Edit Ruangan, tab Kelistrikan.</p>}
         {rows.map((r) => {
           const k = lampKelvin(r.g, r.type, site);
           const w = rowWatt(site, r);
@@ -219,8 +220,9 @@ const ELEC_MAX = 600;
 const toCm = (m: number) => Math.round(m * 1000) / 10;
 
 /** Tab Kelistrikan: elevasi universal saklar, stopkontak listrik & stopkontak AC (dari lantai ruangan ke titik tengah alat). */
-export function ElecSection({ site, readOnly, onSave }: { site: RabSiteModel; readOnly: boolean; onSave: (s: RabSiteModel) => void }) {
+export function ElecSection({ site, readOnly, onSave, palette }: { site: RabSiteModel; readOnly: boolean; onSave: (s: RabSiteModel) => void; palette?: React.ReactNode }) {
   const all = site.rooms.flatMap((room) => (room.elec || []).map((d) => ({ room, d: withElecZ(site, room, d) })));
+  const boxes = all.filter((x) => x.d.kind === 'PANEL' || x.d.kind === 'METER');
   const put = (k: ElecZKind, z: number | undefined) => {
     const next = { ...site.universal?.elec_z, [k]: z };
     if (z == null) delete next[k];
@@ -228,6 +230,24 @@ export function ElecSection({ site, readOnly, onSave }: { site: RabSiteModel; re
   };
   return (
     <div className="flex flex-col gap-4" data-testid="elec-section">
+      {palette}
+      <div className="flex flex-col gap-1.5" data-testid="elec-boxes">
+        <ListHead title="Rumah MCB & meteran" free={0} total={boxes.length} on={false} readOnly={readOnly} onAll={() => {}} />
+        {!boxes.length && <p className="text-xs text-slate-500">Belum ada Rumah MCB atau meteran, jadi kabelnya belum tersambung.</p>}
+        {boxes.map(({ room, d }) => {
+          const [z0, z1] = zRange(site, room, d);
+          return (
+            <div key={d.id} className="flex items-center gap-2 rounded-control border border-slate-200 bg-white px-2 py-1.5 text-xs" data-testid="elec-box-row">
+              <span className="min-w-0 flex-1 leading-tight">
+                <b className="block truncate text-slate-900">{byFloor(site, room)}</b>
+                <span className="text-slate-500">{`${deviceLabel(d)} · ${roomSideLabels(room, site)[d.side] ?? 'dinding'}${d.out ? ', luar' : ''}`}</span>
+              </span>
+              <DraftNumber value={toCm(d.z)} decimals={1} disabled={readOnly} onCommit={(v) => onSave(patchDevice(site, d.id, { z: Math.max(z0, Math.min(z1, v / 100)) }))} className={`${small} w-16`} aria-label={`Elevasi ${deviceLabel(d)} ${room.name} (cm)`} />
+              <span className="text-slate-500">cm</span>
+            </div>
+          );
+        })}
+      </div>
       {ELEC_KINDS.map(({ k, label, z }) => {
         const rows = all.filter((x) => elecZKind(x.d) === k);
         const uni = site.universal?.elec_z?.[k];
@@ -250,7 +270,7 @@ export function ElecSection({ site, readOnly, onSave }: { site: RabSiteModel; re
               </label>
             </Master>
             <ListHead title={label} free={free.length} total={rows.length} on={on} readOnly={readOnly} onAll={() => onSave(free.reduce((s, x) => patchDevice(s, x.d.id, { z_free: undefined }), site))} />
-            {!rows.length && <p className="text-xs text-slate-500">Belum ada {low}. Tambahkan di Edit Ruangan, tab Kelistrikan.</p>}
+            {!rows.length && <p className="text-xs text-slate-500">Belum ada {low}. {palette ? 'Seret dari kartu di atas, atau tambahkan' : 'Tambahkan'} di Edit Ruangan, tab Kelistrikan.</p>}
             {rows.map(({ room, d }) => {
               const linked = parentElecZ(site, d) != null;
               const name = `${deviceLabel(d)} ${room.name}`;
