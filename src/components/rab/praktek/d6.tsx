@@ -68,6 +68,25 @@ const FileT = ({ x, t, c }: { x: number; t: string; c: string }) => <g><path d={
 const Tab = ({ x, y, w, rows, hi }: { x: number; y: number; w: number[]; rows: string[][]; hi?: Record<number, string> }) => <g>{rows.map((r, j) => { let q = x; return <g key={j}>{r.map((c, i) => { const a = q; q += w[i]; return <g key={i}><R x={a} y={y + j * 19} w={w[i]} h={19} f={j ? hi?.[j] ?? '#fff' : '#141414'} c={j ? SOFT : '#141414'} sw={0.7} /><T x={i ? a + w[i] - 5 : a + 5} y={y + j * 19 + 12.4} s={c} a={i ? 'end' : 'start'} b={!j} c={j ? INK : '#fff'} size={7.4} /></g>; })}</g>; })}</g>;
 const rp = (v: number) => Math.round(v).toLocaleString('id-ID');
 
+/** Mode Jalan dilihat dari samping: 8 anak tangga dari x = 104 ke 216, lantai 1 di y = 170, dak lantai 2 di y = 90. */
+const pijak = (x: number) => 170 - Math.round((lim(x, 104 - 7, 216) - 104) / 14 + 0.5) * 10;
+const Jalan = ({ x, on, v }: { x: number; on: boolean; v: boolean }) => {
+  const y = on ? pijak(x) : 60;
+  const mata = y - 36;
+  return (
+    <g>
+      <rect x={12} y={170} width={296} height={12} fill={CON} stroke={INK} />
+      <Hot id="lantai1" do={(s) => (s.on ? { x: 40 } : {})}><rect x={14} y={162} width={86} height={18} fill={on ? FILL : '#fff'} stroke={INK} strokeWidth={0.8} /><T x={57} y={174} s="Lantai 1" size={7} /></Hot>
+      <path d={`M104 170${Array.from({ length: 8 }, (_, i) => `V${160 - i * 10}H${118 + i * 14}`).join('')}V170Z`} fill="#e7e2d6" stroke={INK} />
+      <Hot id="dak" do={(s) => (s.on ? { x: 270 } : {})}><rect x={216} y={90} width={92} height={12} fill={on ? FILL : '#fff'} stroke={INK} /><T x={262} y={99} s="Dak lantai 2" size={7} /></Hot>
+      {!v && <rect x={104} y={90} width={112} height={12} fill={CON} stroke={INK} />}
+      <rect x={302} y={20} width={6} height={70} fill="#e7e2d6" stroke={INK} />
+      <Man x={x} y={y} h={40} />
+      {on && <g><L d={`M${x + 9} ${y}V${mata}`} c={BLUE} /><T x={x + 12} y={y - 16} s="1,55 m" a="start" c={BLUE} size={7} /></g>}
+    </g>
+  );
+};
+
 export const D6: Record<string, Prak> = {
   'gerak-3d': {
     s: { d: 0, x: 0, z: 0, a: 0 },
@@ -76,6 +95,15 @@ export const D6: Record<string, Prak> = {
     wheel: (s, up) => ({ d: lim(N(s.d) + (up ? 0.6 : -0.6), 0, 11), w: true }),
     r: (s) => `Maju ${id2(N(s.d), 1)} m · geser ${id2(N(s.x), 1)} m · naik ${id2(N(s.z), 1)} m`,
     t: [tekan('w', 'Tekan W beberapa kali untuk maju', (s) => N(s.d) >= 1.7, 3), tekan('d', 'Tekan D untuk bergeser ke kanan', (s) => N(s.x) >= 0.35, 2), tekan('e', 'Tekan E untuk naik', (s) => N(s.z) >= 0.5, 2), seret('layar', [50, 0], 'Seret untuk menoleh. Di 3D aslinya pakai klik kanan', (s) => Math.abs(N(s.a)) > 12), gulir(true, 'Putar roda untuk maju', (s) => !!s.w)],
+  },
+  'jalan-3d': {
+    s: { on: false, x: 76, v: true },
+    v: (s) => <Jalan x={N(s.x)} on={!!s.on} v={!!s.v} />,
+    c: [tog('on', 'Jalan'), tog('v', 'Dak diberi void')],
+    keys: { w: (s) => (s.on ? { x: lim(N(s.x) + 14, 20, 290) } : {}), s: (s) => (s.on ? { x: lim(N(s.x) - 14, 20, 290) } : {}) },
+    r: (s) => { const x = N(s.x); return !s.on ? 'Terbang: kamera bebas, tidak menempel di lantai.' : x >= 209 ? 'Lantai aktif: Lantai 2.' : !s.v && x > 130 ? 'Tangga belum punya void di dak Lantai 2, jadi kepala menembus dak.' : x >= 97 ? 'Di tangga: mata ikut naik mengikuti anak tangga.' : 'Lantai aktif: Lantai 1.'; },
+    fig: [['Di lantai 1', { on: true, x: 60 }], ['Di tangga', { on: true, x: 153 }], ['Di dak lantai 2', { on: true, x: 250 }]],
+    t: [nyala('on', 'Nyalakan Jalan'), tekan('w', 'Tekan W terus sampai berdiri di dak lantai 2', (s) => N(s.x) >= 216, 10), klik('lantai1', 'Klik Lantai 1 untuk pindah ke sana', (s) => N(s.x) < 100), nyala('v', 'Matikan void, lalu naik lagi', false), tekan('w', 'Tekan W sampai peringatannya muncul', (s) => !s.v && N(s.x) > 130, 7)],
   },
   'gaya-3d': {
     s: { g: 'Wireframe' },

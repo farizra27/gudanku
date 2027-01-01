@@ -125,6 +125,7 @@ const FEATURES: SearchHit[] = [
   F('Pilih Dots', 'Edit Struktur', { bar: 'bar-edit-struktur' }, 'banyak titik sudut multiple select'),
   F('Pintu Garasi Indoor', 'Bukaan & Pagar', { tab: 'types' }, 'rolling door sectional tilt up'),
   F('Lock Edit', 'Top bar', { do: 'lock' }, 'kunci terkunci'),
+  F('Mode Jalan (jelajah rumah) di 3D', '3D', { do: 'view3d' }, 'jelajah walk berjalan kaki naik turun tangga keliling rumah wasd'),
   F('Pendar lampu di 3D', '3D, panel Matahari', { do: 'view3d' }, 'silau glow bloom halo terang lampu malam redup slider realistis'),
   F('Mode Struktur di 3D', '3D', { do: 'view3d' }, 'rangka cakar ayam sloof kolom balok dak kuda-kuda atap struktur saja'),
   F('Ceiling Clearance kurang untuk pipa', 'Pemipaan', { tab: 'pipe', find: 'Ringkasan pipa' }, 'plafon pipa kotor hujan wc menembus peringatan'),

@@ -150,7 +150,7 @@ function Viewer({ title, at, until, snap }: { title: string; at: string; until: 
       </header>
       <div className="relative min-h-0 flex-1 overflow-hidden">
         {tab === '3D' ? (
-          <Dwg3DView site={site} showStruct show={SHOW} floor={sel ?? floors[floors.length - 1] ?? 1} level={sel === null ? 'ALL' : 'FLOOR'} selectedRoomId={null} onPickRoom={nothing} mobile={mobile} locked lockRooms first={{ render: 'REAL', wall: 'UP', paint: 'ON' }} />
+          <Dwg3DView site={site} showStruct show={SHOW} floor={sel ?? floors[floors.length - 1] ?? 1} level={sel === null ? 'ALL' : 'FLOOR'} selectedRoomId={null} onPickRoom={nothing} mobile={mobile} locked lockRooms onWalkFloor={(f) => setSel((v) => (v === null ? null : f))} first={{ render: 'REAL', wall: 'UP', paint: 'ON' }} />
         ) : (
           <Plan2D key={floor2} site={site} floor={floor2} dims={opts.dims} />
         )}
